@@ -24,9 +24,13 @@ const HEALTH_CONSIDERATION_CTX = "https://schema.beckn.io/HealthConsideration/v2
 const HEALTH_CONTRACT_CTX = "https://schema.beckn.io/HealthContract/v2.1/context.jsonld";
 
 interface ContractOptions {
-    // Base Beckn schema status enum is [DRAFT, ACTIVE, CLOSED]. ONHS-extended values
-    // (e.g. COMPLETE) are only valid when extended schema validation is enabled.
+    // Two DIFFERENT status fields with DIFFERENT base-schema enums:
+    //   contract.status.code                  -> [DRAFT, ACTIVE, CLOSED]
+    //   commitment.status.descriptor.code     -> [DRAFT, ACTIVE, CANCELLED, COMPLETE]
+    // Keep them separate. commitmentStatus defaults to contractStatus (fine while both
+    // are DRAFT/ACTIVE, which are valid in both enums).
     contractStatus: "DRAFT" | "ACTIVE" | "CLOSED";
+    commitmentStatus?: "DRAFT" | "ACTIVE" | "CANCELLED" | "COMPLETE";
     considerationStatus: string;
     considerationExtra?: Record<string, unknown>;
 }
@@ -50,13 +54,16 @@ const buildContract = (select: BecknRequest, opts: ContractOptions) => {
     // Participants already passed schema validation inbound — echo them back as-is.
     const participants: any[] = inbound.participants ?? [];
 
+    // commitment.status.descriptor.code has its own enum (see ContractOptions).
+    const commitmentStatus = opts.commitmentStatus ?? opts.contractStatus;
+
     return {
         id: inbound.id ?? `contract-${ctx.transactionId ?? "stub"}`,
         status: { code: opts.contractStatus },
         commitments: [
             {
                 id: commitmentId,
-                status: { descriptor: { code: opts.contractStatus } },
+                status: { descriptor: { code: commitmentStatus } },
                 resources: [
                     {
                         id: resourceId,
@@ -187,9 +194,10 @@ export const buildOnConfirmStub = (select: BecknRequest): BecknRequest => ({
 export const buildOnStatusStub = (select: BecknRequest): BecknRequest => ({
     context: onContext(select, "on_status"),
     message: {
-        // CLOSED = terminal status in the base enum (COMPLETE is extended-only).
+        // contract.status -> CLOSED (terminal); commitment.status -> COMPLETE (its enum).
         contract: buildContract(select, {
             contractStatus: "CLOSED",
+            commitmentStatus: "COMPLETE",
             considerationStatus: "ACTIVE",
             considerationExtra: stubPaymentAuthorisation(quantityOf(select)),
         }),
