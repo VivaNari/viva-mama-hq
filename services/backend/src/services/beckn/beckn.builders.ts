@@ -24,10 +24,11 @@ const HEALTH_CONSIDERATION_CTX = "https://schema.beckn.io/HealthConsideration/v2
 const HEALTH_CONTRACT_CTX = "https://schema.beckn.io/HealthContract/v2.1/context.jsonld";
 
 interface ContractOptions {
-    contractStatus: string;
+    // Base Beckn schema status enum is [DRAFT, ACTIVE, CLOSED]. ONHS-extended values
+    // (e.g. COMPLETE) are only valid when extended schema validation is enabled.
+    contractStatus: "DRAFT" | "ACTIVE" | "CLOSED";
     considerationStatus: string;
     considerationExtra?: Record<string, unknown>;
-    descriptor?: Record<string, unknown>;
 }
 
 const onContext = (select: BecknRequest, action: string): BecknRequest["context"] => ({
@@ -52,7 +53,6 @@ const buildContract = (select: BecknRequest, opts: ContractOptions) => {
     return {
         id: inbound.id ?? `contract-${ctx.transactionId ?? "stub"}`,
         status: { code: opts.contractStatus },
-        ...(opts.descriptor ? { descriptor: opts.descriptor } : {}),
         commitments: [
             {
                 id: commitmentId,
@@ -187,13 +187,10 @@ export const buildOnConfirmStub = (select: BecknRequest): BecknRequest => ({
 export const buildOnStatusStub = (select: BecknRequest): BecknRequest => ({
     context: onContext(select, "on_status"),
     message: {
+        // CLOSED = terminal status in the base enum (COMPLETE is extended-only).
         contract: buildContract(select, {
-            contractStatus: "COMPLETE",
+            contractStatus: "CLOSED",
             considerationStatus: "ACTIVE",
-            descriptor: {
-                name: "Stub Service — Complete",
-                shortDesc: "Placeholder status: engagement complete.",
-            },
             considerationExtra: stubPaymentAuthorisation(quantityOf(select)),
         }),
     },
