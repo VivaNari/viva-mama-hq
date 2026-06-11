@@ -24,13 +24,13 @@ const HEALTH_CONSIDERATION_CTX = "https://schema.beckn.io/HealthConsideration/v2
 const HEALTH_CONTRACT_CTX = "https://schema.beckn.io/HealthContract/v2.1/context.jsonld";
 
 interface ContractOptions {
-    // Two DIFFERENT status fields with DIFFERENT base-schema enums:
-    //   contract.status.code                  -> [DRAFT, ACTIVE, CLOSED]
-    //   commitment.status.descriptor.code     -> [DRAFT, ACTIVE, CANCELLED, COMPLETE]
-    // Keep them separate. commitmentStatus defaults to contractStatus (fine while both
-    // are DRAFT/ACTIVE, which are valid in both enums).
-    contractStatus: "DRAFT" | "ACTIVE" | "CLOSED";
-    commitmentStatus?: "DRAFT" | "ACTIVE" | "CANCELLED" | "COMPLETE";
+    // Two DIFFERENT status fields with DIFFERENT base-schema enums (confirmed via the
+    // adapter's validation errors):
+    //   contract.status.code               -> [DRAFT, ACTIVE, CANCELLED, COMPLETE]
+    //   commitment.status.descriptor.code  -> [DRAFT, ACTIVE, CLOSED]
+    // commitmentStatus defaults to contractStatus (fine while both are DRAFT/ACTIVE).
+    contractStatus: "DRAFT" | "ACTIVE" | "CANCELLED" | "COMPLETE";
+    commitmentStatus?: "DRAFT" | "ACTIVE" | "CLOSED";
     considerationStatus: string;
     considerationExtra?: Record<string, unknown>;
 }
@@ -194,10 +194,10 @@ export const buildOnConfirmStub = (select: BecknRequest): BecknRequest => ({
 export const buildOnStatusStub = (select: BecknRequest): BecknRequest => ({
     context: onContext(select, "on_status"),
     message: {
-        // contract.status -> CLOSED (terminal); commitment.status -> COMPLETE (its enum).
+        // contract.status -> COMPLETE; commitment.status -> CLOSED (each is its enum's terminal).
         contract: buildContract(select, {
-            contractStatus: "CLOSED",
-            commitmentStatus: "COMPLETE",
+            contractStatus: "COMPLETE",
+            commitmentStatus: "CLOSED",
             considerationStatus: "ACTIVE",
             considerationExtra: stubPaymentAuthorisation(quantityOf(select)),
         }),
