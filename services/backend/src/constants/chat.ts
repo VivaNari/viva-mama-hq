@@ -1,3 +1,5 @@
+import { DEFAULT_FLOW_LANGUAGE, FlowLanguage } from "../types/chat.types";
+
 export const NAME_QUERY = "Please provide a valid name so that we can proceed.";
 // ============================================
 // Flow Configuration
@@ -60,20 +62,66 @@ export const WEEKLY_CHECKIN_MESSAGES = {
 // Notification Templates
 // ============================================
 
-export const WEEKLY_CHECKIN_NOTIFICATIONS = {
-    NEW_CHECKIN: {
-        title: "Weekly Check-in Available",
-        body: "Your weekly health check-in is ready. Take a few minutes to track your progress.",
+interface NotificationCopy {
+    title: string;
+    body: string;
+}
+
+type CheckinNotificationKey = "NEW_CHECKIN" | "REMINDER" | "COMPLETED";
+
+/**
+ * Localized weekly check-in push-notification copy, keyed by language code.
+ * Add a new language by adding a bundle; missing languages/keys fall back to
+ * English via `getCheckinNotification`.
+ */
+export const WEEKLY_CHECKIN_NOTIFICATIONS_I18N: Record<
+    FlowLanguage,
+    Record<CheckinNotificationKey, NotificationCopy>
+> = {
+    en: {
+        NEW_CHECKIN: {
+            title: "Weekly Check-in Available",
+            body: "Your weekly health check-in is ready. Take a few minutes to track your progress.",
+        },
+        REMINDER: {
+            title: "Complete Your Check-in",
+            body: "Don't forget to complete your weekly health check-in.",
+        },
+        COMPLETED: {
+            title: "Check-in Complete",
+            body: "Great job! Your weekly check-in has been submitted.",
+        },
     },
-    REMINDER: {
-        title: "Complete Your Check-in",
-        body: "Don't forget to complete your weekly health check-in.",
+    hi: {
+        NEW_CHECKIN: {
+            title: "साप्ताहिक जाँच उपलब्ध है",
+            body: "आपकी साप्ताहिक स्वास्थ्य जाँच तैयार है। अपनी प्रगति ट्रैक करने के लिए कुछ मिनट निकालें।",
+        },
+        REMINDER: {
+            title: "अपनी जाँच पूरी करें",
+            body: "अपनी साप्ताहिक स्वास्थ्य जाँच पूरी करना न भूलें।",
+        },
+        COMPLETED: {
+            title: "जाँच पूरी हुई",
+            body: "बहुत बढ़िया! आपकी साप्ताहिक जाँच जमा हो गई है।",
+        },
     },
-    COMPLETED: {
-        title: "Check-in Complete",
-        body: "Great job! Your weekly check-in has been submitted.",
-    },
-} as const;
+};
+
+/**
+ * Resolve a weekly check-in notification's copy for the given language,
+ * falling back to English when the language or key is unavailable.
+ */
+export const getCheckinNotification = (
+    key: CheckinNotificationKey,
+    lang: FlowLanguage = DEFAULT_FLOW_LANGUAGE,
+): NotificationCopy => {
+    const bundle = WEEKLY_CHECKIN_NOTIFICATIONS_I18N[lang] ?? WEEKLY_CHECKIN_NOTIFICATIONS_I18N.en;
+    return bundle[key] ?? WEEKLY_CHECKIN_NOTIFICATIONS_I18N.en[key];
+};
+
+// Backward-compatible English alias.
+export const WEEKLY_CHECKIN_NOTIFICATIONS = WEEKLY_CHECKIN_NOTIFICATIONS_I18N.en;
 
 // ============================================
 // SSE Event Types
@@ -86,7 +134,5 @@ export const CHECKIN_SSE_EVENTS = {
     RECONNECT: "reconnect",
 } as const;
 
-export const REMINDER_NOTIFICATION = {
-    title: "Complete Your Check-in",
-    body: "Don't forget to complete your weekly health check-in.",
-};
+// Backward-compatible English alias; prefer getCheckinNotification("REMINDER", lang).
+export const REMINDER_NOTIFICATION = WEEKLY_CHECKIN_NOTIFICATIONS_I18N.en.REMINDER;

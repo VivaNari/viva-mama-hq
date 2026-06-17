@@ -39,6 +39,10 @@ const expertSchema: Schema<IExpert> = new Schema<IExpert>(
             required: true,
             default: true,
         },
+        // i18n bundles keyed by language code (e.g. "hi"). Holds only
+        // translatable display strings; fields/keys missing here fall back to
+        // the base (English) values. See utils/i18n/localizeExpert.
+        translations: { type: Schema.Types.Mixed, default: {} },
     },
     generalSchemaOptions,
 );

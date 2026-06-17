@@ -387,7 +387,11 @@ describe("WeeklyCheckinController", () => {
 
             await controller.getCurrentState(req, res);
 
-            expect(weeklyCheckinServiceMocks.getCurrentState).toHaveBeenCalledWith("user-1", 5);
+            expect(weeklyCheckinServiceMocks.getCurrentState).toHaveBeenCalledWith(
+                "user-1",
+                5,
+                undefined,
+            );
             expect(res.status).toHaveBeenCalledWith(200);
             expect(res.json).toHaveBeenCalledWith(state);
         });

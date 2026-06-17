@@ -20,7 +20,7 @@ class ChatFlowController {
             const req = request as AuthenticatedRequest;
             const slug = req.params.slug as string;
             const userId = req.user._id;
-            const { flowType } = req.query;
+            const { flowType, lang } = req.query;
 
             if (!userId || !slug) {
                 return sendResponse({
@@ -43,7 +43,13 @@ class ChatFlowController {
                 return;
             }
 
-            this.chatFlowService.handleSseConnection(userId, slug, flowType as FlowType, response);
+            this.chatFlowService.handleSseConnection(
+                userId,
+                slug,
+                flowType as FlowType,
+                response,
+                lang as string | undefined,
+            );
         } catch (err) {
             next(err);
         }
@@ -62,6 +68,7 @@ class ChatFlowController {
                 sessionId,
                 conversationId,
                 model,
+                lang,
             } = req.body;
 
             if (flowType == FlowTypeEnum.CHATBOT) {
@@ -129,6 +136,7 @@ class ChatFlowController {
                 flowType,
                 selectedKeys, // Can be undefined
                 freeText, // Can be undefined
+                lang, // Can be undefined; resolved against user.preferred_language
             );
 
             return sendResponse({

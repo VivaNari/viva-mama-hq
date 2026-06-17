@@ -6,6 +6,8 @@ import { StatusCodes } from "http-status-codes";
 import { messages } from "../../../../constants/messages";
 import UserModel from "../../../../models/user.model";
 import { IUser } from "../../../../types";
+import { localizeContent, localizeContents } from "../../../../utils/i18n/localizeContent";
+import { resolveLanguage } from "../../../../utils/i18n/localizeFlowDefinition";
 
 export class ContentController {
     private contentService: ContentService;
@@ -27,8 +29,12 @@ export class ContentController {
                     validWeekEnd: { $gte: user.current_weekdays.weeks },
                 },
             });
+            const lang = resolveLanguage(
+                request.query?.lang as string,
+                user.preferred_language,
+            );
             sendResponse({
-                data: contents,
+                data: localizeContents(contents, lang),
                 statusCode: StatusCodes.OK,
                 success: true,
                 message: messages.CONTENT_FETCH_SUCCESS,
@@ -64,8 +70,13 @@ export class ContentController {
                 filter: { _id: request.params.id },
                 populate: ["authors", "reviewers"],
             });
+            const user = request.user ? await UserModel.findById(request.user._id) : null;
+            const lang = resolveLanguage(
+                request.query?.lang as string,
+                user?.preferred_language,
+            );
             sendResponse({
-                data: content,
+                data: localizeContents(content, lang),
                 statusCode: StatusCodes.OK,
                 success: true,
                 message: messages.CONTENT_FETCH_SUCCESS,

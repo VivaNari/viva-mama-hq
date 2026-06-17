@@ -17,4 +17,8 @@ export const productSchema = new Schema<IProduct>({
     productDescription: { type: String, required: true },
     productPriceRange: { type: String, required: true },
     safetyFlag: { type: String, required: true },
+    // i18n bundles keyed by language code (e.g. "hi"). Holds only translatable
+    // display strings; fields/keys missing here fall back to the base (English)
+    // values. See utils/i18n/localizeProduct.
+    translations: { type: Schema.Types.Mixed, default: {} },
 });

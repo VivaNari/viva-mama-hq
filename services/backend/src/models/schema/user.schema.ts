@@ -1,5 +1,6 @@
 import mongoose, { Schema } from "mongoose";
 import { ESex, EUserCategory, IChild, IUser, TUsercategory } from "../../types";
+import { FlowLanguageEnum } from "../../types/chat.types";
 const AutoIncrement = require("mongoose-sequence")(mongoose);
 
 const childSchema = new Schema<IChild>(
@@ -87,6 +88,11 @@ const userSchema = new Schema<IUser>(
         },
         FCM_token: {
             type: String,
+        },
+        preferred_language: {
+            type: String,
+            enum: Object.values(FlowLanguageEnum),
+            default: FlowLanguageEnum.EN,
         },
         current_weekdays: {
             weeks: {

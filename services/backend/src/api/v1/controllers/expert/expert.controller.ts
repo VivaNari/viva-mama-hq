@@ -4,6 +4,9 @@ import { messages } from "../../../../constants/messages";
 import { ExpertService } from "../../../../services/expert/expert.service";
 import { IExpert } from "../../../../types/expert.types";
 import sendResponse from "../../../../utils/commonFunctions/sendResponse";
+import UserModel from "../../../../models/user.model";
+import { localizeExpert, localizeExperts } from "../../../../utils/i18n/localizeExpert";
+import { resolveLanguage } from "../../../../utils/i18n/localizeFlowDefinition";
 
 export class ExpertController {
     private expertService: ExpertService;
@@ -17,8 +20,13 @@ export class ExpertController {
         }
         try {
             const experts: IExpert[] = await this.expertService.find({});
+            const user = await UserModel.findById(request.user._id);
+            const lang = resolveLanguage(
+                request.query?.lang as string,
+                user?.preferred_language,
+            );
             sendResponse({
-                data: experts,
+                data: localizeExperts(experts, lang),
                 statusCode: StatusCodes.OK,
                 success: true,
                 message: messages.EXPERT_FETCH_SUCCESS,
@@ -58,8 +66,13 @@ export class ExpertController {
             const expert: IExpert = (await this.expertService.findById({
                 _id: request.params.id as string,
             })) as IExpert;
+            const user = await UserModel.findById(request.user._id);
+            const lang = resolveLanguage(
+                request.query?.lang as string,
+                user?.preferred_language,
+            );
             sendResponse({
-                data: expert,
+                data: expert ? localizeExpert(expert, lang) : expert,
                 statusCode: StatusCodes.OK,
                 success: true,
                 message: messages.EXPERT_FETCH_SUCCESS,

@@ -22,7 +22,10 @@ import {
     FlowInstanceStateEnum,
     MessageRoleEnum,
     MessageTypeEnum,
+    FlowLanguage,
+    DEFAULT_FLOW_LANGUAGE,
 } from "../../types/chat.types";
+import { resolveLanguage } from "../../utils/i18n/localizeFlowDefinition";
 import { IUser } from "../../types/user.types";
 import { WEEKLY_CHECKIN_SLUG, WEEKLY_CHECKIN_MESSAGES } from "../../constants/chat";
 
@@ -135,7 +138,9 @@ class WeeklyCheckinService {
                 };
             }
 
-            logger.info({ userId, week, flowSlug }, "Starting weekly check-in");
+            const lang = resolveLanguage(params.lang, user.preferred_language);
+
+            logger.info({ userId, week, flowSlug, lang }, "Starting weekly check-in");
 
             // 2. Validate and get/create flow instance
             const validation = await validationService.validateSSERequest(user, week, flowSlug);
@@ -150,9 +155,10 @@ class WeeklyCheckinService {
 
             const flowInstance = validation.flowInstance;
 
-            // 3. Get flow definition
+            // 3. Get flow definition (localized for the user's language)
             const flowDefinition = await this.flowService.getFlowDefinitionById(
                 flowInstance.flowDefId.toString(),
+                lang,
             );
 
             if (!flowDefinition) {
@@ -249,6 +255,8 @@ class WeeklyCheckinService {
                 return { success: false, message: "User not found" };
             }
 
+            const lang = resolveLanguage(params.lang, user.preferred_language);
+
             // 3. Validate request (includes idempotency check)
             const validation = await validationService.validateAnswerRequest(
                 userId,
@@ -266,10 +274,11 @@ class WeeklyCheckinService {
                 };
             }
 
-            // 4. Get flow definition
+            // 4. Get flow definition (localized for the user's language)
             const flowInstance = validation.flowInstance!;
             const flowDefinition = await this.flowService.getFlowDefinitionById(
                 flowInstance.flowDefId.toString(),
+                lang,
             );
 
             if (!flowDefinition) {
@@ -725,7 +734,11 @@ class WeeklyCheckinService {
     /**
      * Get current state for resuming a check-in
      */
-    async getCurrentState(userId: string, week: number): Promise<CurrentStateResponse> {
+    async getCurrentState(
+        userId: string,
+        week: number,
+        lang?: string,
+    ): Promise<CurrentStateResponse> {
         const user = await UserModel.findById(userId);
         if (!user) {
             return {
@@ -738,7 +751,11 @@ class WeeklyCheckinService {
             };
         }
 
-        const flowDefinition = await this.flowService.getFlowDefinition();
+        const resolvedLang = resolveLanguage(lang, user.preferred_language);
+        const flowDefinition = await this.flowService.getFlowDefinition(
+            WEEKLY_CHECKIN_SLUG,
+            resolvedLang,
+        );
         if (!flowDefinition) {
             return {
                 hasActiveCheckin: false,

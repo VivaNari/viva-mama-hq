@@ -4,6 +4,8 @@ import RecommendationEngineService from "../services/recommendations/recommendat
 import RecommendationHistoryService from "../services/recommendations/recommendation-history.service";
 import { Indicators } from "../types/score-engine.types";
 import { getFlowQuestionsAndAnswers } from "../utils/getFlowQuestionsAndAnswers";
+import UserModel from "../models/user.model";
+import { resolveLanguage } from "../utils/i18n/localizeFlowDefinition";
 
 export default class ScoreRecommendationHandler {
     public static async process(
@@ -13,6 +15,10 @@ export default class ScoreRecommendationHandler {
     ) {
         try {
             console.log(`Processing score and recommendation for user ${userId}...`);
+
+            // Resolve the user's preferred language for localized recommendations
+            const user = await UserModel.findById(userId);
+            const lang = resolveLanguage(user?.preferred_language);
 
             // Calculate Score
             const scoreResult = await ScoreEngineService.calculateForUser(userId, indicators);
@@ -39,6 +45,7 @@ export default class ScoreRecommendationHandler {
                 scoreResult.categories.physical.invidual,
                 scoreResult.categories.lactation.invidual,
                 scoreResult.categories.emotional.invidual,
+                lang,
             );
             console.log(`Recommendation fetched: ${recommendation.overall._id}`);
             console.log("recommendation is ============>", recommendation);
@@ -112,6 +119,7 @@ export default class ScoreRecommendationHandler {
 
             const formattedMessage = RecommendationEngineService.formatRecommendationMessage(
                 recommendation.overall,
+                lang,
             );
 
             return {

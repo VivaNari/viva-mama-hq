@@ -56,6 +56,7 @@ class WeeklyCheckinController {
                 userId,
                 week,
                 flowSlug,
+                lang: (req.body?.lang as string) || (req.query?.lang as string),
             };
 
             const result = await this.weeklyCheckinService.startCheckin(params);
@@ -144,6 +145,7 @@ class WeeklyCheckinController {
                 selectedKeys,
                 freeText,
                 idempotencyKey,
+                lang: (req.body?.lang as string) || (req.query?.lang as string),
             };
 
             const result = await this.weeklyCheckinService.processAnswer(params);
@@ -182,7 +184,8 @@ class WeeklyCheckinController {
                 return;
             }
 
-            const result = await this.weeklyCheckinService.getCurrentState(userId, week);
+            const lang = (req.query?.lang as string) || undefined;
+            const result = await this.weeklyCheckinService.getCurrentState(userId, week, lang);
 
             res.status(200).json(result);
         } catch (error) {

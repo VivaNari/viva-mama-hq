@@ -155,6 +155,47 @@ export interface INotificationTemplates {
     body: string;
 }
 
+// ============================================
+// i18n
+// ============================================
+
+export enum FlowLanguageEnum {
+    EN = "en",
+    HI = "hi",
+}
+
+export type FlowLanguage = FlowLanguageEnum.EN | FlowLanguageEnum.HI;
+
+export const DEFAULT_FLOW_LANGUAGE: FlowLanguage = FlowLanguageEnum.EN;
+
+/**
+ * Translation bundle for a single non-default language.
+ * Keyed by stable identifiers (nodeId, option.value, outcome.key,
+ * notification type) — NEVER by array index — so structure can evolve
+ * without invalidating translations. Any field may be omitted, in which
+ * case the base (English) value is served.
+ */
+export interface IFlowTranslationBundle {
+    name?: string;
+    notificationTemplates?: Record<string, { title?: string; body?: string }>;
+    nodes?: Record<
+        string,
+        {
+            text?: string;
+            educationalMessage?: string;
+            whyThisMatters?: string;
+            indicator?: string;
+            options?: Record<string, string>; // option.value -> localized label
+        }
+    >;
+    outcomes?: Record<
+        string,
+        { title?: string; summary?: string; recommendations?: string[] }
+    >;
+}
+
+export type IFlowTranslations = Partial<Record<FlowLanguage, IFlowTranslationBundle>>;
+
 export interface IFlowDefinition {
     _id: Schema.Types.ObjectId;
     slug: string; // e.g. "breastfeeding-pain-v1"
@@ -172,6 +213,7 @@ export interface IFlowDefinition {
         recommendations: string[];
         nextAction: string | null;
     }>;
+    translations?: IFlowTranslations;
     createdBy: Schema.Types.ObjectId;
     createdAt: Date;
     updatedAt: Date;

@@ -53,6 +53,10 @@ const contentSchema = new Schema<IContent>({
             },
         },
     ],
+    // i18n bundles keyed by language code (e.g. "hi"). Holds only translatable
+    // display content; fields missing here fall back to the base (English)
+    // values. See utils/i18n/localizeContent.
+    translations: { type: Schema.Types.Mixed, default: {} },
 });
 
 export default contentSchema;

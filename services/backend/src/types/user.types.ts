@@ -1,4 +1,5 @@
 import { Schema } from "mongoose";
+import { FlowLanguage } from "./chat.types";
 
 declare global {
     // eslint-disable-next-line @typescript-eslint/no-namespace
@@ -50,6 +51,7 @@ export interface IUser {
     referred_user_id: number | null;
     referred_user_object_id: Schema.Types.ObjectId | null;
     FCM_token: string;
+    preferred_language: FlowLanguage;
     current_weekdays: {
         weeks: number | null;
         days: number | null;

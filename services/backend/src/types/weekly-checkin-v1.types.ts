@@ -2,6 +2,8 @@ export type WeeklyCheckinStartParams = {
     userId: string;
     week: number;
     flowSlug?: string;
+    /** Raw language hint from the request; resolved against user.preferred_language. */
+    lang?: string;
 };
 
 export type WeeklyCheckinAnswerParams = {
@@ -12,6 +14,8 @@ export type WeeklyCheckinAnswerParams = {
     selectedKeys?: number[];
     freeText?: string;
     idempotencyKey: string;
+    /** Raw language hint from the request; resolved against user.preferred_language. */
+    lang?: string;
 };
 
 export type WeeklyCheckinQuestionPayload = {

@@ -43,6 +43,10 @@ import {
     TobaccoUseEnum,
 } from "../../types";
 import { getUuid } from "../../utils/commonFunctions/uuid";
+import {
+    localizeFlowDefinition,
+    resolveLanguage,
+} from "../../utils/i18n/localizeFlowDefinition";
 import { calculateUserCurrentWeek } from "../../utils/functions/calculateUserCurrentWeek";
 import BaseService from "../base.service";
 import { FlowInstanceService } from "../flow/flow-instance.service";
@@ -140,13 +144,17 @@ class ChatFlowService extends BaseService<IFlowDefinition> {
         res: Response,
         slug: string,
         flowType: FlowType,
+        lang?: string,
     ): Promise<boolean> => {
-        const flowDefinition = await this.findOne({
+        const rawFlowDefinition = await this.findOne({
             filter: { slug: slug, status: "PUBLISHED" },
         });
-        if (!flowDefinition) {
+        if (!rawFlowDefinition) {
             throw new Error("Flow not found");
         }
+
+        const resolvedLang = resolveLanguage(lang, userInstance.preferred_language);
+        const flowDefinition = localizeFlowDefinition(rawFlowDefinition, resolvedLang);
 
         const pendingQuestion = this.getPendingQuestion(userInstance);
         if (pendingQuestion) {
@@ -181,10 +189,15 @@ class ChatFlowService extends BaseService<IFlowDefinition> {
                 throw new Error("No active flow instance found for silent push");
             }
 
-            const flowDefinition = await this.findById({ filter: { _id: flowInstance.flowDefId } });
-            if (!flowDefinition) {
+            const rawFlowDefinition = await this.findById({
+                filter: { _id: flowInstance.flowDefId },
+            });
+            if (!rawFlowDefinition) {
                 throw new Error("Flow definition not found for silent push");
             }
+
+            const resolvedLang = resolveLanguage(undefined, userInstance.preferred_language);
+            const flowDefinition = localizeFlowDefinition(rawFlowDefinition, resolvedLang);
 
             await this.sendSilentPush(
                 userInstance._id as unknown as string,
@@ -223,6 +236,7 @@ class ChatFlowService extends BaseService<IFlowDefinition> {
         slug: string,
         flowType: FlowType,
         res: Response,
+        lang?: string,
     ): Promise<void> => {
         try {
             await this.initInstanceVariables({ res });
@@ -238,11 +252,11 @@ class ChatFlowService extends BaseService<IFlowDefinition> {
             switch (flowType) {
                 // Guided Flows
                 case FlowTypeEnum.CHECK_IN: {
-                    this.processGuidedFlowConnection(userInstance, res, slug, flowType);
+                    this.processGuidedFlowConnection(userInstance, res, slug, flowType, lang);
                     break;
                 }
                 case FlowTypeEnum.ONBOARDING: {
-                    this.processGuidedFlowConnection(userInstance, res, slug, flowType);
+                    this.processGuidedFlowConnection(userInstance, res, slug, flowType, lang);
                     break;
                 }
             }
@@ -279,6 +293,7 @@ class ChatFlowService extends BaseService<IFlowDefinition> {
         userInstance: IUser,
         flowInstanceId: string,
         nodeId: string,
+        lang?: string,
     ): Promise<{
         currentNode: IFlowNode;
         flowDefinition: IFlowDefinition;
@@ -301,13 +316,16 @@ class ChatFlowService extends BaseService<IFlowDefinition> {
             );
         }
 
-        const flowDefinition = await this.findById({
+        const rawFlowDefinition = await this.findById({
             _id: flowInstance.flowDefId as unknown as string,
         });
 
-        if (!flowDefinition) {
+        if (!rawFlowDefinition) {
             throw new Error("FlowDefinition not found");
         }
+
+        const resolvedLang = resolveLanguage(lang, userInstance.preferred_language);
+        const flowDefinition = localizeFlowDefinition(rawFlowDefinition, resolvedLang);
 
         const currentNode = this.getCurrentNodeId(flowDefinition, nodeId);
         if (!currentNode) {
@@ -457,12 +475,14 @@ class ChatFlowService extends BaseService<IFlowDefinition> {
         flowType: FlowType,
         selectedKeys: number[],
         freeText?: string,
+        lang?: string,
     ) => {
         this.validateResponseArgs(selectedKeys, freeText);
         const { currentNode, flowDefinition, flowInstance } = await this.getFlowDetails(
             userInstance,
             flowInstanceId,
             nodeId,
+            lang,
         );
 
         const { answerData } = this.getAnswerDetails(currentNode, selectedKeys, freeText);
@@ -656,6 +676,7 @@ class ChatFlowService extends BaseService<IFlowDefinition> {
         flowType: FlowType,
         selectedKeys: number[],
         freeText?: string,
+        lang?: string,
     ) => {
         try {
             const userInstance: IUser | null = await this.userService.findById({ _id: userId });
@@ -671,6 +692,7 @@ class ChatFlowService extends BaseService<IFlowDefinition> {
                         flowType,
                         selectedKeys,
                         freeText,
+                        lang,
                     );
                     return;
                 }
@@ -682,6 +704,7 @@ class ChatFlowService extends BaseService<IFlowDefinition> {
                         flowType,
                         selectedKeys,
                         freeText,
+                        lang,
                     );
                     return;
                 }

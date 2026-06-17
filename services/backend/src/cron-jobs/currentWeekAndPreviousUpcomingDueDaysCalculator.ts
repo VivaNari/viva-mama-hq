@@ -13,7 +13,8 @@ import {
 import { calculateUserCurrentWeek } from "../utils/functions/calculateUserCurrentWeek";
 import logger from "../utils/logger";
 import { sendPushNotification } from "../utils/sendPushNotification";
-import { REMINDER_NOTIFICATION } from "../constants/chat";
+import { getCheckinNotification } from "../constants/chat";
+import { resolveLanguage } from "../utils/i18n/localizeFlowDefinition";
 
 // ============================================
 // Constants
@@ -723,10 +724,14 @@ export const sendWeeklyCheckinReminders = async (): Promise<void> => {
                 // Send reminder on day 1, 3, 5 (configurable)
                 if ([1, 3, 5].includes(daysSinceCreated)) {
                     // AFTER (simple)
+                    const reminderCopy = getCheckinNotification(
+                        "REMINDER",
+                        resolveLanguage(user.preferred_language),
+                    );
                     await sendPushNotification({
                         token: user.FCM_token,
-                        title: REMINDER_NOTIFICATION.title,
-                        body: REMINDER_NOTIFICATION.body,
+                        title: reminderCopy.title,
+                        body: reminderCopy.body,
                         data: {
                             type: "WEEKLY_CHECKIN_REMINDER",
                             flowSlug: WEEKLY_CHECKIN_SLUG,
