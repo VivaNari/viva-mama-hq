@@ -6,8 +6,6 @@
  */
 import mongoose from "mongoose";
 
-// import productModel from "../../../models/product.model";
-productModel
 import { IProductTranslationBundle } from "../../../types/products.types";
 import productModel from "../../../models/product.model";
 
