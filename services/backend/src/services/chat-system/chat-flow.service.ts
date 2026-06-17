@@ -25,7 +25,7 @@ import {
 import { transformFlowResponsesToIndicators } from "../../utils/transform-indicators.util";
 import redisPublisherService from "../redis/redis-publisher.service";
 // import { v4 as uuidv4 } from "uuid";
-import { NAME_QUERY } from "../../constants/chat";
+import { NAME_QUERY, getFlowCompletionMessage } from "../../constants/chat";
 import { ONBOARDING_SLUG } from "../../constants/conversationSlugs";
 import UserModel from "../../models/user.model";
 import {
@@ -550,6 +550,7 @@ class ChatFlowService extends BaseService<IFlowDefinition> {
                     flowInstance,
                     userConnection,
                     flowType,
+                    lang,
                 );
             }
             switch (flowType) {
@@ -1467,15 +1468,14 @@ class ChatFlowService extends BaseService<IFlowDefinition> {
         flowInstance: any,
         res: Response,
         flowType: FlowType,
+        lang?: string,
     ): Promise<void> {
-        let text = "";
-        if (flowType === "ONBOARDING") {
-            text =
-                "Thank you! That gives me a clear picture of your health, support, and daily life. I will now build your personalised recovery plan and connect you with the right support.";
-        } else {
-            text =
-                "Thank you for completing your check-in! Your score is being generated. Please check the dashboard.";
-        }
+        const user = await UserModel.findById(userId);
+        const resolvedLang = resolveLanguage(lang, user?.preferred_language);
+        const text = getFlowCompletionMessage(
+            flowType === "ONBOARDING" ? "ONBOARDING" : "CHECK_IN",
+            resolvedLang,
+        );
 
         const thankYouMessage = {
             type: "end_flow",

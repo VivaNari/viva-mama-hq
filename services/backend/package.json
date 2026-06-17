@@ -14,6 +14,7 @@
         "migrate:hindi-recommendations": "ts-node scripts/add-hindi-recommendations.ts",
         "migrate:hindi-products": "ts-node scripts/add-hindi-products.ts",
         "migrate:hindi-experts": "ts-node scripts/add-hindi-experts.ts",
+        "migrate:hindi-care-managers": "ts-node scripts/add-hindi-care-managers.ts",
         "migrate:hindi-contents": "ts-node scripts/add-hindi-contents.ts",
         "start": "node build/index.js",
         "typecheck": "tsc --noEmit",

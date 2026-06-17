@@ -6,6 +6,8 @@ const careManagerSchema = new Schema<ICareManager>({
     email: { type: String, required: true },
     phoneNumber: { type: String, required: true },
     imageUrl: { type: String, required: false },
+    // Per-language display fields (e.g. localized name). Stripped on read.
+    translations: { type: Schema.Types.Mixed, default: {} },
 });
 
 export default careManagerSchema;

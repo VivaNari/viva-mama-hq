@@ -124,6 +124,69 @@ export const getCheckinNotification = (
 export const WEEKLY_CHECKIN_NOTIFICATIONS = WEEKLY_CHECKIN_NOTIFICATIONS_I18N.en;
 
 // ============================================
+// Flow completion ("thank you") messages
+// ============================================
+
+type FlowCompletionKey = "ONBOARDING" | "CHECK_IN";
+
+/**
+ * Localized end-of-flow messages shown when onboarding or a weekly check-in
+ * finishes. Missing languages fall back to English via getFlowCompletionMessage.
+ */
+export const FLOW_COMPLETION_MESSAGES_I18N: Record<
+    FlowLanguage,
+    Record<FlowCompletionKey, string>
+> = {
+    en: {
+        ONBOARDING:
+            "Thank you! That gives me a clear picture of your health, support, and daily life. I will now build your personalised recovery plan and connect you with the right support.",
+        CHECK_IN:
+            "Thank you for completing your check-in! Your score is being generated. Please check the dashboard.",
+    },
+    hi: {
+        ONBOARDING:
+            "धन्यवाद! इससे मुझे आपके स्वास्थ्य, सहयोग और दिनचर्या की स्पष्ट तस्वीर मिल गई है। अब मैं आपकी व्यक्तिगत रिकवरी योजना तैयार करूँगी और आपको सही सहयोग से जोड़ूँगी।",
+        CHECK_IN:
+            "आपकी जाँच पूरी करने के लिए धन्यवाद! आपका स्कोर तैयार किया जा रहा है। कृपया डैशबोर्ड देखें।",
+    },
+};
+
+/** Resolve an end-of-flow message for the given language, falling back to English. */
+export const getFlowCompletionMessage = (
+    key: FlowCompletionKey,
+    lang: FlowLanguage = DEFAULT_FLOW_LANGUAGE,
+): string => {
+    const bundle = FLOW_COMPLETION_MESSAGES_I18N[lang] ?? FLOW_COMPLETION_MESSAGES_I18N.en;
+    return bundle[key] ?? FLOW_COMPLETION_MESSAGES_I18N.en[key];
+};
+
+// ============================================
+// Score-ready push notification
+// ============================================
+
+/**
+ * Localized push-notification copy sent once a weekly check-in score has been
+ * generated. Missing languages fall back to English via getScoreReadyNotification.
+ */
+export const SCORE_READY_NOTIFICATION_I18N: Record<FlowLanguage, NotificationCopy> = {
+    en: {
+        title: "Your new Viva Score is available!",
+        body: "Tap to view your personalized recommendations and insights.",
+    },
+    hi: {
+        title: "आपका नया विवा स्कोर उपलब्ध है!",
+        body: "अपनी व्यक्तिगत सिफ़ारिशें और जानकारी देखने के लिए टैप करें।",
+    },
+};
+
+/** Resolve the score-ready notification copy for the given language. */
+export const getScoreReadyNotification = (
+    lang: FlowLanguage = DEFAULT_FLOW_LANGUAGE,
+): NotificationCopy => {
+    return SCORE_READY_NOTIFICATION_I18N[lang] ?? SCORE_READY_NOTIFICATION_I18N.en;
+};
+
+// ============================================
 // SSE Event Types
 // ============================================
 

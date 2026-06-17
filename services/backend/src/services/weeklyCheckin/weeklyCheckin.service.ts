@@ -24,7 +24,9 @@ import {
     WEEKLY_CHECKIN_SLUG,
     WEEKLY_CHECKIN_MESSAGES,
     CHECKIN_SSE_EVENTS,
+    getFlowCompletionMessage,
 } from "../../constants/chat";
+import { resolveLanguage } from "../../utils/i18n/localizeFlowDefinition";
 
 // Import SRP services
 import { sessionManager } from "../../utils/sessionManager";
@@ -422,9 +424,10 @@ class WeeklyCheckinService {
     ): Promise<void> {
         const userId = user._id.toString();
 
+        const lang = resolveLanguage(user.preferred_language);
         const thankYouPayload = {
             type: CHECKIN_SSE_EVENTS.END_FLOW,
-            text: WEEKLY_CHECKIN_MESSAGES.THANK_YOU,
+            text: getFlowCompletionMessage("CHECK_IN", lang),
             flowType: FlowTypeEnum.CHECK_IN,
             week,
         };

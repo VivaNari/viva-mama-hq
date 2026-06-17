@@ -27,7 +27,11 @@ import {
 } from "../../types/chat.types";
 import { resolveLanguage } from "../../utils/i18n/localizeFlowDefinition";
 import { IUser } from "../../types/user.types";
-import { WEEKLY_CHECKIN_SLUG, WEEKLY_CHECKIN_MESSAGES } from "../../constants/chat";
+import {
+    WEEKLY_CHECKIN_SLUG,
+    WEEKLY_CHECKIN_MESSAGES,
+    getFlowCompletionMessage,
+} from "../../constants/chat";
 
 // Import SRP services
 import { validationService } from "./validation.service";
@@ -419,7 +423,13 @@ class WeeklyCheckinService {
 
             // 9. Handle flow completion or next question
             if (!nextNodeId) {
-                return await this.completeCheckin(updatedUser, flowInstance, flowDefinition, week);
+                return await this.completeCheckin(
+                    updatedUser,
+                    flowInstance,
+                    flowDefinition,
+                    week,
+                    lang,
+                );
             }
 
             // 10. Get next question
@@ -443,6 +453,7 @@ class WeeklyCheckinService {
                     updatedInstance,
                     flowDefinition,
                     week,
+                    lang,
                 );
             }
 
@@ -597,8 +608,15 @@ class WeeklyCheckinService {
         flowInstance: IFlowInstance,
         flowDefinition: IFlowDefinition,
         week: number,
+        lang: FlowLanguage,
     ): Promise<WeeklyCheckinResponse> {
         const userId = user._id.toString();
+
+        // Onboarding and weekly check-in share this completion path; pick the
+        // right localized "thank you" by flow slug.
+        const completionKey =
+            flowInstance.flowSlug === "weekly-checkin-v1" ? "CHECK_IN" : "ONBOARDING";
+        const thankYouText = getFlowCompletionMessage(completionKey, lang);
 
         // 1. Update flow instance state
         flowInstance.cursorNodeId = null;
@@ -611,7 +629,7 @@ class WeeklyCheckinService {
             userId: user._id,
             role: MessageRoleEnum.ASSITANT,
             type: MessageTypeEnum.GUIDED,
-            text: WEEKLY_CHECKIN_MESSAGES.THANK_YOU,
+            text: thankYouText,
             guided: null,
         });
         if (flowInstance.flowSlug === "weekly-checkin-v1") {
@@ -641,10 +659,7 @@ class WeeklyCheckinService {
 
         return {
             success: true,
-            message:
-                flowInstance.flowSlug === "weekly-checkin-v1"
-                    ? WEEKLY_CHECKIN_MESSAGES.THANK_YOU
-                    : "Thank you! That gives me a clear picture of your health, support, and daily life. I will now build your personalised recovery plan",
+            message: thankYouText,
             data: {
                 flowInstanceId: flowInstance._id.toString(),
                 week,

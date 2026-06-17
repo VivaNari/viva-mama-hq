@@ -136,7 +136,9 @@ class ChatFlowController {
                 flowType,
                 selectedKeys, // Can be undefined
                 freeText, // Can be undefined
-                lang, // Can be undefined; resolved against user.preferred_language
+                // Prefer the body `lang`, else the query `lang` (added by the app's
+                // axios interceptor); resolved against user.preferred_language.
+                (lang as string | undefined) ?? (request.query.lang as string | undefined),
             );
 
             return sendResponse({

@@ -4,6 +4,7 @@ import { messages } from "../../../../constants/messages";
 import { ConsultationService } from "../../../../services/consultations/consultation.service";
 import { CallbackRequestStatusEnum } from "../../../../types/consultation.types";
 import sendResponse from "../../../../utils/commonFunctions/sendResponse";
+import { resolveLanguage } from "../../../../utils/i18n/localizeFlowDefinition";
 
 export class ConsultationController {
     private consultationService: ConsultationService;
@@ -72,8 +73,26 @@ export class ConsultationController {
                 sort: { createdAt: -1 },
                 populate: "consultatorId",
             });
+
+            // Localize the consultator's name (care manager or expert) and strip
+            // the internal `translations` blob before sending.
+            const lang = resolveLanguage(
+                request.query.lang,
+                (request.user as any)?.preferred_language,
+            );
+            const localized = instances.map((inst: any) => {
+                const obj = typeof inst.toObject === "function" ? inst.toObject() : inst;
+                const consultator = obj.consultatorId;
+                if (consultator && typeof consultator === "object") {
+                    const localizedName = consultator.translations?.[lang]?.name;
+                    if (localizedName) consultator.name = localizedName;
+                    delete consultator.translations;
+                }
+                return obj;
+            });
+
             sendResponse({
-                data: instances,
+                data: localized,
                 statusCode: StatusCodes.OK,
                 success: true,
                 message: messages.CONSULTATION_FETCHED_SUCCESS,

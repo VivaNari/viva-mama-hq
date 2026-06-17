@@ -1,0 +1,62 @@
+/**
+ * MigrationService
+ *
+ * Runs all Hindi i18n migration scripts in sequence using the existing
+ * mongoose connection (no connect/disconnect — the server is already connected).
+ *
+ * Each step is idempotent and re-runnable. Failures in one step are caught,
+ * logged, and reported without aborting the remaining steps.
+ */
+
+import { migrate as migrateTranslations } from "./steps/add-hindi-translations.step";
+import { migrate as migrateRecommendations } from "./steps/add-hindi-recommendations.step";
+import { migrate as migrateProducts } from "./steps/add-hindi-products.step";
+import { migrate as migrateExperts } from "./steps/add-hindi-experts.step";
+import { migrate as migrateCareManagers } from "./steps/add-hindi-care-managers.step";
+import { migrate as migrateContents } from "./steps/add-hindi-contents.step";
+
+export interface MigrationStepResult {
+    step: string;
+    status: "ok" | "error";
+    detail?: Record<string, unknown>;
+    error?: string;
+}
+
+export interface MigrationRunResult {
+    success: boolean;
+    steps: MigrationStepResult[];
+    durationMs: number;
+}
+
+const STEPS: Array<{ name: string; fn: () => Promise<unknown> }> = [
+    { name: "hindi-translations", fn: migrateTranslations },
+    { name: "hindi-recommendations", fn: migrateRecommendations },
+    { name: "hindi-products", fn: migrateProducts },
+    { name: "hindi-experts", fn: migrateExperts },
+    { name: "hindi-care-managers", fn: migrateCareManagers },
+    { name: "hindi-contents", fn: migrateContents },
+];
+
+export async function runAllMigrations(): Promise<MigrationRunResult> {
+    const start = Date.now();
+    const results: MigrationStepResult[] = [];
+
+    for (const { name, fn } of STEPS) {
+        console.log(`[MigrationService] Starting step: ${name}`);
+        try {
+            const detail = (await fn()) as Record<string, unknown> | undefined;
+            console.log(`[MigrationService] Step OK: ${name}`, detail);
+            results.push({ step: name, status: "ok", detail: detail ?? {} });
+        } catch (err: any) {
+            const message = err?.message ?? String(err);
+            console.error(`[MigrationService] Step FAILED: ${name}`, err);
+            results.push({ step: name, status: "error", error: message });
+        }
+    }
+
+    return {
+        success: results.every((r) => r.status === "ok"),
+        steps: results,
+        durationMs: Date.now() - start,
+    };
+}

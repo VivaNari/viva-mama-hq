@@ -5,7 +5,10 @@ import RecommendationHistoryService from "../services/recommendations/recommenda
 import { Indicators } from "../types/score-engine.types";
 import { getFlowQuestionsAndAnswers } from "../utils/getFlowQuestionsAndAnswers";
 import UserModel from "../models/user.model";
+import { FlowLanguageEnum } from "../types/chat.types";
 import { resolveLanguage } from "../utils/i18n/localizeFlowDefinition";
+import { buildHistoryTranslationBundle } from "../utils/i18n/localizeRecommendationHistory";
+import { IRecommendationHistoryTranslations } from "../types/recommendation-history.types";
 
 export default class ScoreRecommendationHandler {
     public static async process(
@@ -49,6 +52,28 @@ export default class ScoreRecommendationHandler {
             );
             console.log(`Recommendation fetched: ${recommendation.overall._id}`);
             console.log("recommendation is ============>", recommendation);
+
+            // Resolve the snapshot text in every supported language and freeze
+            // all of them, so the dashboard can switch language later without
+            // re-running the check-in. Reuse the already-fetched localization
+            // for the user's current language; fetch the others once each.
+            const translations: IRecommendationHistoryTranslations = {};
+            for (const l of Object.values(FlowLanguageEnum)) {
+                const recForLang =
+                    l === lang
+                        ? recommendation
+                        : await RecommendationEngineService.getRecommendation(
+                              scoreResult.week,
+                              scoreResult.zone,
+                              scoreResult.weakestCategory,
+                              scoreResult.breastfeeding,
+                              scoreResult.categories.physical.invidual,
+                              scoreResult.categories.lactation.invidual,
+                              scoreResult.categories.emotional.invidual,
+                              l,
+                          );
+                translations[l] = buildHistoryTranslationBundle(recForLang);
+            }
 
             // get the questions and answers by using the flow Response
             const questionsAndAnswers = await getFlowQuestionsAndAnswers(flowInstanceId);
@@ -114,6 +139,7 @@ export default class ScoreRecommendationHandler {
                     },
                 },
                 checkinAnswersDump: questionsAndAnswers,
+                translations,
             });
             console.log(`Recommendation History saved`);
 

@@ -88,12 +88,13 @@ class ChatFlowAIService extends BaseService<IFlowDefinition> {
         try {
             const {
                 onboarding_data: { preferred_name },
+                preferred_language,
             } = userInstance as IUser;
 
             const greeetingMessage: AIGreetingMessage = {
                 id: getUuid(),
                 type: "ai_message",
-                text: getAIGreetingMessage(preferred_name || "there"),
+                text: getAIGreetingMessage(preferred_name || "there", preferred_language),
                 timestamp: Date.now(),
                 response: {},
                 nodeType: FlowNodeEnum.QUESTION_FREE_TEXT,

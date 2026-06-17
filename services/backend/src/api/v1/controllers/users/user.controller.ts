@@ -7,6 +7,8 @@ import sendResponse from "../../../../utils/commonFunctions/sendResponse";
 import { StatusCodes } from "http-status-codes";
 import RecommendationHistoryService from "../../../../services/recommendations/recommendation-history.service";
 import recommendationHistoryModel from "../../../../models/recommendation-history.model";
+import { resolveLanguage } from "../../../../utils/i18n/localizeFlowDefinition";
+import { localizeRecommendationHistory } from "../../../../utils/i18n/localizeRecommendationHistory";
 
 const userService = new UserService();
 const recommendationHistoryService = new RecommendationHistoryService(recommendationHistoryModel);
@@ -61,6 +63,7 @@ export default class UserController {
             throw new Error(messages.USER_FETCH_FAILED);
         }
         const user = await UserModel.findById(request.user._id);
+        const lang = resolveLanguage(request.query.lang, user?.preferred_language);
 
         try {
             const instance: IRecommendationHistory[] = await recommendationHistoryService.find({
@@ -73,10 +76,14 @@ export default class UserController {
                     "finalScore",
                     "week",
                     "tagline",
+                    "translations",
                 ],
             });
+            // Swap the frozen snapshot text to the requested language and strip
+            // the internal `translations` blob before sending.
+            const localized = instance.map((doc) => localizeRecommendationHistory(doc, lang));
             sendResponse({
-                data: instance,
+                data: localized,
                 statusCode: StatusCodes.OK,
                 success: true,
                 message: messages.RECOMMENDATION_RETRIEVED_SUCCESS,

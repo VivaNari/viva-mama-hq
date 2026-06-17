@@ -98,6 +98,12 @@ export const RecommendationHistorySchema = new Schema<IRecommendationHistory>(
                 answer: { type: Schema.Types.Mixed, required: true },
             },
         ],
+        // Per-language display text frozen at check-in time. Keyed by language
+        // code ("en" | "hi"); read endpoints resolve the requested language.
+        translations: {
+            type: Schema.Types.Mixed,
+            default: undefined,
+        },
     },
     { timestamps: true },
 );
