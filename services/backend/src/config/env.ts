@@ -31,6 +31,18 @@ const env = {
     // Base URL of the ONIX BPP adapter's caller endpoint. Local docker: http://localhost:8082
     // (the onix-bpp container's published port). In prod set to the adapter's Cloud Run URL.
     BECKN_BPP_CALLER_URL: process.env.BECKN_BPP_CALLER_URL || "http://localhost:8082",
+    // Cloud Scheduler -> cron job endpoints (see src/middlewares/cloudScheduler.middleware.ts).
+    // Email of the service account Cloud Scheduler uses to mint the OIDC token. The middleware
+    // only accepts tokens whose verified `email` claim matches this value.
+    SCHEDULER_SA_EMAIL: process.env.SCHEDULER_SA_EMAIL,
+    // Expected OIDC audience — this service's own Cloud Run base URL.
+    CLOUD_RUN_URL: process.env.CLOUD_RUN_URL,
+    // Shared-secret bypass for the cron endpoints, honoured ONLY in development so the jobs can
+    // be curled locally without minting a real OIDC token. Never set this in prod/uat.
+    CRON_DEV_SECRET: process.env.CRON_DEV_SECRET,
+    // When true, run the legacy in-process node-cron scheduler (local dev only). In prod/uat the
+    // jobs are driven by Cloud Scheduler hitting the HTTP endpoints, so this stays unset/false.
+    ENABLE_IN_PROCESS_CRON: process.env.ENABLE_IN_PROCESS_CRON === "true",
     isDevelopment(): boolean {
         return env.NODE_ENV === "development";
     },

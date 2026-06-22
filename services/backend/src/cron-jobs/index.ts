@@ -5,8 +5,22 @@ import { currentWeekAndPreviousUpcomingDueDaysCalculator } from "./currentWeekAn
 import { logsReminders } from "./logsReminders";
 import { dailyVivaInteraction } from "./dailyVivaInteraction";
 import { weeklyContentNotification } from "./weeklyContentNotification";
+import env from "../config/env";
+import logger from "../utils/logger";
 
 export const initScheduledJobs = () => {
+    // In prod/uat these jobs are driven by Cloud Scheduler hitting the HTTP
+    // endpoints at /api/v1/internal/jobs/* — in-process node-cron does not fire
+    // reliably on Cloud Run (the instance scales to zero between requests, and
+    // multiple instances would each run their own copy). Only enable the
+    // in-process scheduler for local development.
+    if (!env.ENABLE_IN_PROCESS_CRON) {
+        logger.info("In-process cron disabled; jobs are driven by Cloud Scheduler");
+        return;
+    }
+
+    logger.info("In-process cron enabled (development mode)");
+
     // cron.schedule("0 8 * * *", () => {
     //     startOrContinueConversation();
     // }); // run at everyday 8AM
