@@ -139,13 +139,13 @@ export const FLOW_COMPLETION_MESSAGES_I18N: Record<
 > = {
     en: {
         ONBOARDING:
-            "Thank you! That gives me a clear picture of your health, support, and daily life. I will now build your personalised recovery plan and connect you with the right support.",
+            "Thank you! That gives me a clear picture of your health, support, and daily life. I will now build your personalised recovery journey and connect you with the right support.",
         CHECK_IN:
             "Thank you for completing your check-in! Your score is being generated. Please check the dashboard.",
     },
     hi: {
         ONBOARDING:
-            "धन्यवाद! इससे मुझे आपके स्वास्थ्य, सहयोग और दिनचर्या की स्पष्ट तस्वीर मिल गई है। अब मैं आपकी व्यक्तिगत रिकवरी योजना तैयार करूँगी और आपको सही सहयोग से जोड़ूँगी।",
+            "धन्यवाद, अब मुझे आपकी सेहत, सहारे और रोज़मर्रा की ज़िंदगी की स्पष्ट तस्वीर मिल गई है। मैं अब आपकी journey personalise करूँगी। हर रिकवरी अलग होती है, और मैं हर कोमल दिन आपके साथ चलूँगी।",
         CHECK_IN:
             "आपकी जाँच पूरी करने के लिए धन्यवाद! आपका स्कोर तैयार किया जा रहा है। कृपया डैशबोर्ड देखें।",
     },

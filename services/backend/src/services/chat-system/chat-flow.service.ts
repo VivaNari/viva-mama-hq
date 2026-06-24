@@ -1037,6 +1037,34 @@ class ChatFlowService extends BaseService<IFlowDefinition> {
                         user.user_category = EUserCategory.NN;
                         break;
                     }
+
+                    // Last Menstrual Period (LMP): the user gives their LMP date and we
+                    // derive the expected delivery date via Naegele's rule (LMP + 280 days).
+                    if (typeof freeText === "string" && freeText.startsWith("lmp:")) {
+                        const lmpDate = new Date(freeText.slice(4));
+                        const expectedDeliveryDate = new Date(lmpDate);
+                        expectedDeliveryDate.setDate(expectedDeliveryDate.getDate() + 280);
+
+                        user.onboarding_data.delivery_date = expectedDeliveryDate;
+                        user.onboarding_data.is_not_pragnant_yet = false;
+
+                        const lmp_week_and_days = calculateUserCurrentWeek(expectedDeliveryDate);
+                        user.user_category =
+                        lmp_week_and_days.mode === "pregnancy"
+                            ? EUserCategory.NP
+                            : EUserCategory.PP;
+
+                        await UserModel.findOneAndUpdate(
+                            { _id: user._id },
+                            { $set: { current_weekdays: lmp_week_and_days } },
+                            { new: true },
+                        );
+                        console.log(
+                            `Saved LMP-derived delivery_date: ${expectedDeliveryDate}, week: ${lmp_week_and_days.weeks}`,
+                        );
+                        break;
+                    }
+
                     const deliveryDate = new Date(freeText!);
                     user.onboarding_data.delivery_date = deliveryDate;
                     const user_current_week_and_days = calculateUserCurrentWeek(deliveryDate);
