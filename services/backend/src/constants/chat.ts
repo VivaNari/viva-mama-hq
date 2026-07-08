@@ -160,6 +160,23 @@ export const getFlowCompletionMessage = (
     return bundle[key] ?? FLOW_COMPLETION_MESSAGES_I18N.en[key];
 };
 
+/**
+ * Localized, grief-sensitive acknowledgement shown when a user reports a
+ * stillbirth during onboarding. The questionnaire is terminated early and the
+ * user is offered expert/AI support instead of further questions.
+ */
+export const STILL_BIRTH_ACK_MESSAGE_I18N: Record<FlowLanguage, string> = {
+    en: "We are extremely sorry for your loss. You can connect with one of our experts or chat with our Viva AI assistant for further support whenever you feel ready.",
+    hi: "हमें आपके दुख का गहरा अफ़सोस है। जब भी आप तैयार महसूस करें, आप हमारे किसी विशेषज्ञ से जुड़ सकती हैं या आगे की सहायता के लिए हमारी Viva AI सहायक से बात कर सकती हैं।",
+};
+
+/** Resolve the stillbirth acknowledgement for the given language, falling back to English. */
+export const getStillBirthAckMessage = (
+    lang: FlowLanguage = DEFAULT_FLOW_LANGUAGE,
+): string => {
+    return STILL_BIRTH_ACK_MESSAGE_I18N[lang] ?? STILL_BIRTH_ACK_MESSAGE_I18N.en;
+};
+
 // ============================================
 // Score-ready push notification
 // ============================================

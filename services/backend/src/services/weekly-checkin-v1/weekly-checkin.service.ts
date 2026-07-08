@@ -26,11 +26,12 @@ import {
     DEFAULT_FLOW_LANGUAGE,
 } from "../../types/chat.types";
 import { resolveLanguage } from "../../utils/i18n/localizeFlowDefinition";
-import { IUser } from "../../types/user.types";
+import { IUser, DeliveryOutcomeEnum } from "../../types/user.types";
 import {
     WEEKLY_CHECKIN_SLUG,
     WEEKLY_CHECKIN_MESSAGES,
     getFlowCompletionMessage,
+    getStillBirthAckMessage,
 } from "../../constants/chat";
 
 // Import SRP services
@@ -412,6 +413,22 @@ class WeeklyCheckinService {
                 return { success: false, message: "User not found after update" };
             }
 
+            // 7b. Grief-sensitive early exit: if the user reported a stillbirth on the
+            // delivery-outcome question, stop the questionnaire and offer support instead
+            // of asking the remaining questions.
+            if (
+                nodeId === "delivery_outcome" &&
+                updatedUser.onboarding_data?.delivery_outcome === DeliveryOutcomeEnum.STILL_BIRTH
+            ) {
+                return await this.terminateOnStillBirth(
+                    updatedUser,
+                    flowInstance,
+                    flowDefinition,
+                    week,
+                    lang,
+                );
+            }
+
             // 8. Move to next node
             const nextNodeId = await this.flowService.moveToNextNode(
                 updatedUser,
@@ -667,6 +684,72 @@ class WeeklyCheckinService {
                 nextQuestion: null,
                 progress: await this.getProgress(flowInstance._id.toString(), flowDefinition),
                 state: WeeklyCheckinStateEnum.COMPLETED,
+            },
+        };
+    }
+
+    /**
+     * Terminate onboarding early after a reported stillbirth.
+     *
+     * Stops the questionnaire, marks onboarding complete, and auto-enrolls the
+     * user in the free plan (skipping the subscription step) so the client can
+     * route them straight to expert/AI support. Returns a tailored terminal
+     * response flagged with terminationReason = "still_birth".
+     */
+    private async terminateOnStillBirth(
+        user: IUser,
+        flowInstance: IFlowInstance,
+        flowDefinition: IFlowDefinition,
+        week: number,
+        lang: FlowLanguage,
+    ): Promise<WeeklyCheckinResponse> {
+        const userId = user._id.toString();
+        const ackText = getStillBirthAckMessage(lang);
+
+        // 1. Terminate the flow instance.
+        flowInstance.cursorNodeId = null;
+        flowInstance.state = FlowInstanceStateEnum.COMPLETED;
+        await (flowInstance as any).save();
+
+        // 2. Save the acknowledgement message.
+        await messageModel.create({
+            conversationId: flowInstance.conversationId,
+            userId: user._id,
+            role: MessageRoleEnum.ASSITANT,
+            type: MessageTypeEnum.GUIDED,
+            text: ackText,
+            guided: null,
+        });
+
+        // 3. Complete onboarding + auto-enroll the free plan (skip the subscription
+        //    step). Mirrors PaymentService.selectFreePlan's subscription shape.
+        await UserModel.findByIdAndUpdate(userId, {
+            $set: {
+                "is_onboarded.is_questionnaire_completed": true,
+                "is_onboarded.is_subscription_completed": true,
+                "onboarding_data.onboarded_at": new Date(),
+                subscription: {
+                    plan: "Free",
+                    status: "active",
+                    billingCycle: "monthly",
+                    expiryDate: null,
+                },
+            },
+        });
+
+        logger.info({ userId, week, flowInstanceId: flowInstance._id }, "Onboarding terminated on stillbirth");
+
+        return {
+            success: true,
+            message: ackText,
+            data: {
+                flowInstanceId: flowInstance._id.toString(),
+                week,
+                isCompleted: true,
+                nextQuestion: null,
+                progress: await this.getProgress(flowInstance._id.toString(), flowDefinition),
+                state: WeeklyCheckinStateEnum.COMPLETED,
+                terminationReason: "still_birth",
             },
         };
     }

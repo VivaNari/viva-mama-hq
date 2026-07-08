@@ -51,6 +51,9 @@ export type WeeklyCheckinResponse = {
         progress: WeeklyCheckinProgress | null;
         state?: string;
         nextNodeId?: string;
+        // Set when a flow is terminated early for a special outcome (e.g. "still_birth")
+        // so the client can render a tailored terminal screen instead of normal completion.
+        terminationReason?: string;
     };
 };
 
