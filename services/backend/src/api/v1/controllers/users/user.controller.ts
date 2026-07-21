@@ -9,6 +9,22 @@ import RecommendationHistoryService from "../../../../services/recommendations/r
 import recommendationHistoryModel from "../../../../models/recommendation-history.model";
 import { resolveLanguage } from "../../../../utils/i18n/localizeFlowDefinition";
 import { localizeRecommendationHistory } from "../../../../utils/i18n/localizeRecommendationHistory";
+import { EUserCategory } from "../../../../types/user.types";
+import { calculateUserCurrentWeek } from "../../../../utils/functions/calculateUserCurrentWeek";
+
+// Fields a client is allowed to change through the generic update endpoint.
+// Anything else in the payload is dropped to prevent arbitrary field injection.
+const UPDATABLE_TOP_LEVEL_FIELDS = [
+    "onboarding_data",
+    "email",
+    "mobile_number",
+    "country_code",
+    "preferred_language",
+] as const;
+
+// Contact fields that are login identifiers: editable only while unset (null),
+// and must be unique across users.
+const CONTACT_FIELDS = ["email", "mobile_number"] as const;
 
 const userService = new UserService();
 const recommendationHistoryService = new RecommendationHistoryService(recommendationHistoryModel);
@@ -99,9 +115,78 @@ export default class UserController {
             if (!req.user) {
                 throw new Error(messages.USER_FETCH_FAILED);
             }
+
+            const currentUser = await UserModel.findById(req.user._id);
+            if (!currentUser) {
+                throw new Error(messages.USER_FETCH_FAILED);
+            }
+
+            // Whitelist: keep only fields a client may change.
+            const payload: Record<string, any> = {};
+            for (const field of UPDATABLE_TOP_LEVEL_FIELDS) {
+                if (req.body[field] !== undefined) {
+                    payload[field] = req.body[field];
+                }
+            }
+
+            // Contact fields (email / mobile_number): allow only null -> value, and
+            // reject values already used by another user.
+            for (const field of CONTACT_FIELDS) {
+                if (payload[field] === undefined || payload[field] === null) continue;
+
+                if (currentUser[field]) {
+                    sendResponse({
+                        data: null,
+                        statusCode: StatusCodes.CONFLICT,
+                        success: false,
+                        message: messages.CONTACT_ALREADY_SET,
+                        response: res,
+                    });
+                    return;
+                }
+
+                const existing = await UserModel.findOne({
+                    [field]: payload[field],
+                    _id: { $ne: currentUser._id },
+                });
+                if (existing) {
+                    sendResponse({
+                        data: null,
+                        statusCode: StatusCodes.CONFLICT,
+                        success: false,
+                        message: messages.CONTACT_ALREADY_IN_USE,
+                        response: res,
+                    });
+                    return;
+                }
+            }
+
+            // Delivery date: locked for postpartum (PP) users. When editable,
+            // recompute pregnancy weeks + user_category so downstream data stays
+            // consistent (mirrors chat-flow onboarding logic).
+            const deliveryDate = payload.onboarding_data?.delivery_date;
+            if (deliveryDate) {
+                if (currentUser.user_category === EUserCategory.PP) {
+                    sendResponse({
+                        data: null,
+                        statusCode: StatusCodes.FORBIDDEN,
+                        success: false,
+                        message: messages.DELIVERY_DATE_LOCKED,
+                        response: res,
+                    });
+                    return;
+                }
+
+                const weekAndDays = calculateUserCurrentWeek(new Date(deliveryDate));
+                payload.current_weekdays = weekAndDays;
+                payload.user_category =
+                    weekAndDays.mode === "pregnancy" ? EUserCategory.NP : EUserCategory.PP;
+                payload.onboarding_data.is_not_pragnant_yet = false;
+            }
+
             const updatedUser = await userService.findByIdAndPartialUpdate({
                 _id: req.user._id,
-                payload: req.body,
+                payload,
             });
             sendResponse({
                 data: updatedUser,
@@ -115,4 +200,5 @@ export default class UserController {
             next(err);
         }
     };
+
 }
