@@ -19,12 +19,13 @@ export class ExpertController {
             throw new Error(messages.USER_FETCH_FAILED);
         }
         try {
-            const experts: IExpert[] = await this.expertService.find({});
+            const experts: IExpert[] = await this.expertService.find({
+                filter: {
+                    isActive: true,
+                },
+            });
             const user = await UserModel.findById(request.user._id);
-            const lang = resolveLanguage(
-                request.query?.lang as string,
-                user?.preferred_language,
-            );
+            const lang = resolveLanguage(request.query?.lang as string, user?.preferred_language);
             sendResponse({
                 data: localizeExperts(experts, lang),
                 statusCode: StatusCodes.OK,
@@ -67,10 +68,7 @@ export class ExpertController {
                 _id: request.params.id as string,
             })) as IExpert;
             const user = await UserModel.findById(request.user._id);
-            const lang = resolveLanguage(
-                request.query?.lang as string,
-                user?.preferred_language,
-            );
+            const lang = resolveLanguage(request.query?.lang as string, user?.preferred_language);
             sendResponse({
                 data: expert ? localizeExpert(expert, lang) : expert,
                 statusCode: StatusCodes.OK,
