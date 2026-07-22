@@ -242,15 +242,16 @@ class WeeklyCheckinService {
      * Process user's answer and return next question
      */
     async processAnswer(params: WeeklyCheckinAnswerParams): Promise<WeeklyCheckinResponse> {
-        const { userId, flowInstanceId, nodeId, week, selectedKeys, idempotencyKey } = params;
+        const { userId, flowInstanceId, nodeId, week, selectedKeys, selectedValues, idempotencyKey } =
+            params;
         let { freeText } = params;
 
         try {
             // 1. Validate inputs
-            if (!selectedKeys?.length && !freeText) {
+            if (!selectedValues?.length && !selectedKeys?.length && !freeText) {
                 return {
                     success: false,
-                    message: "Either selectedKeys or freeText must be provided",
+                    message: "Either selectedValues, selectedKeys or freeText must be provided",
                 };
             }
 
@@ -354,6 +355,7 @@ class WeeklyCheckinService {
                 currentNode,
                 {
                     selectedKeys,
+                    selectedValues,
                     freeText,
                     idempotencyKey,
                 },
@@ -401,6 +403,7 @@ class WeeklyCheckinService {
                 currentNode.id,
                 selectedKeys,
                 freeText,
+                selectedValues,
             );
 
             if (!saveResult.success) {

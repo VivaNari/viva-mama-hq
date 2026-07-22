@@ -48,6 +48,10 @@ import {
     resolveLanguage,
 } from "../../utils/i18n/localizeFlowDefinition";
 import { calculateUserCurrentWeek } from "../../utils/functions/calculateUserCurrentWeek";
+import {
+    resolveSelectedOptions,
+    resolveSelectedValues,
+} from "../../utils/functions/resolveSelectedOptions";
 import BaseService from "../base.service";
 import { FlowInstanceService } from "../flow/flow-instance.service";
 import LLMService from "../llm/llm.service";
@@ -387,8 +391,10 @@ class ChatFlowService extends BaseService<IFlowDefinition> {
 
         const userAnswerText =
             answerData.freeText ||
-            currentNode.options
-                .filter((opt) => answerData.selectedKeys?.includes(opt.score!))
+            resolveSelectedOptions(currentNode, {
+                selectedValues: answerData.selectedValues ?? undefined,
+                selectedKeys: answerData.selectedKeys ?? undefined,
+            })
                 .map((o) => o.label)
                 .join(", ");
 
@@ -987,6 +993,7 @@ class ChatFlowService extends BaseService<IFlowDefinition> {
         nodeId: string,
         selectedKeys?: number[],
         freeText?: string,
+        selectedValues?: string[],
     ): Promise<void> {
         try {
             const user = await UserModel.findById(userId);
@@ -1017,7 +1024,7 @@ class ChatFlowService extends BaseService<IFlowDefinition> {
                     break;
 
                 case "conception":
-                    const conception = this.getOptionValuesByScores(node, selectedKeys);
+                    const conception = this.getSelectedOptionValues(node, selectedKeys, selectedValues);
                     if (conception[0]) {
                         user.onboarding_data.conception_method = conception[0] as ConceptionMethod;
                         console.log(`Saved conception_method: ${conception[0]}`);
@@ -1025,7 +1032,7 @@ class ChatFlowService extends BaseService<IFlowDefinition> {
                     break;
 
                 case "pregnancy_conditions":
-                    const conditions = this.getOptionValuesByScores(node, selectedKeys);
+                    const conditions = this.getSelectedOptionValues(node, selectedKeys, selectedValues);
                     user.onboarding_data.pregnancy_conditions =
                         conditions as PregnancyConditionEnum[];
                     console.log(`Saved pregnancy_conditions: ${conditions.join(", ")}`);
@@ -1086,7 +1093,7 @@ class ChatFlowService extends BaseService<IFlowDefinition> {
                     break;
 
                 case "delivery_type":
-                    const deliveryType = this.getOptionValuesByScores(node, selectedKeys);
+                    const deliveryType = this.getSelectedOptionValues(node, selectedKeys, selectedValues);
                     if (deliveryType[0]) {
                         user.onboarding_data.delivery_type = deliveryType[0] as DeliveryTypeEnum;
                         console.log(`Saved delivery_type: ${deliveryType[0]}`);
@@ -1094,7 +1101,7 @@ class ChatFlowService extends BaseService<IFlowDefinition> {
                     break;
 
                 case "delivery_outcome":
-                    const outcome = this.getOptionValuesByScores(node, selectedKeys);
+                    const outcome = this.getSelectedOptionValues(node, selectedKeys, selectedValues);
                     if (outcome[0]) {
                         user.onboarding_data.delivery_outcome = outcome[0] as DeliveryOutcomeEnum;
                         console.log(`Saved delivery_outcome: ${outcome[0]}`);
@@ -1102,20 +1109,20 @@ class ChatFlowService extends BaseService<IFlowDefinition> {
                     break;
 
                 case "meds_history":
-                    const historyMeds = this.getOptionValuesByScores(node, selectedKeys);
+                    const historyMeds = this.getSelectedOptionValues(node, selectedKeys, selectedValues);
                     user.onboarding_data.past_medications = historyMeds as PastMedicationEnum[];
                     console.log(`Saved past_medications: ${historyMeds.join(", ")}`);
                     break;
 
                 case "current_meds":
-                    const currentMeds = this.getOptionValuesByScores(node, selectedKeys);
+                    const currentMeds = this.getSelectedOptionValues(node, selectedKeys, selectedValues);
                     user.onboarding_data.current_medications =
                         currentMeds as CurrentMedicationEnum[];
                     console.log(`Saved current_medications: ${currentMeds.join(", ")}`);
                     break;
 
                 case "smoking":
-                    const smoking = this.getOptionValuesByScores(node, selectedKeys);
+                    const smoking = this.getSelectedOptionValues(node, selectedKeys, selectedValues);
                     if (smoking[0]) {
                         user.onboarding_data.tobacco_use = smoking[0] as TobaccoUseEnum;
                         console.log(`Saved tobacco_use: ${smoking[0]}`);
@@ -1123,7 +1130,7 @@ class ChatFlowService extends BaseService<IFlowDefinition> {
                     break;
 
                 case "alcohol":
-                    const alcohol = this.getOptionValuesByScores(node, selectedKeys);
+                    const alcohol = this.getSelectedOptionValues(node, selectedKeys, selectedValues);
                     if (alcohol[0]) {
                         user.onboarding_data.alcohol_use = alcohol[0] as AlcoholUseEnum;
                         console.log(`Saved alcohol_use: ${alcohol[0]}`);
@@ -1131,7 +1138,7 @@ class ChatFlowService extends BaseService<IFlowDefinition> {
                     break;
 
                 case "support":
-                    const support = this.getOptionValuesByScores(node, selectedKeys);
+                    const support = this.getSelectedOptionValues(node, selectedKeys, selectedValues);
                     if (support[0]) {
                         user.onboarding_data.social_support = support[0] as SocialSupportEnum;
                         console.log(`Saved social_support: ${support[0]}`);
@@ -1139,7 +1146,7 @@ class ChatFlowService extends BaseService<IFlowDefinition> {
                     break;
 
                 case "parity":
-                    const parity = this.getOptionValuesByScores(node, selectedKeys);
+                    const parity = this.getSelectedOptionValues(node, selectedKeys, selectedValues);
                     if (parity[0]) {
                         user.onboarding_data.parity = parity[0] as ParityEnum;
                         console.log(`Saved parity: ${parity[0]}`);
@@ -1160,14 +1167,20 @@ class ChatFlowService extends BaseService<IFlowDefinition> {
         }
     }
 
-    private getOptionValuesByScores(node: IFlowNode, selectedKeys?: number[]): string[] {
-        if (!selectedKeys || selectedKeys.length === 0) {
-            return [];
-        }
-
-        return node.options
-            .filter((opt) => selectedKeys.includes(opt.score!))
-            .map((opt) => opt.value);
+    /**
+     * Values of the options the user actually selected.
+     *
+     * Resolves on `value` (unique per node) when the client sends it, falling
+     * back to the legacy score match for older app builds. Matching on `score`
+     * alone is ambiguous — options routinely share a score (every pregnancy
+     * condition scores 0), which previously caused one tap to save every option.
+     */
+    private getSelectedOptionValues(
+        node: IFlowNode,
+        selectedKeys?: number[],
+        selectedValues?: string[],
+    ): string[] {
+        return resolveSelectedValues(node, { selectedValues, selectedKeys });
     }
 
     private async findNextValidNode(

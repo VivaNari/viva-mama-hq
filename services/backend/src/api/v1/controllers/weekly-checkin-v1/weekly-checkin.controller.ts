@@ -83,7 +83,10 @@ class WeeklyCheckinController {
      * - flowInstanceId: string (required)
      * - nodeId: string (required)
      * - week: number (required)
-     * - selectedKeys: number[] (required for single/multi choice)
+     * - selectedValues: string[] (option `value` tokens — preferred identity for
+     *   single/multi choice; unique per node)
+     * - selectedKeys: number[] (legacy option scores; ambiguous when options share
+     *   a score — kept only for app builds predating selectedValues)
      * - freeText: string (required for free text questions)
      * - idempotencyKey: string (optional, for retry safety)
      *
@@ -105,9 +108,21 @@ class WeeklyCheckinController {
                 return;
             }
 
-            const { flowInstanceId, nodeId, week, selectedKeys, freeText, idempotencyKey } =
-                req.body;
+            const {
+                flowInstanceId,
+                nodeId,
+                week,
+                selectedKeys,
+                selectedValues,
+                freeText,
+                idempotencyKey,
+            } = req.body;
             console.log("nodeId inside controller", nodeId);
+
+            if (selectedValues !== undefined && !Array.isArray(selectedValues)) {
+                res.status(400).json({ error: "selectedValues must be an array" });
+                return;
+            }
 
             // Validate required fields
             if (!flowInstanceId || !nodeId || week === undefined) {
@@ -125,9 +140,9 @@ class WeeklyCheckinController {
             }
 
             // Validate answer
-            if (!selectedKeys?.length && !freeText) {
+            if (!selectedValues?.length && !selectedKeys?.length && !freeText) {
                 res.status(400).json({
-                    error: "Either selectedKeys or freeText must be provided",
+                    error: "Either selectedValues, selectedKeys or freeText must be provided",
                 });
                 return;
             }
@@ -143,6 +158,7 @@ class WeeklyCheckinController {
                 nodeId,
                 week: weekNum,
                 selectedKeys,
+                selectedValues,
                 freeText,
                 idempotencyKey,
                 lang: (req.body?.lang as string) || (req.query?.lang as string),

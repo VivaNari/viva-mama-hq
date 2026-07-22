@@ -241,7 +241,7 @@ describe("WeeklyCheckinController", () => {
             expect(res.json).toHaveBeenCalledWith({ error: "Invalid week parameter" });
         });
 
-        it("returns 400 when neither selectedKeys nor freeText is provided", async () => {
+        it("returns 400 when no selection or freeText is provided", async () => {
             const req = {
                 user: { _id: { toString: () => "user-1" } },
                 body: {
@@ -258,8 +258,48 @@ describe("WeeklyCheckinController", () => {
             expect(weeklyCheckinServiceMocks.processAnswer).not.toHaveBeenCalled();
             expect(res.status).toHaveBeenCalledWith(400);
             expect(res.json).toHaveBeenCalledWith({
-                error: "Either selectedKeys or freeText must be provided",
+                error: "Either selectedValues, selectedKeys or freeText must be provided",
             });
+        });
+
+        it("returns 400 when selectedValues is not an array", async () => {
+            const req = {
+                user: { _id: { toString: () => "user-1" } },
+                body: {
+                    flowInstanceId: "fi",
+                    nodeId: "n1",
+                    week: 5,
+                    selectedValues: "anemia",
+                },
+            } as unknown as Request;
+            const res = createMockResponse();
+
+            await controller.processAnswer(req, res);
+
+            expect(weeklyCheckinServiceMocks.processAnswer).not.toHaveBeenCalled();
+            expect(res.status).toHaveBeenCalledWith(400);
+            expect(res.json).toHaveBeenCalledWith({ error: "selectedValues must be an array" });
+        });
+
+        it("forwards selectedValues to the service", async () => {
+            weeklyCheckinServiceMocks.processAnswer.mockResolvedValue({ success: true });
+            const req = {
+                user: { _id: { toString: () => "user-1" } },
+                body: {
+                    flowInstanceId: "fi",
+                    nodeId: "pregnancy_conditions",
+                    week: 5,
+                    selectedValues: ["anemia"],
+                    selectedKeys: [0],
+                },
+            } as unknown as Request;
+            const res = createMockResponse();
+
+            await controller.processAnswer(req, res);
+
+            expect(weeklyCheckinServiceMocks.processAnswer).toHaveBeenCalledWith(
+                expect.objectContaining({ selectedValues: ["anemia"], selectedKeys: [0] }),
+            );
         });
 
         it("calls service and returns 200 on success", async () => {

@@ -331,7 +331,14 @@ export type AILLMResponse = {
 export type AnswerData = {
     type: AnswerTypeEnum;
     freeText: string | null;
+    /** Scores of the selected options — drives scoring, elimination, sentinels. */
     selectedKeys: number[] | null;
+    /**
+     * `value` tokens of the selected options. Unique per node, so unlike
+     * `selectedKeys` this identifies exactly what the user chose even when
+     * several options share a score.
+     */
+    selectedValues?: string[] | null;
 };
 
 export enum QuestionSourceEnum {

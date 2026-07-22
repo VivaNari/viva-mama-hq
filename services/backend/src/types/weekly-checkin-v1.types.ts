@@ -11,7 +11,10 @@ export type WeeklyCheckinAnswerParams = {
     flowInstanceId: string;
     nodeId: string;
     week: number;
+    /** Legacy identity: option scores. Ambiguous when options share a score. */
     selectedKeys?: number[];
+    /** Preferred identity: option `value` tokens, unique within a node. */
+    selectedValues?: string[];
     freeText?: string;
     idempotencyKey: string;
     /** Raw language hint from the request; resolved against user.preferred_language. */
