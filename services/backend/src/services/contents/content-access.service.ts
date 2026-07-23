@@ -1,6 +1,6 @@
 import { EContentGroup, IContent } from "../../types/content.types";
 import { ESubscriptionTier } from "../../types/subscription.types";
-import { ECapability, getRule } from "../entitlements/entitlement.config";
+import { EAccess, ECapability, getRule } from "../entitlements/entitlement.config";
 
 /**
  * Applies the tier's content entitlement to a result set.
@@ -43,31 +43,39 @@ export function applyContentEntitlements(
     contents: IContent[],
     tier: ESubscriptionTier,
 ): Array<IContent | Partial<IContent>> {
-    const recoveryLimit = getRule(tier, ECapability.CONTENT_WEEKLY_RECOVERY).limit;
-    const otherLimit = getRule(tier, ECapability.CONTENT_OTHER).limit;
+    // How many of a group this tier may read. The three states must be kept distinct —
+    // conflating them is a paywall hole:
+    //   LOCKED         -> 0 (a spent/absent limit is NOT the same as unlimited)
+    //   limit === null -> unlimited
+    //   limit === n    -> exactly n
+    // Reading `.limit` alone treats LOCKED (undefined) as null/unlimited, which would
+    // hand every unclassified article to a FREE user.
+    const allowance = (capability: ECapability): number => {
+        const rule = getRule(tier, capability);
+        if (rule.access === EAccess.LOCKED) return 0;
+        return rule.limit == null ? Infinity : rule.limit;
+    };
 
-    let recoveryAllowed = recoveryLimit ?? 0;
-    let otherAllowed = otherLimit ?? 0;
+    let recoveryAllowed = allowance(ECapability.CONTENT_WEEKLY_RECOVERY);
+    let otherAllowed = allowance(ECapability.CONTENT_OTHER);
 
     return contents.map((raw) => {
         const content = toPlain(raw);
 
-        // Always unlocked
+        // Always unlocked, every tier.
         if (content.contentGroup === EContentGroup.GLOBAL_HEALTH) {
             return content;
         }
 
         // An explicit content-ops override: a premium article deliberately opened up as a
-        // free teaser. It does not consume the slice.
+        // free teaser. It does not consume either slice.
         if (content.isFreeOverride) {
             return content;
         }
 
-        // Unclassified articles (the structural paywall at the bottom)
+        // Unclassified articles — the structural paywall. FREE gets 0, TRIAL a few,
+        // PREMIUM all.
         if (!content.contentGroup) {
-            if (otherLimit == null) {
-                return content;
-            }
             if (otherAllowed > 0) {
                 otherAllowed -= 1;
                 return content;
@@ -75,10 +83,7 @@ export function applyContentEntitlements(
             return redactContent(content);
         }
 
-        // Weekly recovery articles
-        if (recoveryLimit == null) {
-            return content;
-        }
+        // Weekly recovery articles.
         if (recoveryAllowed > 0) {
             recoveryAllowed -= 1;
             return content;

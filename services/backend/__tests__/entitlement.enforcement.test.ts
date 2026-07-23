@@ -192,32 +192,50 @@ describe("content slicing and redaction", () => {
             ...extra,
         }) as any;
 
+    // The model: GLOBAL_HEALTH and (properly-tagged) WEEKLY_RECOVERY are open to every
+    // tier. The paywall sits entirely on UNCLASSIFIED (null contentGroup) content —
+    // FREE gets 0, TRIAL gets a few, PREMIUM gets all.
+    const unclassified = (id: string, extra = {}) => article(id, null as any, extra);
+
     const catalog = () => [
         article("g1", EContentGroup.GLOBAL_HEALTH),
         article("r1", EContentGroup.WEEKLY_RECOVERY),
         article("r2", EContentGroup.WEEKLY_RECOVERY),
-        article("r3", EContentGroup.WEEKLY_RECOVERY),
+        unclassified("n1"),
+        unclassified("n2"),
     ];
 
-    it("gives FREE all global health plus exactly one recovery article", async () => {
+    it("gives FREE all global-health and weekly-recovery, but zero unclassified", async () => {
         const out = applyContentEntitlements(catalog(), ESubscriptionTier.FREE);
 
         expect(out.find((c) => c._id === "g1")!.isLocked).toBeUndefined();
         expect(out.find((c) => c._id === "r1")!.isLocked).toBeUndefined();
-        expect(out.find((c) => c._id === "r2")!.isLocked).toBe(true);
-        expect(out.find((c) => c._id === "r3")!.isLocked).toBe(true);
+        expect(out.find((c) => c._id === "r2")!.isLocked).toBeUndefined();
+        // Unclassified is the paywall for FREE — none of it is readable.
+        expect(out.find((c) => c._id === "n1")!.isLocked).toBe(true);
+        expect(out.find((c) => c._id === "n2")!.isLocked).toBe(true);
+    });
+
+    // The bug this pins: LOCKED must mean 0, not "unlimited". A missing `limit` on a
+    // LOCKED rule previously read as null and handed every unclassified article to FREE.
+    it("never leaks unclassified content to FREE, however much there is", async () => {
+        const many = Array.from({ length: 10 }, (_, i) => unclassified(`n${i}`));
+        const out = applyContentEntitlements(many, ESubscriptionTier.FREE);
+        expect(out.every((c) => c.isLocked)).toBe(true);
     });
 
     // Shipping the article and asking the UI to hide it is not a paywall.
     it("strips contentBody from every locked article", async () => {
         const out = applyContentEntitlements(catalog(), ESubscriptionTier.FREE);
-        for (const item of out.filter((c) => c.isLocked)) {
+        const locked = out.filter((c) => c.isLocked);
+        expect(locked.length).toBeGreaterThan(0);
+        for (const item of locked) {
             expect(item.contentBody).toBeUndefined();
         }
         // ...while keeping enough to render the teaser and the lock badge.
-        const locked = out.find((c) => c._id === "r2")!;
-        expect(locked.featuredTitle).toBe("t-r2");
-        expect(locked.featuredImage).toBe("img");
+        const n1 = out.find((c) => c._id === "n1")!;
+        expect(n1.featuredTitle).toBe("t-n1");
+        expect(n1.featuredImage).toBe("img");
     });
 
     it("unlocks everything for PREMIUM", async () => {
@@ -226,47 +244,43 @@ describe("content slicing and redaction", () => {
         expect(out.every((c) => c.contentBody)).toBe(true);
     });
 
-    it("gives TRIAL up to six recovery articles", async () => {
-        const many = Array.from({ length: 8 }, (_, i) =>
-            article(`r${i}`, EContentGroup.WEEKLY_RECOVERY),
-        );
-        const out = applyContentEntitlements(many, ESubscriptionTier.TRIAL);
-        expect(out.filter((c) => !c.isLocked)).toHaveLength(6);
-    });
-
-    // The content-ops escape hatch: a premium article opened as a free teaser must not
-    // eat the one slot a free user gets.
-    it("does not let isFreeOverride consume the free slice", async () => {
+    it("gives TRIAL every recovery article but caps unclassified at the tier limit", async () => {
         const out = applyContentEntitlements(
             [
-                article("free1", EContentGroup.WEEKLY_RECOVERY, { isFreeOverride: true }),
-                article("r1", EContentGroup.WEEKLY_RECOVERY),
-                article("r2", EContentGroup.WEEKLY_RECOVERY),
+                ...Array.from({ length: 8 }, (_, i) =>
+                    article(`r${i}`, EContentGroup.WEEKLY_RECOVERY),
+                ),
+                ...Array.from({ length: 8 }, (_, i) => unclassified(`n${i}`)),
+            ],
+            ESubscriptionTier.TRIAL,
+        );
+
+        // All 8 recovery articles are readable (weekly recovery is unlimited).
+        expect(out.filter((c) => c.contentGroup === EContentGroup.WEEKLY_RECOVERY && !c.isLocked))
+            .toHaveLength(8);
+        // Unclassified is capped at the TRIAL CONTENT_OTHER limit (5).
+        const unlockedUnclassified = out.filter(
+            (c) => !c.contentGroup && !c.isLocked,
+        );
+        expect(unlockedUnclassified).toHaveLength(5);
+    });
+
+    // The content-ops escape hatch: a premium (unclassified) article opened as a free
+    // teaser is readable by everyone and does not consume the tier's unclassified slice.
+    it("always unlocks isFreeOverride and does not consume the slice", async () => {
+        const out = applyContentEntitlements(
+            [
+                unclassified("free1", { isFreeOverride: true }),
+                unclassified("n1"),
+                unclassified("n2"),
             ],
             ESubscriptionTier.FREE,
         );
 
+        // The override is readable even though FREE's unclassified allowance is 0...
         expect(out.find((c) => c._id === "free1")!.isLocked).toBeUndefined();
-        expect(out.find((c) => c._id === "r1")!.isLocked).toBeUndefined();
-        expect(out.find((c) => c._id === "r2")!.isLocked).toBe(true);
-    });
-
-    // Unclassified content (contentGroup null) must NOT be treated as always-free
-    // global health — it is sliced like weekly recovery, so a wrong/omitted tag can
-    // never accidentally hand a paid article to a free user.
-    it("treats null contentGroup as sliced, not always-free", () => {
-        const out = applyContentEntitlements(
-            [
-                article("g1", EContentGroup.GLOBAL_HEALTH),
-                article("n1", null as any),
-                article("n2", null as any),
-            ],
-            ESubscriptionTier.FREE,
-        );
-
-        expect(out.find((c) => c._id === "g1")!.isLocked).toBeUndefined();
-        // First null fills the single free weekly slot; the rest lock.
-        expect(out.find((c) => c._id === "n1")!.isLocked).toBeUndefined();
+        // ...and the real unclassified articles are still all locked for FREE.
+        expect(out.find((c) => c._id === "n1")!.isLocked).toBe(true);
         expect(out.find((c) => c._id === "n2")!.isLocked).toBe(true);
     });
 });
