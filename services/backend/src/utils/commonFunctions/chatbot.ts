@@ -11,7 +11,12 @@ export const getAIGreetingMessage = (
     lang: FlowLanguage = DEFAULT_FLOW_LANGUAGE,
 ): string => {
     if (lang === FlowLanguageEnum.HI) {
-        return AI_FLOW_GREETING_MESSAGE_SUBJECT_HI + userName + "\u0964 " + AI_FLOW_GREETING_MESSAGE_PREDICATE_HI;
+        return (
+            AI_FLOW_GREETING_MESSAGE_SUBJECT_HI +
+            userName +
+            ", " +
+            AI_FLOW_GREETING_MESSAGE_PREDICATE_HI
+        );
     }
     return AI_FLOW_GREETING_MESSAGE_SUBJECT + userName + ". " + AI_FLOW_GREETING_MESSAGE_PREDICATE;
 };
