@@ -7,6 +7,49 @@ import BaseService from "../base.service";
 import { IVivaClubPost } from "../../types/vivaClub.types";
 import { StatusCodes } from "http-status-codes";
 import sendResponse from "../../utils/commonFunctions/sendResponse";
+import { ECapability } from "../entitlements/entitlement.config";
+import { entitlementService } from "../entitlements/entitlement.service";
+import { EDenialCode } from "../entitlements/entitlement.errors";
+import { ESubscriptionTier } from "../../types/subscription.types";
+
+/**
+ * Reject text over the tier's character cap.
+ *
+ * Returns a truthy value when the request has been answered, so the caller must stop.
+ * The denial carries the same 402 shape as every other paywall refusal, including the
+ * cap itself — the app renders the counter from this rather than hardcoding a number,
+ * so the limit can be tuned without an app release.
+ */
+async function assertWithinPostLimit(
+    userId: unknown,
+    content: string,
+    res: Response,
+): Promise<unknown | null> {
+    if (!userId) return null;
+
+    const { tier, rule } = await entitlementService.resolveFor(
+        userId as string,
+        ECapability.COMMUNITY_POST,
+    );
+
+    const maxChars = rule.maxChars;
+    if (maxChars == null || content.length <= maxChars) return null;
+
+    return sendResponse({
+        response: res,
+        statusCode: 402,
+        success: false,
+        message: `Posts are limited to ${maxChars} characters on your current plan`,
+        data: {
+            code: EDenialCode.QUOTA_EXCEEDED,
+            capability: ECapability.COMMUNITY_POST,
+            tier,
+            limit: maxChars,
+            used: content.length,
+            upsell: ESubscriptionTier.PREMIUM,
+        },
+    });
+}
 
 export default class VivaClubService extends BaseService<IVivaClubPost> {
     constructor() {
@@ -90,6 +133,11 @@ export default class VivaClubService extends BaseService<IVivaClubPost> {
                     data: null
                 });
             }
+
+            // Enforced server-side: `maxLength` on a TextInput is a suggestion, and this
+            // is the difference between the free and paid posting experience.
+            const capExceeded = await assertWithinPostLimit(req.user?._id, content, res);
+            if (capExceeded) return capExceeded;
 
             const newPost = await VivaClubPostModel.create({
                 user: req.user?._id,
@@ -198,6 +246,9 @@ export default class VivaClubService extends BaseService<IVivaClubPost> {
                     data: null
                 });
             }
+
+            const capExceeded = await assertWithinPostLimit(req.user?._id, content, res);
+            if (capExceeded) return capExceeded;
 
             const post = await VivaClubPostModel.findById(id).populate("user");
             if (!post) {

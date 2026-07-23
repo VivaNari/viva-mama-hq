@@ -1,6 +1,6 @@
 import { Schema } from "mongoose";
 import { generalSchemaOptions } from "../../constants/model";
-import { IExpert } from "../../types/expert.types";
+import { EExpertCategory, IExpert } from "../../types/expert.types";
 
 const expertSchema: Schema<IExpert> = new Schema<IExpert>(
     {
@@ -11,6 +11,17 @@ const expertSchema: Schema<IExpert> = new Schema<IExpert>(
         speciality: {
             type: String,
             required: true,
+        },
+        category: {
+            type: String,
+            enum: Object.values(EExpertCategory),
+            required: true,
+        },
+        referralCode: {
+            type: String,
+            sparse: true,
+            unique: true,
+            default: null,
         },
         qualification: {
             type: String,

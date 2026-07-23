@@ -27,6 +27,7 @@ import {
 } from "../../types/chat.types";
 import { resolveLanguage } from "../../utils/i18n/localizeFlowDefinition";
 import { IUser, DeliveryOutcomeEnum } from "../../types/user.types";
+import { ESubscriptionTier } from "../../types/subscription.types";
 import {
     WEEKLY_CHECKIN_SLUG,
     WEEKLY_CHECKIN_MESSAGES,
@@ -724,19 +725,18 @@ class WeeklyCheckinService {
             guided: null,
         });
 
-        // 3. Complete onboarding + auto-enroll the free plan (skip the subscription
-        //    step). Mirrors PaymentService.selectFreePlan's subscription shape.
+        // 3. Complete onboarding + drop the user on the free tier (skip the subscription
+        //    step). Mirrors PaymentService.selectFreePlan's snapshot shape. Dotted paths
+        //    so `hasUsedTrial` survives.
         await UserModel.findByIdAndUpdate(userId, {
             $set: {
                 "is_onboarded.is_questionnaire_completed": true,
                 "is_onboarded.is_subscription_completed": true,
                 "onboarding_data.onboarded_at": new Date(),
-                subscription: {
-                    plan: "Free",
-                    status: "active",
-                    billingCycle: "monthly",
-                    expiryDate: null,
-                },
+                "subscription.tier": ESubscriptionTier.FREE,
+                "subscription.status": null,
+                "subscription.planCode": null,
+                "subscription.currentPeriodEnd": null,
             },
         });
 

@@ -14,6 +14,9 @@ import { migrate as migrateProducts } from "./steps/add-hindi-products.step";
 import { migrate as migrateExperts } from "./steps/add-hindi-experts.step";
 import { migrate as migrateCareManagers } from "./steps/add-hindi-care-managers.step";
 import { migrate as migrateContents } from "./steps/add-hindi-contents.step";
+import { migrate as migrateSubscriptionModelP0 } from "./steps/subscription-model-p0.step";
+import { migrate as seedSubscriptionPlans } from "./steps/seed-subscription-plans.step";
+import { migrate as addExpertReferralCodes } from "./steps/add-expert-referral-codes.step";
 
 export interface MigrationStepResult {
     step: string;
@@ -35,6 +38,12 @@ const STEPS: Array<{ name: string; fn: () => Promise<unknown> }> = [
     { name: "hindi-experts", fn: migrateExperts },
     { name: "hindi-care-managers", fn: migrateCareManagers },
     { name: "hindi-contents", fn: migrateContents },
+    // Runs after the Hindi steps: those seed translations onto documents this step then
+    // reshapes, and reversing the order would have the i18n steps match on a category
+    // field whose type is mid-migration.
+    { name: "subscription-model-p0", fn: migrateSubscriptionModelP0 },
+    { name: "seed-subscription-plans", fn: seedSubscriptionPlans },
+    { name: "add-expert-referral-codes", fn: addExpertReferralCodes },
 ];
 
 export async function runAllMigrations(): Promise<MigrationRunResult> {

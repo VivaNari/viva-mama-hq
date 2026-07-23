@@ -67,6 +67,15 @@ export const messages = {
     MOOD_LOG_INVALID_DATE: "logDate must be a valid date in YYYY-MM-DD format",
     MOOD_LOG_FUTURE_NOT_ALLOWED: "Cannot log a mood for a future date",
     MOOD_LOG_BEFORE_JOIN: "Cannot log a mood for a date before you joined the platform",
+    SUBSCRIPTION_FETCH_SUCCESS: "Subscription fetched successfully",
+    SUBSCRIPTION_PLANS_FETCH_SUCCESS: "Subscription plans fetched successfully",
+    TRIAL_STARTED_SUCCESS: "Free trial started successfully",
+    FREE_PLAN_SELECTED_SUCCESS: "Free plan selected successfully",
+    SUBSCRIPTION_CANCELLED_SUCCESS: "Subscription cancelled successfully",
+    CONTENT_FETCH_FAILED: "Content not found",
+    PRODUCT_FETCH_FAILED: "Product not found",
+    ANALYTICS_EVENT_RECORDED: "Event recorded",
+    ANALYTICS_FUNNEL_FETCHED: "Funnel fetched successfully",
 };
 
 export const notificationMessages = {

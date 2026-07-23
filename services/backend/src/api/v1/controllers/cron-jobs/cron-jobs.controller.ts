@@ -4,6 +4,7 @@ import { logsReminders } from "../../../../cron-jobs/logsReminders";
 import { dailyVivaInteraction } from "../../../../cron-jobs/dailyVivaInteraction";
 import { weeklyContentNotification } from "../../../../cron-jobs/weeklyContentNotification";
 import { currentWeekAndPreviousUpcomingDueDaysCalculator } from "../../../../cron-jobs/currentWeekAndPreviousUpcomingDueDaysCalculator";
+import { subscriptionLifecycle } from "../../../../cron-jobs/subscriptionLifecycle";
 
 /**
  * HTTP entrypoints for the scheduled jobs, invoked by Cloud Scheduler.
@@ -54,3 +55,6 @@ export const runWeeklyContentNotification = (_req: Request, res: Response): Prom
 
 export const runWeekCalculator = (_req: Request, res: Response): Promise<void> =>
     runJob(res, "week-calculator", currentWeekAndPreviousUpcomingDueDaysCalculator);
+
+export const runSubscriptionLifecycle = (_req: Request, res: Response): Promise<void> =>
+    runJob(res, "subscription-lifecycle", () => subscriptionLifecycle());

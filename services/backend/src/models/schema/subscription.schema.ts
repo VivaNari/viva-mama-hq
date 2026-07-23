@@ -1,0 +1,88 @@
+import { Schema } from "mongoose";
+import { generalSchemaOptions } from "../../constants/model";
+import {
+    EBillingMode,
+    EBillingProvider,
+    EPlanCode,
+    ESubscriptionStatus,
+    ESubscriptionTier,
+    ISubscription,
+} from "../../types/subscription.types";
+
+/**
+ * One row per subscription lifecycle. Rows are never mutated into a new lifecycle —
+ * an expired subscription stays expired and a new row is created — so the collection
+ * doubles as billing history.
+ *
+ * The AUTOPAY-only fields (providerSubscriptionId, mandateStatus) exist from day one
+ * as nullables so flipping env.BILLING_MODE later needs no migration.
+ */
+const subscriptionSchema = new Schema<ISubscription>(
+    {
+        // No `index: true` here — the partial-unique and { user_id, status } indexes
+        // below both lead on user_id, and declaring it twice makes mongoose warn about
+        // a duplicate index.
+        user_id: {
+            type: Schema.Types.ObjectId,
+            ref: "users",
+            required: true,
+        },
+        // Null while trialing: a trial is not tied to a plan until the user pays.
+        planCode: {
+            type: String,
+            enum: [...Object.values(EPlanCode), null],
+            default: null,
+        },
+        tier: {
+            type: String,
+            enum: [ESubscriptionTier.TRIAL, ESubscriptionTier.PREMIUM],
+            required: true,
+        },
+        status: {
+            type: String,
+            enum: Object.values(ESubscriptionStatus),
+            required: true,
+        },
+        // Stamped at creation from env.BILLING_MODE and never rewritten. Every lifecycle
+        // decision reads THIS, never the env — otherwise flipping the toggle to AUTOPAY
+        // would try to auto-charge trials that were started with no mandate on file.
+        billingMode: {
+            type: String,
+            enum: Object.values(EBillingMode),
+            required: true,
+        },
+        provider: {
+            type: String,
+            enum: Object.values(EBillingProvider),
+            required: true,
+        },
+        trialStartAt: { type: Date, default: null },
+        trialEndAt: { type: Date, default: null },
+        currentPeriodStart: { type: Date, default: null },
+        currentPeriodEnd: { type: Date, default: null },
+        providerOrderId: { type: String, default: null },
+        providerSubscriptionId: { type: String, default: null },
+        mandateStatus: { type: String, default: null },
+        cancelledAt: { type: Date, default: null },
+        // Mirrors "status is non-terminal". Exists only so the unique index below can
+        // use a plain equality filter: $in inside partialFilterExpression needs Mongo
+        // 6.0+, and this must not depend on the deployed server version.
+        // SubscriptionService keeps it in step with `status` on every transition.
+        isCurrent: { type: Boolean, default: true },
+    },
+    generalSchemaOptions,
+);
+
+// A user may have at most one live subscription. Enforced by the database rather than
+// a read-then-write check in the service, which races under a double-tapped subscribe.
+subscriptionSchema.index(
+    { user_id: 1 },
+    { unique: true, partialFilterExpression: { isCurrent: true } },
+);
+subscriptionSchema.index({ user_id: 1, status: 1 });
+// Drives the daily lifecycle sweep.
+subscriptionSchema.index({ status: 1, trialEndAt: 1 });
+subscriptionSchema.index({ status: 1, currentPeriodEnd: 1 });
+subscriptionSchema.index({ providerSubscriptionId: 1 }, { sparse: true });
+
+export default subscriptionSchema;

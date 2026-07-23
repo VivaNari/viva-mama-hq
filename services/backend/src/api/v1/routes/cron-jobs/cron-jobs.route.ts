@@ -5,6 +5,7 @@ import {
     runDailyVivaInteraction,
     runWeeklyContentNotification,
     runWeekCalculator,
+    runSubscriptionLifecycle,
 } from "../../controllers/cron-jobs/cron-jobs.controller";
 
 /**
@@ -21,5 +22,6 @@ cronJobsRouter.post("/logs-reminders", runLogsReminders);
 cronJobsRouter.post("/daily-viva-interaction", runDailyVivaInteraction);
 cronJobsRouter.post("/weekly-content-notification", runWeeklyContentNotification);
 cronJobsRouter.post("/week-calculator", runWeekCalculator);
+cronJobsRouter.post("/subscription-lifecycle", runSubscriptionLifecycle);
 
 export default cronJobsRouter;

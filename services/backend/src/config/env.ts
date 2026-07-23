@@ -1,3 +1,25 @@
+import { EBillingMode } from "../types/subscription.types";
+
+/**
+ * Parse BILLING_MODE at boot rather than casting it at the point of use.
+ *
+ * A typo'd value would otherwise surface as a failed checkout for a real user; here it
+ * is caught the moment the process starts. Unset is a legitimate default (MANUAL);
+ * set-but-invalid is a deployment mistake and throws.
+ */
+function parseBillingMode(raw: string | undefined): EBillingMode {
+    if (!raw) return EBillingMode.MANUAL;
+
+    const normalized = raw.trim().toUpperCase();
+    if (normalized === EBillingMode.MANUAL || normalized === EBillingMode.AUTOPAY) {
+        return normalized as EBillingMode;
+    }
+
+    throw new Error(
+        `Invalid BILLING_MODE "${raw}". Expected ${EBillingMode.MANUAL} or ${EBillingMode.AUTOPAY}.`,
+    );
+}
+
 const env = {
     NODE_ENV: process.env.NODE_ENV || "development",
     SERVICE_NAME: process.env.SERVICE_NAME || "my-service",
@@ -23,6 +45,15 @@ const env = {
     LOG_TO_FILE: process.env.LOG_TO_FILE === "true",
     RAZORPAY_API_KEY: process.env.RAZORPAY_API_KEY,
     RAZORPAY_SECRET_KEY: process.env.RAZORPAY_SECRET_KEY,
+    // Which billing rail NEW subscriptions are created on.
+    //   MANUAL  - one-time Razorpay Orders. Trial starts without payment details; on day 7 the
+    //             user drops to FREE and must purchase manually. No Play Billing work needed.
+    //   AUTOPAY - Razorpay Subscriptions/mandate. Card saved at trial start, auto-debited on day 7.
+    // NOTE: existing subscriptions keep the mode stamped on their own row (`subscriptions.billingMode`)
+    // — flipping this never retroactively changes a subscription a user already agreed to. Only the
+    // app learns the current mode, via GET /subscription/me, so switching needs no client release.
+    BILLING_MODE: parseBillingMode(process.env.BILLING_MODE),
+    RAZORPAY_WEBHOOK_SECRET: process.env.RAZORPAY_WEBHOOK_SECRET,
     LLM_SERVER_URL: process.env.LLM_SERVER_URL as string,
     LLM_API_KEY: process.env.LLM_API_KEY as string,
     GETGABS_API_KEY: process.env.GETGABS_API_KEY as string,

@@ -1,0 +1,231 @@
+import { Schema, Types } from "mongoose";
+import { FlowLanguage } from "./chat.types";
+
+/**
+ * Anything usable as an ObjectId in a query.
+ *
+ * The interfaces here declare id fields as `Schema.Types.ObjectId` to match the existing
+ * convention across the codebase, but that is the schema type *constructor* — the value
+ * a document actually carries at runtime is a `Types.ObjectId`. Service signatures accept
+ * this union so callers can pass either without a cast at every call site.
+ */
+export type TObjectIdLike = string | Types.ObjectId | Schema.Types.ObjectId;
+
+/**
+ * The tier a user is resolved to on every request. Note this is NOT stored as the
+ * source of truth — `EntitlementService.resolveTier` derives it from the subscription
+ * row's dates so an un-run cron can never hand somebody free premium. The copy on
+ * `user.subscription.tier` is a denormalized snapshot for the hot path.
+ */
+export enum ESubscriptionTier {
+    FREE = "FREE",
+    TRIAL = "TRIAL",
+    PREMIUM = "PREMIUM",
+}
+
+/** Lifecycle status of a `subscriptions` row. EXPIRED/CANCELLED are terminal. */
+export enum ESubscriptionStatus {
+    TRIALING = "trialing",
+    ACTIVE = "active",
+    EXPIRED = "expired",
+    CANCELLED = "cancelled",
+    /** AUTOPAY only: a mandate charge failed and Razorpay is retrying. */
+    HALTED = "halted",
+}
+
+/** See env.BILLING_MODE. Stamped onto each subscription row at creation. */
+export enum EBillingMode {
+    MANUAL = "MANUAL",
+    AUTOPAY = "AUTOPAY",
+}
+
+export enum EBillingProvider {
+    RAZORPAY_ORDERS = "razorpay_orders",
+    RAZORPAY_SUBSCRIPTIONS = "razorpay_subscriptions",
+}
+
+export enum EPlanCode {
+    MONTHLY = "MONTHLY",
+    QUARTERLY = "QUARTERLY",
+    HALF_YEARLY = "HALF_YEARLY",
+}
+
+/**
+ * Consultation credits live in two separate buckets, never one shared counter —
+ * they are different fulfilment paths (`experts` vs `care_managers`), so running out
+ * of EXPERT credits must not let a user spend CARE_MANAGER credits on an expert.
+ */
+export enum ECreditType {
+    EXPERT = "EXPERT",
+    CARE_MANAGER = "CARE_MANAGER",
+}
+
+export enum ECreditReason {
+    GRANT = "GRANT",
+    CONSUME = "CONSUME",
+    REFUND = "REFUND",
+    EXPIRE = "EXPIRE",
+}
+
+/** Quota keys tracked in `usage_counters`. */
+export enum EUsageCounterKey {
+    AI_MESSAGE = "ai.message",
+    CHECKIN_START = "checkin.start",
+}
+
+/** How a consultation was paid for — needed to know whether to refund a credit. */
+export enum EConsultationPaymentMode {
+    CREDIT = "CREDIT",
+    PAID = "PAID",
+}
+
+/** What a payment order was raised for, now that two flows share the collection. */
+export enum EPaymentOrderPurpose {
+    SUBSCRIPTION = "SUBSCRIPTION",
+    CONSULTATION = "CONSULTATION",
+}
+
+export interface IPlanCredits {
+    expert: number;
+    careManager: number;
+}
+
+export interface ISubscriptionPlanTranslationBundle {
+    displayName?: string;
+    description?: string;
+}
+
+export type ISubscriptionPlanTranslations = Partial<
+    Record<FlowLanguage, ISubscriptionPlanTranslationBundle>
+>;
+
+/**
+ * The plan catalog. Lives in Mongo, not in code and not in the app, so a price
+ * change never needs an app-store release.
+ */
+export interface ISubscriptionPlan {
+    _id: Schema.Types.ObjectId;
+    code: EPlanCode;
+    displayName: string;
+    description: string | null;
+    amountPaise: number;
+    durationDays: number;
+    /**
+     * Stored as explicit per-bucket numbers rather than a total that gets halved:
+     * an odd total has no well-defined half, and this leaves room to sell an
+     * uneven split later without a schema change.
+     */
+    credits: IPlanCredits;
+    /** AUTOPAY only — the Razorpay plan this maps to. Null under MANUAL. */
+    razorpayPlanId: string | null;
+    isActive: boolean;
+    sortOrder: number;
+    translations?: ISubscriptionPlanTranslations;
+}
+
+/**
+ * One row per subscription lifecycle; history is preserved rather than overwritten.
+ * The AUTOPAY-only fields are present from day one (nullable) so flipping
+ * env.BILLING_MODE needs no migration.
+ */
+export interface ISubscription {
+    _id: Schema.Types.ObjectId;
+    user_id: Schema.Types.ObjectId;
+    /** Null while trialing — a trial is not yet tied to a plan. */
+    planCode: EPlanCode | null;
+    tier: ESubscriptionTier.TRIAL | ESubscriptionTier.PREMIUM;
+    status: ESubscriptionStatus;
+    /**
+     * Stamped at creation from env.BILLING_MODE and never rewritten. Every lifecycle
+     * decision reads this, not the env — otherwise flipping the toggle would try to
+     * auto-charge trials that were started without a mandate on file.
+     */
+    billingMode: EBillingMode;
+    provider: EBillingProvider;
+    trialStartAt: Date | null;
+    trialEndAt: Date | null;
+    currentPeriodStart: Date | null;
+    currentPeriodEnd: Date | null;
+    providerOrderId: string | null;
+    providerSubscriptionId: string | null;
+    mandateStatus: string | null;
+    cancelledAt: Date | null;
+    /**
+     * Mirrors "status is non-terminal", purely so the one-live-subscription-per-user
+     * unique index can use a plain equality partial filter. Kept in step with `status`
+     * by SubscriptionService on every transition.
+     */
+    isCurrent: boolean;
+    createdAt?: Date;
+    updatedAt?: Date;
+}
+
+/**
+ * Append-only ledger. Deliberately not a `creditsRemaining` counter: consultations
+ * get cancelled and marked UNHANDLED, and those credits have to come back auditably.
+ * Balance is the latest row's `balanceAfter`, guarded on write.
+ */
+export interface IConsultationCredit {
+    _id: Schema.Types.ObjectId;
+    user_id: Schema.Types.ObjectId;
+    subscription_id: Schema.Types.ObjectId;
+    type: ECreditType;
+    /**
+     * Position in this (user, type) bucket's ledger, starting at 1.
+     *
+     * This is the concurrency guard. A unique index on (user_id, type, seq) means two
+     * concurrent consumes that both read balance=1 compute the same next seq, and
+     * exactly one insert survives — the loser retries and sees the real balance. Without
+     * it, read-then-write lets two bookings spend the same credit.
+     */
+    seq: number;
+    /** +n on GRANT/REFUND, -n on CONSUME/EXPIRE. */
+    delta: number;
+    balanceAfter: number;
+    reason: ECreditReason;
+    consultation_id: Schema.Types.ObjectId | null;
+    expiresAt: Date;
+    createdAt?: Date;
+}
+
+/** A single quota window. Self-cleaning via a TTL index on `expiresAt`. */
+export interface IUsageCounter {
+    _id: Schema.Types.ObjectId;
+    user_id: Schema.Types.ObjectId;
+    key: EUsageCounterKey;
+    /** '2026-07-22' for an IST day window, or 'sub:<subscriptionId>' for a period window. */
+    windowKey: string;
+    count: number;
+    expiresAt: Date;
+}
+
+/**
+ * AUTOPAY only. Razorpay retries webhook delivery; without an idempotency record a
+ * redelivered `subscription.charged` would grant a second set of credits.
+ */
+export interface IWebhookEvent {
+    _id: Schema.Types.ObjectId;
+    providerEventId: string;
+    provider: EBillingProvider;
+    type: string;
+    payload: Record<string, unknown>;
+    processedAt: Date | null;
+    error: string | null;
+    createdAt?: Date;
+}
+
+/**
+ * Denormalized onto `user` so the auth/hot path never joins. `SubscriptionService`
+ * is the only writer.
+ */
+export interface IUserSubscriptionSnapshot {
+    tier: ESubscriptionTier;
+    status: ESubscriptionStatus | null;
+    planCode: EPlanCode | null;
+    subscription_id: Schema.Types.ObjectId | null;
+    billingMode: EBillingMode | null;
+    trialEndAt: Date | null;
+    currentPeriodEnd: Date | null;
+    /** A trial is once per user, forever — this is never reset. */
+    hasUsedTrial: boolean;
+}

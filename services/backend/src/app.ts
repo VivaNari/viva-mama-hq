@@ -13,7 +13,19 @@ import { requestLoggerMiddleware } from "./middlewares/requestLogger.middleware"
 const app = express();
 
 app.use(cors());
-app.use(express.json());
+app.use(
+    express.json({
+        // Webhook signatures are computed over the exact bytes the provider sent.
+        // Re-serialising the parsed object would change key order and whitespace, so the
+        // HMAC would never match — the raw buffer has to be kept before parsing.
+        // Scoped to webhook paths so nothing else pays the memory cost.
+        verify: (req, _res, buf) => {
+            if (req.url?.startsWith("/api/v1/webhooks/")) {
+                (req as express.Request & { rawBody?: Buffer }).rawBody = buf;
+            }
+        },
+    }),
+);
 
 app.use(correlationIdMiddleware);
 app.use(requestLoggerMiddleware);

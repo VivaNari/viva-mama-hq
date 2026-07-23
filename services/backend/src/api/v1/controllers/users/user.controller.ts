@@ -11,6 +11,7 @@ import { resolveLanguage } from "../../../../utils/i18n/localizeFlowDefinition";
 import { localizeRecommendationHistory } from "../../../../utils/i18n/localizeRecommendationHistory";
 import { EUserCategory } from "../../../../types/user.types";
 import { calculateUserCurrentWeek } from "../../../../utils/functions/calculateUserCurrentWeek";
+import expertModel from "../../../../models/expert.model";
 
 // Fields a client is allowed to change through the generic update endpoint.
 // Anything else in the payload is dropped to prevent arbitrary field injection.
@@ -197,6 +198,65 @@ export default class UserController {
             });
         } catch (err) {
             console.log(err);
+            next(err);
+        }
+    };
+
+    mapExpertReferral = async (req: Request, res: Response, next: NextFunction) => {
+        try {
+            if (!req.user) {
+                throw new Error(messages.USER_FETCH_FAILED);
+            }
+            const { referralCode } = req.body;
+            if (!referralCode) {
+                sendResponse({
+                    data: null,
+                    statusCode: StatusCodes.BAD_REQUEST,
+                    success: false,
+                    message: "Referral code is required",
+                    response: res,
+                });
+                return;
+            }
+
+            const expert = await expertModel.findOne({ referralCode });
+            if (!expert) {
+                // If invalid, just ignore or return a success with null mapping per user request.
+                // The user said: "ignore if invalid just add the code in users collection"
+                // So we will just add the invalid code but NOT the mapped ID.
+                const updatedUser = await userService.findByIdAndUpdate({
+                    _id: req.user._id,
+                    payload: {
+                        expert_referral_code: referralCode,
+                    },
+                });
+                sendResponse({
+                    data: updatedUser,
+                    statusCode: StatusCodes.OK,
+                    success: true,
+                    message: "Referral code added (Invalid code, no expert mapped)",
+                    response: res,
+                });
+                return;
+            }
+
+            // Valid code, map the user
+            const updatedUser = await userService.findByIdAndUpdate({
+                _id: req.user._id,
+                payload: {
+                    expert_referral_code: referralCode,
+                    referred_by_expert_id: expert._id as any,
+                },
+            });
+
+            sendResponse({
+                data: updatedUser,
+                statusCode: StatusCodes.OK,
+                success: true,
+                message: "Expert referral mapped successfully",
+                response: res,
+            });
+        } catch (err) {
             next(err);
         }
     };

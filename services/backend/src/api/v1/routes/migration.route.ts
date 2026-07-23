@@ -1,5 +1,5 @@
 import { Router } from "express";
-import authMiddleware from "../../../middlewares/authorization.middleware";
+import cloudSchedulerMiddleware from "../../../middlewares/cloudScheduler.middleware";
 import { runAllMigrationsController } from "../controllers/migration/migration.controller";
 
 const migrationRouter = Router();
@@ -7,15 +7,20 @@ const migrationRouter = Router();
 /**
  * POST /api/v1/admin/migrate/run-all
  *
- * Runs all Hindi i18n migration steps in sequence.
- * Idempotent — safe to call multiple times.
- * Requires a valid user JWT (Authorization: Bearer <token>).
+ * Runs every migration step in sequence. Idempotent — safe to call repeatedly.
+ *
+ * Guarded by cloudSchedulerMiddleware (Google OIDC, with a dev-only `x-cron-secret`
+ * bypass), NOT by authMiddleware. It previously accepted any valid user JWT, which
+ * meant any logged-in user could trigger a full migration run against production —
+ * reshaping the content catalog and rewriting the subscription snapshot on every user
+ * document. A schema migration is an operator action, not a user action.
+ *
+ * To run locally: POST with header `x-cron-secret: <CRON_DEV_SECRET>`.
  */
 migrationRouter.post(
     "/admin/migrate/run-all",
-    authMiddleware(),
+    cloudSchedulerMiddleware,
     runAllMigrationsController,
 );
 
 export default migrationRouter;
-

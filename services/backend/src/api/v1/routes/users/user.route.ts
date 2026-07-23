@@ -29,5 +29,6 @@ userRouter.get(
 );
 
 userRouter.put("/user/update-user-data", authMiddleware("header"), userController.updateUserData);
+userRouter.post("/user/map-expert-referral", authMiddleware("header"), userController.mapExpertReferral);
 
 export default userRouter;

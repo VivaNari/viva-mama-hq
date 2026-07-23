@@ -6,6 +6,13 @@ import {
 import logger from "../../../../utils/logger";
 import { WEEKLY_CHECKIN_SLUG } from "../../../../constants/chat";
 import WeeklyCheckinService from "../../../../services/weekly-checkin-v1/weekly-checkin.service";
+import flowInstanceModel from "../../../../models/flowInstance.model";
+import { ECapability } from "../../../../services/entitlements/entitlement.config";
+import { entitlementService } from "../../../../services/entitlements/entitlement.service";
+import {
+    isEntitlementDenied,
+    sendDenial,
+} from "../../../../middlewares/entitlement.middleware";
 
 class WeeklyCheckinController {
     private weeklyCheckinService: WeeklyCheckinService;
@@ -51,6 +58,45 @@ class WeeklyCheckinController {
             }
 
             logger.info({ userId, week, flowSlug }, "Weekly check-in start request");
+
+            // Gate the weekly check-in ONLY.
+            //
+            // This endpoint also starts the onboarding questionnaire, which every user
+            // must complete before they can even choose a tier — gating it would lock
+            // new users out of the app entirely. The flow slug is the only thing that
+            // distinguishes the two, and it is not known until here, which is why the
+            // check cannot live on the route.
+            if (flowSlug === WEEKLY_CHECKIN_SLUG) {
+                try {
+                    // Denies FREE on every call, resume or not.
+                    await entitlementService.assertCapability(
+                        userId,
+                        ECapability.CHECKIN_WEEKLY,
+                    );
+
+                    // Meter only a genuinely NEW check-in. startCheckin is
+                    // resume-or-create, so counting every call would mean a trial user
+                    // whose app was interrupted burns her single allowance simply by
+                    // reopening the check-in she never finished.
+                    const alreadyStarted = await flowInstanceModel.exists({
+                        userId,
+                        postpartumWeek: week,
+                    });
+
+                    if (!alreadyStarted) {
+                        await entitlementService.consumeCapability(
+                            userId,
+                            ECapability.CHECKIN_WEEKLY,
+                        );
+                    }
+                } catch (error) {
+                    if (isEntitlementDenied(error)) {
+                        sendDenial(error, res, userId);
+                        return;
+                    }
+                    throw error;
+                }
+            }
 
             const params: WeeklyCheckinStartParams = {
                 userId,

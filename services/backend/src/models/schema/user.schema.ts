@@ -1,6 +1,12 @@
 import mongoose, { Schema } from "mongoose";
 import { ESex, EUserCategory, IChild, IUser, TUsercategory } from "../../types";
 import { FlowLanguageEnum } from "../../types/chat.types";
+import {
+    EBillingMode,
+    EPlanCode,
+    ESubscriptionStatus,
+    ESubscriptionTier,
+} from "../../types/subscription.types";
 const AutoIncrement = require("mongoose-sequence")(mongoose);
 
 const childSchema = new Schema<IChild>(
@@ -84,6 +90,15 @@ const userSchema = new Schema<IUser>(
         referred_user_object_id: {
             type: Schema.Types.ObjectId,
             ref: "users",
+            default: null,
+        },
+        expert_referral_code: {
+            type: String,
+            default: null,
+        },
+        referred_by_expert_id: {
+            type: Schema.Types.ObjectId,
+            ref: "experts",
             default: null,
         },
         FCM_token: {
@@ -179,22 +194,49 @@ const userSchema = new Schema<IUser>(
                 default: null,
             },
         },
+        // Denormalized read snapshot of the user's current `subscriptions` row, so the
+        // hot path never joins. SubscriptionService is the only writer. Not the source
+        // of truth — EntitlementService.resolveTier re-derives the tier from the dates,
+        // so a stale snapshot can never grant access the user no longer has.
         subscription: {
-            plan: {
+            tier: {
                 type: String,
-                default: null,
+                enum: Object.values(ESubscriptionTier),
+                default: ESubscriptionTier.FREE,
             },
             status: {
                 type: String,
+                enum: [...Object.values(ESubscriptionStatus), null],
                 default: null,
             },
-            billingCycle: {
+            planCode: {
                 type: String,
+                enum: [...Object.values(EPlanCode), null],
                 default: null,
             },
-            expiryDate: {
+            subscription_id: {
+                type: Schema.Types.ObjectId,
+                ref: "subscriptions",
+                default: null,
+            },
+            billingMode: {
+                type: String,
+                enum: [...Object.values(EBillingMode), null],
+                default: null,
+            },
+            trialEndAt: {
                 type: Date,
                 default: null,
+            },
+            currentPeriodEnd: {
+                type: Date,
+                default: null,
+            },
+            // A trial is once per user, forever. Never reset — not on expiry, not on
+            // cancellation, not on re-subscribe.
+            hasUsedTrial: {
+                type: Boolean,
+                default: false,
             },
         },
         consents: {

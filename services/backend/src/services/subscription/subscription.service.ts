@@ -1,0 +1,553 @@
+import env from "../../config/env";
+import paymentOrderModel from "../../models/payment-order.model";
+import { IPaymentOrder } from "../../types/payment.types";
+import subscriptionModel from "../../models/subscription.model";
+import UserModel from "../../models/user.model";
+import {
+    EBillingMode,
+    ECreditType,
+    EPaymentOrderPurpose,
+    EPlanCode,
+    ESubscriptionStatus,
+    ESubscriptionTier,
+    ISubscription,
+    ISubscriptionPlan,
+    TObjectIdLike,
+} from "../../types/subscription.types";
+import { creditService } from "../entitlements/credit.service";
+import { TRIAL_DURATION_DAYS } from "../entitlements/entitlement.config";
+import { getBillingProvider, ICheckoutPayload, IVerificationInput } from "./billing";
+import { subscriptionPlanService } from "./subscription-plan.service";
+import { analyticsService } from "../analytics/analytics.service";
+import { EAnalyticsEvent } from "../../types/analytics.types";
+
+export class SubscriptionError extends Error {
+    constructor(
+        public readonly code: string,
+        message: string,
+        public readonly statusCode = 400,
+    ) {
+        super(message);
+    }
+}
+
+/** Statuses where the row still governs the user's access. */
+const LIVE_STATUSES = [
+    ESubscriptionStatus.TRIALING,
+    ESubscriptionStatus.ACTIVE,
+    ESubscriptionStatus.HALTED,
+    // Cancelled but inside the paid period still governs access — cancelling stops
+    // renewal, it does not revoke what was already paid for.
+    ESubscriptionStatus.CANCELLED,
+];
+
+function addDays(from: Date, days: number): Date {
+    const out = new Date(from);
+    out.setDate(out.getDate() + days);
+    return out;
+}
+
+/**
+ * The subscription state machine: the only writer of `subscriptions` rows and of the
+ * denormalized `user.subscription` snapshot.
+ *
+ * Two invariants it exists to hold:
+ *  - At most one live row per user (also enforced by a partial unique index).
+ *  - `hasUsedTrial` is never cleared, so a trial is once per user forever.
+ */
+export class SubscriptionService {
+    /** The row currently governing this user's access, if any. */
+    public async getCurrent(
+        userId: TObjectIdLike,
+    ): Promise<ISubscription | null> {
+        return subscriptionModel.findOne({ user_id: userId, isCurrent: true }).lean();
+    }
+
+    /**
+     * Mirror a row onto `user.subscription`.
+     *
+     * Dotted paths, never a whole-object assignment: replacing the sub-doc would wipe
+     * `hasUsedTrial`.
+     */
+    private async syncSnapshot(
+        userId: TObjectIdLike,
+        subscription: ISubscription | null,
+        extra: Record<string, unknown> = {},
+    ): Promise<void> {
+        const snapshot = subscription
+            ? {
+                  "subscription.tier": subscription.tier,
+                  "subscription.status": subscription.status,
+                  "subscription.planCode": subscription.planCode,
+                  "subscription.subscription_id": subscription._id,
+                  "subscription.billingMode": subscription.billingMode,
+                  "subscription.trialEndAt": subscription.trialEndAt,
+                  "subscription.currentPeriodEnd": subscription.currentPeriodEnd,
+              }
+            : {
+                  "subscription.tier": ESubscriptionTier.FREE,
+                  "subscription.status": null,
+                  "subscription.planCode": null,
+                  "subscription.subscription_id": null,
+                  "subscription.billingMode": null,
+                  "subscription.trialEndAt": null,
+                  "subscription.currentPeriodEnd": null,
+              };
+
+        await UserModel.findByIdAndUpdate(userId, { $set: { ...snapshot, ...extra } });
+    }
+
+    /** Retire the live row, if any, so a new one can take its place. */
+    private async closeCurrent(
+        userId: TObjectIdLike,
+        status: ESubscriptionStatus,
+    ): Promise<void> {
+        await subscriptionModel.updateMany(
+            { user_id: userId, isCurrent: true },
+            { $set: { status, isCurrent: false } },
+        );
+    }
+
+    /**
+     * Record the free-tier choice. No subscription row — FREE is the absence of one.
+     *
+     * `is_subscription_completed` means "the user made a tier choice", so it is set here
+     * as well as on starting a trial; onboarding completes down either branch.
+     */
+    public async selectFree(userId: TObjectIdLike): Promise<void> {
+        await this.closeCurrent(userId, ESubscriptionStatus.EXPIRED);
+        await this.syncSnapshot(userId, null, {
+            "is_onboarded.is_subscription_completed": true,
+        });
+
+        analyticsService.track({
+            userId,
+            event: EAnalyticsEvent.FREE_SELECTED,
+            tier: ESubscriptionTier.FREE,
+        });
+    }
+
+    /**
+     * Start the 7-day trial. Once per user, ever.
+     *
+     * Under MANUAL no payment details are collected and nothing is charged on day 7 —
+     * the lifecycle job drops the user to FREE and the paywall appears. Under AUTOPAY
+     * the provider creates a mandate here whose first charge lands on day 7.
+     */
+    public async startTrial(
+        userId: TObjectIdLike,
+        planCode?: EPlanCode,
+    ): Promise<ISubscription> {
+        const user = await UserModel.findById(userId).select("subscription").lean();
+        if (!user) throw new SubscriptionError("USER_NOT_FOUND", "User not found", 404);
+
+        if (user.subscription?.hasUsedTrial) {
+            throw new SubscriptionError(
+                "TRIAL_ALREADY_USED",
+                "The free trial has already been used",
+                409,
+            );
+        }
+
+        const existing = await this.getCurrent(userId);
+        if (existing) {
+            throw new SubscriptionError(
+                "SUBSCRIPTION_EXISTS",
+                "An active subscription already exists",
+                409,
+            );
+        }
+
+        // Stamped from the env at creation and never rewritten. Every later decision
+        // reads the row, so flipping the toggle cannot retroactively change the deal a
+        // user signed up under.
+        const billingMode = env.BILLING_MODE;
+        const provider = getBillingProvider(billingMode);
+
+        // MANUAL trials are plan-less: nothing will be charged, so there is nothing to
+        // choose yet. AUTOPAY trials must name a plan up front — the mandate created
+        // here is what gets debited on day 7, so it has to know the amount.
+        let plan: ISubscriptionPlan | null = null;
+        if (planCode) {
+            plan = await subscriptionPlanService.getByCode(planCode);
+            if (!plan) {
+                throw new SubscriptionError("PLAN_NOT_FOUND", "Unknown or inactive plan", 404);
+            }
+        }
+        if (billingMode === EBillingMode.AUTOPAY && !plan) {
+            throw new SubscriptionError(
+                "PLAN_REQUIRED",
+                "A plan must be selected to start an autopay trial",
+                400,
+            );
+        }
+
+        const handle = await provider.startTrial(String(userId), plan);
+
+        const now = new Date();
+        const trialEndAt = addDays(now, TRIAL_DURATION_DAYS);
+
+        const subscription = (await subscriptionModel.create({
+            user_id: userId,
+            planCode: plan?.code ?? null,
+            tier: ESubscriptionTier.TRIAL,
+            status: ESubscriptionStatus.TRIALING,
+            billingMode,
+            provider: provider.name,
+            trialStartAt: now,
+            trialEndAt,
+            currentPeriodStart: null,
+            currentPeriodEnd: null,
+            providerOrderId: null,
+            providerSubscriptionId: handle.providerSubscriptionId,
+            mandateStatus: handle.mandateStatus,
+            isCurrent: true,
+        })) as unknown as ISubscription;
+
+        await this.syncSnapshot(userId, subscription, {
+            // Set once and never cleared — not on expiry, not on cancellation.
+            "subscription.hasUsedTrial": true,
+            "is_onboarded.is_subscription_completed": true,
+        });
+
+        analyticsService.track({
+            userId,
+            event: EAnalyticsEvent.TRIAL_STARTED,
+            tier: ESubscriptionTier.TRIAL,
+            metadata: { billingMode, trialEndAt },
+        });
+
+        return subscription;
+    }
+
+    /**
+     * Create a checkout for a plan.
+     *
+     * The amount is resolved from the catalog by `planCode`; the client never supplies
+     * it. The legacy /orders/create takes `amount` from the request body, which lets a
+     * client buy a ₹1,499 plan for ₹1.
+     */
+    public async createCheckout(
+        userId: TObjectIdLike,
+        planCode: EPlanCode,
+    ): Promise<ICheckoutPayload & { planCode: EPlanCode }> {
+        const plan = await subscriptionPlanService.getByCode(planCode);
+        if (!plan) {
+            throw new SubscriptionError("PLAN_NOT_FOUND", "Unknown or inactive plan", 404);
+        }
+
+        const billingMode = env.BILLING_MODE;
+        const provider = getBillingProvider(billingMode);
+        const checkout = await provider.createCheckout(String(userId), plan);
+
+        await paymentOrderModel.create({
+            order_id: checkout.providerOrderId,
+            receipt: `sub_${plan.code}`,
+            user_id: userId,
+            purpose: EPaymentOrderPurpose.SUBSCRIPTION,
+            planCode: plan.code,
+            subscription_id: null,
+            billingMode,
+            amount: checkout.amountPaise,
+            currency: checkout.currency,
+            status: "created",
+        });
+
+        analyticsService.track({
+            userId,
+            event: EAnalyticsEvent.CHECKOUT_CREATED,
+            planCode: plan.code,
+            metadata: { amountPaise: plan.amountPaise, billingMode },
+        });
+
+        return { ...checkout, planCode: plan.code };
+    }
+
+    /**
+     * Verify a payment and activate the subscription.
+     *
+     * The plan is re-read from the stored order rather than taken from the request, so a
+     * client cannot pay for MONTHLY and claim HALF_YEARLY.
+     */
+    public async activatePaid(
+        userId: TObjectIdLike,
+        input: IVerificationInput,
+    ): Promise<ISubscription> {
+        const order = await paymentOrderModel.findOne({
+            order_id: input.razorpay_order_id,
+            user_id: userId,
+        });
+        if (!order) {
+            throw new SubscriptionError("ORDER_NOT_FOUND", "Payment order not found", 404);
+        }
+
+        // Replaying a verified callback must not grant a second term or a second set of
+        // credits.
+        if (order.status === "paid") {
+            const current = await this.getCurrent(userId);
+            if (current) return current;
+        }
+
+        const billingMode = order.billingMode ?? env.BILLING_MODE;
+        const provider = getBillingProvider(billingMode);
+
+        let verified;
+        try {
+            verified = await provider.verify(input);
+        } catch {
+            await paymentOrderModel.updateOne(
+                { _id: order._id },
+                { $set: { status: "failed" } },
+            );
+            throw new SubscriptionError(
+                "PAYMENT_VERIFICATION_FAILED",
+                "Payment verification failed",
+                400,
+            );
+        }
+
+        return this.activateFromPaidOrder(userId, order, verified.providerPaymentId);
+    }
+
+    /**
+     * Reconcile a checkout whose client callback never delivered a signature.
+     *
+     * The react-native Razorpay SDK can reject after a UPI payment is already captured,
+     * so the app's success handler — and therefore `activatePaid` — never runs, leaving a
+     * genuinely paid order stuck at `created`. The app calls this on the error path with
+     * just the order id; the server asks Razorpay whether the order was paid and, if so,
+     * activates. No signature is involved because Razorpay itself is the authority.
+     *
+     * Idempotent: a paid order whose subscription already exists returns it unchanged, so
+     * this is safe to call alongside the happy path and any future webhook.
+     */
+    public async reconcileCheckout(
+        userId: TObjectIdLike,
+        razorpayOrderId: string,
+    ): Promise<{ activated: boolean; subscription: ISubscription | null }> {
+        const order = await paymentOrderModel.findOne({
+            order_id: razorpayOrderId,
+            user_id: userId,
+        });
+        if (!order) {
+            throw new SubscriptionError("ORDER_NOT_FOUND", "Payment order not found", 404);
+        }
+
+        if (order.status === "paid") {
+            return { activated: false, subscription: await this.getCurrent(userId) };
+        }
+
+        const billingMode = order.billingMode ?? env.BILLING_MODE;
+        const provider = getBillingProvider(billingMode);
+        if (!provider.fetchPaidPayment) {
+            throw new SubscriptionError(
+                "RECONCILE_UNSUPPORTED",
+                "This billing rail cannot be reconciled",
+                400,
+            );
+        }
+
+        const { paid, paymentId } = await provider.fetchPaidPayment(razorpayOrderId);
+        if (!paid) {
+            // Not paid on Razorpay's side either — nothing to activate. The order stays
+            // `created` so a later attempt or webhook can still complete it.
+            return { activated: false, subscription: null };
+        }
+
+        const subscription = await this.activateFromPaidOrder(
+            userId,
+            order,
+            paymentId ?? "reconciled",
+        );
+        return { activated: true, subscription };
+    }
+
+    /**
+     * The activation core shared by the signed happy path and the reconcile fallback.
+     * Assumes the payment is genuine; the two callers each establish that differently
+     * (HMAC signature vs. a direct Razorpay order lookup).
+     */
+    private async activateFromPaidOrder(
+        userId: TObjectIdLike,
+        order: IPaymentOrder & { _id: unknown },
+        providerPaymentId: string,
+    ): Promise<ISubscription> {
+        const billingMode = order.billingMode ?? env.BILLING_MODE;
+        const provider = getBillingProvider(billingMode);
+
+        const plan = order.planCode
+            ? await subscriptionPlanService.getByCode(order.planCode)
+            : null;
+        if (!plan) {
+            throw new SubscriptionError("PLAN_NOT_FOUND", "Plan for this order not found", 404);
+        }
+
+        const now = new Date();
+        const currentPeriodEnd = addDays(now, plan.durationDays);
+
+        // Read before closing: once the trial row is retired we can no longer tell
+        // whether this purchase converted a trial or came from a cold free user.
+        const previousTier = (await this.getCurrent(userId))?.tier ?? null;
+
+        // Buying during a trial ends the trial early rather than stacking a second live
+        // row — the partial unique index would reject the insert otherwise.
+        await this.closeCurrent(userId, ESubscriptionStatus.EXPIRED);
+
+        const subscription = (await subscriptionModel.create({
+            user_id: userId,
+            planCode: plan.code,
+            tier: ESubscriptionTier.PREMIUM,
+            status: ESubscriptionStatus.ACTIVE,
+            billingMode,
+            provider: provider.name,
+            trialStartAt: null,
+            trialEndAt: null,
+            currentPeriodStart: now,
+            currentPeriodEnd,
+            providerOrderId: order.order_id,
+            providerSubscriptionId: null,
+            mandateStatus: null,
+            isCurrent: true,
+        })) as unknown as ISubscription;
+
+        await paymentOrderModel.updateOne(
+            { _id: order._id },
+            {
+                $set: {
+                    status: "paid",
+                    razorpay_payment_id: providerPaymentId,
+                    subscription_id: subscription._id,
+                },
+            },
+        );
+
+        // Granted in full at activation, usable at any pace, expiring with the term.
+        await creditService.grantForPlan({
+            userId,
+            subscriptionId: subscription._id,
+            credits: plan.credits,
+            expiresAt: currentPeriodEnd,
+        });
+
+        await this.syncSnapshot(userId, subscription, {
+            "is_onboarded.is_subscription_completed": true,
+        });
+
+        analyticsService.track({
+            userId,
+            event: EAnalyticsEvent.SUBSCRIPTION_ACTIVATED,
+            tier: ESubscriptionTier.PREMIUM,
+            planCode: plan.code,
+            metadata: {
+                amountPaise: plan.amountPaise,
+                durationDays: plan.durationDays,
+                // Whether this activation came off the back of a trial is the single
+                // most useful dimension on this event.
+                fromTrial: previousTier === ESubscriptionTier.TRIAL,
+            },
+        });
+
+        return subscription;
+    }
+
+    /**
+     * Cancel. Access continues to `currentPeriodEnd` — the row stays live and the
+     * lifecycle job retires it when the period actually ends.
+     */
+    public async cancel(userId: TObjectIdLike): Promise<ISubscription> {
+        const current = await this.getCurrent(userId);
+        if (!current) {
+            throw new SubscriptionError(
+                "NO_ACTIVE_SUBSCRIPTION",
+                "No active subscription to cancel",
+                404,
+            );
+        }
+
+        if (current.status === ESubscriptionStatus.CANCELLED) return current;
+
+        await getBillingProvider(current.billingMode).cancel(current);
+
+        const updated = (await subscriptionModel.findByIdAndUpdate(
+            current._id,
+            { $set: { status: ESubscriptionStatus.CANCELLED, cancelledAt: new Date() } },
+            { new: true },
+        ).lean()) as ISubscription;
+
+        await this.syncSnapshot(userId, updated);
+
+        analyticsService.track({
+            userId,
+            event: EAnalyticsEvent.SUBSCRIPTION_CANCELLED,
+            tier: current.tier,
+            planCode: current.planCode,
+            metadata: { accessUntil: current.currentPeriodEnd },
+        });
+
+        return updated;
+    }
+
+    /**
+     * Retire a subscription whose term has ended and drop the user to FREE.
+     *
+     * Called by the lifecycle job. Access control does not depend on it — the
+     * entitlement layer re-derives the tier from dates on every request — so a late run
+     * delays notifications, never correctness.
+     */
+    public async expire(subscription: ISubscription, now: Date = new Date()): Promise<void> {
+        await subscriptionModel.updateOne(
+            { _id: subscription._id },
+            { $set: { status: ESubscriptionStatus.EXPIRED, isCurrent: false } },
+        );
+
+        for (const type of [ECreditType.EXPERT, ECreditType.CARE_MANAGER]) {
+            await creditService.expireBucket({
+                userId: subscription.user_id,
+                subscriptionId: subscription._id,
+                type,
+                expiresAt: now,
+            });
+        }
+
+        await this.syncSnapshot(subscription.user_id, null);
+
+        analyticsService.track({
+            userId: subscription.user_id,
+            event:
+                subscription.tier === ESubscriptionTier.TRIAL
+                    ? EAnalyticsEvent.TRIAL_EXPIRED
+                    : EAnalyticsEvent.SUBSCRIPTION_EXPIRED,
+            tier: subscription.tier,
+            planCode: subscription.planCode,
+        });
+    }
+
+    /** Rows whose trial or paid period has elapsed but are still marked live. */
+    public async findExpirable(now: Date = new Date()): Promise<ISubscription[]> {
+        return subscriptionModel
+            .find({
+                isCurrent: true,
+                status: { $in: LIVE_STATUSES },
+                $or: [
+                    {
+                        status: ESubscriptionStatus.TRIALING,
+                        trialEndAt: { $lte: now },
+                    },
+                    {
+                        status: {
+                            $in: [
+                                ESubscriptionStatus.ACTIVE,
+                                ESubscriptionStatus.CANCELLED,
+                                ESubscriptionStatus.HALTED,
+                            ],
+                        },
+                        currentPeriodEnd: { $lte: now },
+                    },
+                ],
+            })
+            .lean();
+    }
+}
+
+export const subscriptionService = new SubscriptionService();
+export { LIVE_STATUSES };

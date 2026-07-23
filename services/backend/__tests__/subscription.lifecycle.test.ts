@@ -1,0 +1,457 @@
+jest.mock(require.resolve("../src/config/firebase"), () => ({ __esModule: true, default: null }));
+jest.mock(require.resolve("../src/config/redis.config"), () => ({ __esModule: true }));
+// Razorpay's constructor validates credentials at construction time; the provider is
+// stubbed below, but the module is still imported.
+jest.mock("razorpay", () =>
+    jest.fn().mockImplementation(() => ({ orders: { create: jest.fn() } })),
+);
+
+import { connectTestDb, closeTestDb, clearTestDb } from "./helpers/db";
+import subscriptionModel from "../src/models/subscription.model";
+import subscriptionPlanModel from "../src/models/subscription-plan.model";
+import paymentOrderModel from "../src/models/payment-order.model";
+import UserModel from "../src/models/user.model";
+import consultationCreditModel from "../src/models/consultation-credit.model";
+import { subscriptionService } from "../src/services/subscription/subscription.service";
+import { creditService, InsufficientCreditsError } from "../src/services/entitlements/credit.service";
+import { entitlementService } from "../src/services/entitlements/entitlement.service";
+import { __setBillingProviderForTests } from "../src/services/subscription/billing";
+import {
+    EBillingMode,
+    EBillingProvider,
+    ECreditType,
+    EPlanCode,
+    ESubscriptionStatus,
+    ESubscriptionTier,
+} from "../src/types/subscription.types";
+
+jest.setTimeout(120000);
+
+/** Deterministic stand-in for Razorpay — no network, signature always valid. */
+const stubProvider = {
+    mode: EBillingMode.MANUAL,
+    name: EBillingProvider.RAZORPAY_ORDERS,
+    startTrial: jest.fn(async () => ({ providerSubscriptionId: null, mandateStatus: null })),
+    createCheckout: jest.fn(async (_userId: string, plan: any) => ({
+        providerOrderId: `order_${Date.now()}_${Math.random()}`,
+        amountPaise: plan.amountPaise,
+        currency: "INR",
+        providerKeyId: "rzp_test_key",
+    })),
+    verify: jest.fn(async (input: any) => ({
+        providerOrderId: input.razorpay_order_id,
+        providerPaymentId: "pay_stub",
+    })),
+    cancel: jest.fn(async () => undefined),
+};
+
+async function makeUser() {
+    const user = await UserModel.create({
+        mobile_number: `9${Math.floor(Math.random() * 1_000_000_000)}`,
+        is_onboarded: { is_questionnaire_completed: true, is_subscription_completed: false },
+    });
+    return user;
+}
+
+async function seedPlans() {
+    await subscriptionPlanModel.create([
+        {
+            code: EPlanCode.MONTHLY,
+            displayName: "Monthly",
+            amountPaise: 149_900,
+            durationDays: 30,
+            credits: { expert: 1, careManager: 1 },
+        },
+        {
+            code: EPlanCode.HALF_YEARLY,
+            displayName: "6 Months",
+            amountPaise: 399_900,
+            durationDays: 180,
+            credits: { expert: 6, careManager: 6 },
+        },
+    ]);
+}
+
+beforeAll(async () => {
+    await connectTestDb();
+    __setBillingProviderForTests(EBillingMode.MANUAL, stubProvider as any);
+});
+
+afterAll(async () => {
+    __setBillingProviderForTests(EBillingMode.MANUAL, null);
+    await closeTestDb();
+});
+
+beforeEach(async () => {
+    await clearTestDb();
+    await seedPlans();
+});
+
+describe("startTrial", () => {
+    it("creates a 7-day trial and marks the trial used", async () => {
+        const user = await makeUser();
+        const sub = await subscriptionService.startTrial(user._id);
+
+        expect(sub.tier).toBe(ESubscriptionTier.TRIAL);
+        expect(sub.status).toBe(ESubscriptionStatus.TRIALING);
+        expect(sub.planCode).toBeNull();
+
+        const days = Math.round(
+            (sub.trialEndAt!.getTime() - sub.trialStartAt!.getTime()) / 86_400_000,
+        );
+        expect(days).toBe(7);
+
+        const fresh = await UserModel.findById(user._id).lean();
+        expect(fresh!.subscription.tier).toBe(ESubscriptionTier.TRIAL);
+        expect(fresh!.subscription.hasUsedTrial).toBe(true);
+        // Onboarding completes down the trial branch as well as the free branch.
+        expect(fresh!.is_onboarded.is_subscription_completed).toBe(true);
+    });
+
+    it("refuses a second trial, forever", async () => {
+        const user = await makeUser();
+        await subscriptionService.startTrial(user._id);
+        // Even once the first trial is fully expired and retired.
+        const sub = await subscriptionService.getCurrent(user._id);
+        await subscriptionService.expire(sub!);
+
+        await expect(subscriptionService.startTrial(user._id)).rejects.toMatchObject({
+            code: "TRIAL_ALREADY_USED",
+        });
+    });
+
+    // The partial unique index is the real guard; this asserts the service surfaces it
+    // as a clean error rather than a duplicate-key crash.
+    it("refuses a trial while a subscription is already live", async () => {
+        const user = await makeUser();
+        await subscriptionService.startTrial(user._id);
+        await UserModel.findByIdAndUpdate(user._id, {
+            $set: { "subscription.hasUsedTrial": false },
+        });
+
+        await expect(subscriptionService.startTrial(user._id)).rejects.toMatchObject({
+            code: "SUBSCRIPTION_EXISTS",
+        });
+    });
+
+    it("stamps the billing mode on the row", async () => {
+        const user = await makeUser();
+        const sub = await subscriptionService.startTrial(user._id);
+        expect(sub.billingMode).toBe(EBillingMode.MANUAL);
+    });
+});
+
+describe("checkout and activation", () => {
+    it("derives the amount from the plan, never from the caller", async () => {
+        const user = await makeUser();
+        const checkout = await subscriptionService.createCheckout(
+            user._id,
+            EPlanCode.HALF_YEARLY,
+        );
+
+        expect(checkout.amountPaise).toBe(399_900);
+
+        const order = await paymentOrderModel.findOne({ order_id: checkout.providerOrderId });
+        expect(order!.amount).toBe(399_900);
+        expect(order!.planCode).toBe(EPlanCode.HALF_YEARLY);
+    });
+
+    it("rejects an unknown plan", async () => {
+        const user = await makeUser();
+        await expect(
+            subscriptionService.createCheckout(user._id, "PLATINUM" as EPlanCode),
+        ).rejects.toMatchObject({ code: "PLAN_NOT_FOUND" });
+    });
+
+    it("activates premium and grants the plan's credits in both buckets", async () => {
+        const user = await makeUser();
+        const checkout = await subscriptionService.createCheckout(
+            user._id,
+            EPlanCode.HALF_YEARLY,
+        );
+
+        const sub = await subscriptionService.activatePaid(user._id, {
+            razorpay_order_id: checkout.providerOrderId,
+            razorpay_payment_id: "pay_1",
+            razorpay_signature: "sig",
+        });
+
+        expect(sub.tier).toBe(ESubscriptionTier.PREMIUM);
+        expect(sub.planCode).toBe(EPlanCode.HALF_YEARLY);
+
+        const days = Math.round(
+            (sub.currentPeriodEnd!.getTime() - sub.currentPeriodStart!.getTime()) / 86_400_000,
+        );
+        expect(days).toBe(180);
+
+        // 12 total, split evenly — never one shared pool.
+        const balances = await creditService.getBalances(user._id);
+        expect(balances).toEqual({ expert: 6, careManager: 6 });
+    });
+
+    it("ends the trial early when the user buys mid-trial", async () => {
+        const user = await makeUser();
+        await subscriptionService.startTrial(user._id);
+
+        const checkout = await subscriptionService.createCheckout(user._id, EPlanCode.MONTHLY);
+        await subscriptionService.activatePaid(user._id, {
+            razorpay_order_id: checkout.providerOrderId,
+            razorpay_payment_id: "pay_2",
+            razorpay_signature: "sig",
+        });
+
+        // Exactly one live row — the invariant the unique index protects.
+        const live = await subscriptionModel.find({ user_id: user._id, isCurrent: true });
+        expect(live).toHaveLength(1);
+        expect(live[0]!.tier).toBe(ESubscriptionTier.PREMIUM);
+
+        const all = await subscriptionModel.find({ user_id: user._id });
+        expect(all).toHaveLength(2); // history preserved
+    });
+
+    // Razorpay can deliver a callback more than once; a replay must not buy a second term.
+    it("is idempotent when the same verified callback replays", async () => {
+        const user = await makeUser();
+        const checkout = await subscriptionService.createCheckout(user._id, EPlanCode.MONTHLY);
+        const payload = {
+            razorpay_order_id: checkout.providerOrderId,
+            razorpay_payment_id: "pay_3",
+            razorpay_signature: "sig",
+        };
+
+        const first = await subscriptionService.activatePaid(user._id, payload);
+        const second = await subscriptionService.activatePaid(user._id, payload);
+
+        expect(String(second._id)).toBe(String(first._id));
+        const balances = await creditService.getBalances(user._id);
+        expect(balances).toEqual({ expert: 1, careManager: 1 }); // not doubled
+    });
+
+    it("marks the order failed and refuses activation on a bad signature", async () => {
+        const user = await makeUser();
+        const checkout = await subscriptionService.createCheckout(user._id, EPlanCode.MONTHLY);
+        stubProvider.verify.mockRejectedValueOnce(new Error("PAYMENT_SIGNATURE_INVALID"));
+
+        await expect(
+            subscriptionService.activatePaid(user._id, {
+                razorpay_order_id: checkout.providerOrderId,
+                razorpay_payment_id: "pay_4",
+                razorpay_signature: "forged",
+            }),
+        ).rejects.toMatchObject({ code: "PAYMENT_VERIFICATION_FAILED" });
+
+        const order = await paymentOrderModel.findOne({ order_id: checkout.providerOrderId });
+        expect(order!.status).toBe("failed");
+        expect(await subscriptionService.getCurrent(user._id)).toBeNull();
+    });
+});
+
+describe("cancel and expiry", () => {
+    it("keeps premium access until period end after cancelling", async () => {
+        const user = await makeUser();
+        const checkout = await subscriptionService.createCheckout(user._id, EPlanCode.MONTHLY);
+        await subscriptionService.activatePaid(user._id, {
+            razorpay_order_id: checkout.providerOrderId,
+            razorpay_payment_id: "pay_5",
+            razorpay_signature: "sig",
+        });
+
+        const cancelled = await subscriptionService.cancel(user._id);
+        expect(cancelled.status).toBe(ESubscriptionStatus.CANCELLED);
+        expect(cancelled.cancelledAt).not.toBeNull();
+        expect(cancelled.isCurrent).toBe(true);
+
+        const fresh = await UserModel.findById(user._id).lean();
+        expect(entitlementService.resolveTier(fresh as any)).toBe(ESubscriptionTier.PREMIUM);
+    });
+
+    it("expires a lapsed trial and drops the user to FREE", async () => {
+        const user = await makeUser();
+        await subscriptionService.startTrial(user._id);
+
+        // Rewind the trial so it has already lapsed.
+        await subscriptionModel.updateOne(
+            { user_id: user._id, isCurrent: true },
+            { $set: { trialEndAt: new Date(Date.now() - 1000) } },
+        );
+
+        const due = await subscriptionService.findExpirable();
+        expect(due).toHaveLength(1);
+
+        await subscriptionService.expire(due[0]!);
+
+        const fresh = await UserModel.findById(user._id).lean();
+        expect(fresh!.subscription.tier).toBe(ESubscriptionTier.FREE);
+        // Never cleared, so the trial cannot be taken twice.
+        expect(fresh!.subscription.hasUsedTrial).toBe(true);
+        expect(await subscriptionService.getCurrent(user._id)).toBeNull();
+    });
+
+    it("expires unconsumed credits with an auditable ledger row", async () => {
+        const user = await makeUser();
+        const checkout = await subscriptionService.createCheckout(user._id, EPlanCode.MONTHLY);
+        await subscriptionService.activatePaid(user._id, {
+            razorpay_order_id: checkout.providerOrderId,
+            razorpay_payment_id: "pay_6",
+            razorpay_signature: "sig",
+        });
+
+        const sub = await subscriptionService.getCurrent(user._id);
+        await subscriptionService.expire(sub!);
+
+        expect(await creditService.getBalances(user._id)).toEqual({
+            expert: 0,
+            careManager: 0,
+        });
+        // Zeroed by appending, not by deleting history.
+        const expiries = await consultationCreditModel.find({ reason: "EXPIRE" });
+        expect(expiries).toHaveLength(2);
+    });
+
+    it("does not treat a still-running subscription as expirable", async () => {
+        const user = await makeUser();
+        await subscriptionService.startTrial(user._id);
+        expect(await subscriptionService.findExpirable()).toHaveLength(0);
+    });
+});
+
+describe("credit ledger concurrency", () => {
+    async function premiumUserWithCredits() {
+        const user = await makeUser();
+        const checkout = await subscriptionService.createCheckout(user._id, EPlanCode.MONTHLY);
+        await subscriptionService.activatePaid(user._id, {
+            razorpay_order_id: checkout.providerOrderId,
+            razorpay_payment_id: `pay_${Math.random()}`,
+            razorpay_signature: "sig",
+        });
+        const sub = await subscriptionService.getCurrent(user._id);
+        return { user, sub: sub! };
+    }
+
+    // The bug that costs real money: two bookings racing on a 1-credit balance.
+    it("lets exactly one of five parallel consumes win on a 1-credit balance", async () => {
+        const { user, sub } = await premiumUserWithCredits();
+
+        const attempts = Array.from({ length: 5 }, (_, i) =>
+            creditService
+                .consume({
+                    userId: user._id,
+                    subscriptionId: sub._id,
+                    type: ECreditType.EXPERT,
+                    consultationId: `5f${String(i).padStart(22, "0")}`,
+                    expiresAt: sub.currentPeriodEnd!,
+                })
+                .then(() => "ok" as const)
+                .catch(() => "rejected" as const),
+        );
+
+        const results = await Promise.all(attempts);
+        expect(results.filter((r) => r === "ok")).toHaveLength(1);
+        expect(await creditService.getBalance(user._id, ECreditType.EXPERT)).toBe(0);
+    });
+
+    // A double-tapped "Book" on the same consultation must spend one credit, not two.
+    it("spends one credit when the same consultation is booked twice", async () => {
+        const { user, sub } = await premiumUserWithCredits();
+        const consultationId = "5f0000000000000000000099";
+
+        await creditService.consume({
+            userId: user._id,
+            subscriptionId: sub._id,
+            type: ECreditType.EXPERT,
+            consultationId,
+            expiresAt: sub.currentPeriodEnd!,
+        });
+
+        await expect(
+            creditService.consume({
+                userId: user._id,
+                subscriptionId: sub._id,
+                type: ECreditType.EXPERT,
+                consultationId,
+                expiresAt: sub.currentPeriodEnd!,
+            }),
+        ).rejects.toThrow();
+
+        expect(await creditService.getBalance(user._id, ECreditType.EXPERT)).toBe(0);
+    });
+
+    it("refuses to consume below zero", async () => {
+        const { user, sub } = await premiumUserWithCredits();
+        await creditService.consume({
+            userId: user._id,
+            subscriptionId: sub._id,
+            type: ECreditType.EXPERT,
+            consultationId: "5f0000000000000000000001",
+            expiresAt: sub.currentPeriodEnd!,
+        });
+
+        await expect(
+            creditService.consume({
+                userId: user._id,
+                subscriptionId: sub._id,
+                type: ECreditType.EXPERT,
+                consultationId: "5f0000000000000000000002",
+                expiresAt: sub.currentPeriodEnd!,
+            }),
+        ).rejects.toBeInstanceOf(InsufficientCreditsError);
+    });
+
+    it("keeps the two buckets independent", async () => {
+        const { user, sub } = await premiumUserWithCredits();
+        await creditService.consume({
+            userId: user._id,
+            subscriptionId: sub._id,
+            type: ECreditType.EXPERT,
+            consultationId: "5f0000000000000000000003",
+            expiresAt: sub.currentPeriodEnd!,
+        });
+
+        // Spending the expert credit must not touch the care-manager bucket.
+        expect(await creditService.getBalances(user._id)).toEqual({
+            expert: 0,
+            careManager: 1,
+        });
+    });
+
+    it("restores the balance on refund", async () => {
+        const { user, sub } = await premiumUserWithCredits();
+        await creditService.consume({
+            userId: user._id,
+            subscriptionId: sub._id,
+            type: ECreditType.EXPERT,
+            consultationId: "5f0000000000000000000004",
+            expiresAt: sub.currentPeriodEnd!,
+        });
+        await creditService.refund({
+            userId: user._id,
+            subscriptionId: sub._id,
+            type: ECreditType.EXPERT,
+            consultationId: "5f0000000000000000000004",
+            expiresAt: sub.currentPeriodEnd!,
+        });
+
+        expect(await creditService.getBalance(user._id, ECreditType.EXPERT)).toBe(1);
+    });
+});
+
+describe("selectFree", () => {
+    it("completes onboarding without creating a subscription row", async () => {
+        const user = await makeUser();
+        await subscriptionService.selectFree(user._id);
+
+        const fresh = await UserModel.findById(user._id).lean();
+        expect(fresh!.subscription.tier).toBe(ESubscriptionTier.FREE);
+        expect(fresh!.is_onboarded.is_subscription_completed).toBe(true);
+        // FREE is the absence of a subscription, not a row.
+        expect(await subscriptionModel.countDocuments({ user_id: user._id })).toBe(0);
+    });
+
+    // Choosing free must not silently burn the trial.
+    it("leaves the trial available", async () => {
+        const user = await makeUser();
+        await subscriptionService.selectFree(user._id);
+        const sub = await subscriptionService.startTrial(user._id);
+        expect(sub.tier).toBe(ESubscriptionTier.TRIAL);
+    });
+});

@@ -5,6 +5,7 @@ import { currentWeekAndPreviousUpcomingDueDaysCalculator } from "./currentWeekAn
 import { logsReminders } from "./logsReminders";
 import { dailyVivaInteraction } from "./dailyVivaInteraction";
 import { weeklyContentNotification } from "./weeklyContentNotification";
+import { subscriptionLifecycle } from "./subscriptionLifecycle";
 import env from "../config/env";
 import logger from "../utils/logger";
 
@@ -54,5 +55,12 @@ export const initScheduledJobs = () => {
     // 3. Weekly Content Notification (Every Sunday at 10:00 AM)
     cron.schedule("0 10 * * 0", () => {
         weeklyContentNotification();
+    });
+
+    // 4. Subscription lifecycle (Every day at 2:00 AM) — retire lapsed trials and
+    // terms, expire unconsumed credits, send boundary reminders. Access control does
+    // not depend on this running; see subscriptionLifecycle.ts.
+    cron.schedule("11 12 * * *", () => {
+        subscriptionLifecycle();
     });
 };

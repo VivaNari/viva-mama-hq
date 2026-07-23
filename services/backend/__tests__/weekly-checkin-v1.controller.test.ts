@@ -25,6 +25,35 @@ jest.mock("../src/utils/logger", () => ({
     },
 }));
 
+/**
+ * The controller now checks the user's check-in entitlement before starting one, which
+ * needs both a flow-instance lookup and the entitlement service. Both are stubbed here
+ * so these stay controller unit tests — the gate's own behaviour is covered against a
+ * real database in entitlement.enforcement.test.ts.
+ *
+ * `exists` returns null by default: "no check-in for this week yet", i.e. a genuinely
+ * new check-in, which is the path that spends the allowance.
+ */
+const flowInstanceExistsMock = jest.fn().mockResolvedValue(null);
+jest.mock("../src/models/flowInstance.model", () => ({
+    __esModule: true,
+    default: { exists: (...args: unknown[]) => flowInstanceExistsMock(...args) },
+}));
+
+const consumeCapabilityMock = jest.fn().mockResolvedValue({
+    used: 1,
+    limit: null,
+    remaining: null,
+});
+const assertCapabilityMock = jest.fn().mockResolvedValue("PREMIUM");
+jest.mock("../src/services/entitlements/entitlement.service", () => ({
+    __esModule: true,
+    entitlementService: {
+        consumeCapability: (...args: unknown[]) => consumeCapabilityMock(...args),
+        assertCapability: (...args: unknown[]) => assertCapabilityMock(...args),
+    },
+}));
+
 import WeeklyCheckinController from "../src/api/v1/controllers/weekly-checkin-v1/weekly-checkin.controller";
 
 /**
@@ -111,6 +140,61 @@ describe("WeeklyCheckinController", () => {
             });
             expect(res.status).toHaveBeenCalledWith(200);
             expect(res.json).toHaveBeenCalledWith(payload);
+        });
+
+        /**
+         * REGRESSION: this endpoint starts the onboarding questionnaire as well as the
+         * weekly check-in. Gating it wholesale locked new users out of onboarding — which
+         * they must finish before they can even choose a tier — with "weekly check-in is
+         * a premium feature". Only `weekly-checkin-v1` may be gated.
+         */
+        it("does not consume a check-in entitlement for the onboarding flow", async () => {
+            const payload: WeeklyCheckinResponse = {
+                success: true,
+                message: "ok",
+                data: {
+                    flowInstanceId: "fi-onb",
+                    week: 1,
+                    isCompleted: false,
+                    nextQuestion: null,
+                    progress: { answered: 0, total: 3 },
+                },
+            };
+            weeklyCheckinServiceMocks.startCheckin.mockResolvedValue(payload);
+            const req = {
+                user: { _id: { toString: () => "user-1" } },
+                body: { week: 1, flowSlug: "onboarding-flow-v2" },
+            } as unknown as Request;
+            const res = createMockResponse();
+
+            await controller.startCheckin(req, res);
+
+            expect(consumeCapabilityMock).not.toHaveBeenCalled();
+            expect(assertCapabilityMock).not.toHaveBeenCalled();
+            expect(res.status).toHaveBeenCalledWith(200);
+        });
+
+        it("does gate the weekly check-in flow", async () => {
+            weeklyCheckinServiceMocks.startCheckin.mockResolvedValue({
+                success: true,
+                message: "ok",
+                data: {
+                    flowInstanceId: "fi-1",
+                    week: 5,
+                    isCompleted: false,
+                    nextQuestion: null,
+                    progress: { answered: 0, total: 3 },
+                },
+            } as WeeklyCheckinResponse);
+            const req = {
+                user: { _id: { toString: () => "user-1" } },
+                body: { week: 5, flowSlug: WEEKLY_CHECKIN_SLUG },
+            } as unknown as Request;
+            const res = createMockResponse();
+
+            await controller.startCheckin(req, res);
+
+            expect(assertCapabilityMock).toHaveBeenCalled();
         });
 
         it("passes custom flowSlug to the service", async () => {

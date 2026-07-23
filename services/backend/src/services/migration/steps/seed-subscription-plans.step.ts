@@ -1,0 +1,90 @@
+/**
+ * Migration step: seed-subscription-plans.step.ts
+ *
+ * Seeds the three plans into `subscription_plans`. Upserts on `code`, so re-running
+ * refreshes prices and credit counts without duplicating rows.
+ *
+ * Credits are stored per bucket rather than as a total that gets halved: an odd total
+ * has no well-defined half, and this leaves room to sell an uneven split later without
+ * a schema change. Half the pool is user-chosen expert consultations, half is
+ * care-manager (postpartum counsellor) callbacks.
+ *
+ * Uses the existing mongoose connection — no connect/disconnect here.
+ */
+import subscriptionPlanModel from "../../../models/subscription-plan.model";
+import { EPlanCode, ISubscriptionPlan } from "../../../types/subscription.types";
+
+type PlanSeed = Omit<ISubscriptionPlan, "_id">;
+
+const PLANS: PlanSeed[] = [
+    {
+        code: EPlanCode.MONTHLY,
+        displayName: "Monthly",
+        description: "1 month of full access",
+        amountPaise: 149_900, // ₹1,499
+        durationDays: 30,
+        credits: { expert: 1, careManager: 1 }, // 2 total
+        razorpayPlanId: null,
+        isActive: true,
+        sortOrder: 1,
+        translations: {},
+    },
+    {
+        code: EPlanCode.QUARTERLY,
+        displayName: "3 Months",
+        description: "3 months of full access",
+        amountPaise: 249_900, // ₹2,499
+        durationDays: 90,
+        credits: { expert: 3, careManager: 3 }, // 6 total
+        razorpayPlanId: null,
+        isActive: true,
+        sortOrder: 2,
+        translations: {},
+    },
+    {
+        code: EPlanCode.HALF_YEARLY,
+        displayName: "6 Months",
+        description: "6 months of full access",
+        amountPaise: 399_900, // ₹3,999
+        durationDays: 180,
+        credits: { expert: 6, careManager: 6 }, // 12 total
+        razorpayPlanId: null,
+        isActive: true,
+        sortOrder: 3,
+        translations: {},
+    },
+];
+
+export interface SeedSubscriptionPlansResult {
+    upserted: number;
+    modified: number;
+}
+
+export async function migrate(): Promise<SeedSubscriptionPlansResult> {
+    let upserted = 0;
+    let modified = 0;
+
+    for (const plan of PLANS) {
+        const result = await subscriptionPlanModel.updateOne(
+            { code: plan.code },
+            // INSERT-ONLY, deliberately. This seed establishes the catalog; it must never
+            // overwrite it.
+            //
+            // Two reasons. The migration endpoint (POST /api/v1/admin/migrate/run-all,
+            // mounted in app.ts) is guarded by plain authMiddleware(), so *any* logged-in
+            // user can trigger a run — a $set here would let them revert a price change
+            // made by ops. And more fundamentally, the catalog is meant to be edited in
+            // the database precisely so pricing does not live in code; a seed that
+            // reasserts code values would defeat that.
+            //
+            // To change a price, update the document. To add a plan, add it here.
+            { $setOnInsert: plan },
+            { upsert: true },
+        );
+
+        if (result.upsertedCount) upserted += result.upsertedCount;
+        if (result.modifiedCount) modified += result.modifiedCount;
+    }
+
+    return { upserted, modified };
+}

@@ -18,6 +18,7 @@ import sendResponse from "../../utils/commonFunctions/sendResponse";
 import BaseService from "../base.service";
 import { ConsultationService } from "../consultations/consultation.service";
 import { sendWhatsappMessageForExpertConsultation } from "../getgabs/sendWhatsappMessageForExpertConsultation";
+import { EConsultationPaymentMode } from "../../types/subscription.types";
 
 class BookConsultationPaymentService extends BaseService<IBookConsultationOrder> {
     private razorpayInstance;
@@ -148,6 +149,10 @@ class BookConsultationPaymentService extends BaseService<IBookConsultationOrder>
                 consultationType: ConsultationTypeEnum.EXPERT,
                 requestStatus: "PENDING",
                 preferred_consultation_date: updatedOrder.preferred_consultation_date,
+                // Stamped explicitly so a refund knows to go back through the gateway
+                // rather than the credit ledger. This is the pay-per-session path.
+                paymentMode: EConsultationPaymentMode.PAID,
+                credit_ledger_id: null,
             } as any);
 
             try {

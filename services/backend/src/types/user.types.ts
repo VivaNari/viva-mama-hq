@@ -1,5 +1,6 @@
 import { Schema } from "mongoose";
 import { FlowLanguage } from "./chat.types";
+import { IUserSubscriptionSnapshot } from "./subscription.types";
 
 declare global {
     // eslint-disable-next-line @typescript-eslint/no-namespace
@@ -50,6 +51,8 @@ export interface IUser {
     referral_code: string | null;
     referred_user_id: number | null;
     referred_user_object_id: Schema.Types.ObjectId | null;
+    expert_referral_code: string | null;
+    referred_by_expert_id: Schema.Types.ObjectId | null;
     FCM_token: string;
     preferred_language: FlowLanguage;
     current_weekdays: {
@@ -79,12 +82,7 @@ export interface IUser {
         parity: ParityEnum | null;
         onboarded_at: Date | null;
     };
-    subscription: {
-        plan: string | null;
-        status: string | null;
-        billingCycle: string | null;
-        expiryDate: Date | null;
-    };
+    subscription: IUserSubscriptionSnapshot;
     consents: {
         type: "privacy_policy" | "terms_of_use";
         version: string;
