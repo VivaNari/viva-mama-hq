@@ -33,6 +33,7 @@ jest.mock("../src/models/user.model", () => ({
     default: {
         findById: jest.fn(),
         findOne: jest.fn(),
+        updateMany: jest.fn(),
     },
 }));
 
@@ -49,6 +50,7 @@ const mockedSendResponse = jest.mocked(sendResponse);
 const mockedUserModel = jest.mocked(UserModel) as unknown as {
     findById: jest.Mock;
     findOne: jest.Mock;
+    updateMany: jest.Mock;
 };
 
 describe("UserController", () => {
@@ -111,6 +113,7 @@ describe("UserController", () => {
         it("updates FCM token and sends success response", async () => {
             const updatedUser = { _id: "u1", FCM_token: "new-token" };
             userServiceMocks.findByIdAndUpdate.mockResolvedValue(updatedUser);
+            mockedUserModel.updateMany.mockResolvedValue({ modifiedCount: 1 });
             const req = {
                 user: { _id: "u1" },
                 body: { FCM_token: "new-token" },
@@ -136,6 +139,7 @@ describe("UserController", () => {
 
         it("calls next when findByIdAndUpdate throws", async () => {
             const err = new Error("db error");
+            mockedUserModel.updateMany.mockResolvedValue({ modifiedCount: 1 });
             userServiceMocks.findByIdAndUpdate.mockRejectedValue(err);
             const req = {
                 user: { _id: "u1" },
