@@ -17,6 +17,8 @@
         "migrate:hindi-care-managers": "ts-node scripts/add-hindi-care-managers.ts",
         "migrate:hindi-contents": "ts-node scripts/add-hindi-contents.ts",
         "migrate:add-expert-referral-codes": "ts-node scripts/add-expert-referral-codes.ts",
+        "migrate:seed-expert-categories": "ts-node scripts/seed-expert-categories.ts",
+        "migrate:expert-category-to-ref": "ts-node scripts/migrate-expert-category-to-ref.ts",
         "start": "node build/index.js",
         "typecheck": "tsc --noEmit",
         "lint": "eslint .",

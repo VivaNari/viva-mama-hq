@@ -23,20 +23,21 @@ export class ExpertController {
                 filter: {
                     isActive: true,
                 },
+                populate: "category",
             });
             const user = await UserModel.findById(request.user._id);
 
             let filteredExperts = experts;
             if (user?.referred_by_expert_id) {
                 const referredExpert = experts.find(
-                    (e) => String(e._id) === String(user.referred_by_expert_id)
+                    (e) => String(e._id) === String(user.referred_by_expert_id),
                 );
 
                 if (referredExpert) {
-                    const referredCategory = referredExpert.category;
+                    const referredCategory = String(referredExpert.category);
                     filteredExperts = experts.filter((e) => {
                         if (String(e._id) === String(user.referred_by_expert_id)) return true;
-                        if (e.category !== referredCategory) return true;
+                        if (String(e.category) !== referredCategory) return true;
                         return false;
                     });
                 }
@@ -83,6 +84,7 @@ export class ExpertController {
         try {
             const expert: IExpert = (await this.expertService.findById({
                 _id: request.params.id as string,
+                populate: "category",
             })) as IExpert;
             const user = await UserModel.findById(request.user._id);
             const lang = resolveLanguage(request.query?.lang as string, user?.preferred_language);

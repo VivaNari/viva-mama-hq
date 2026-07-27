@@ -17,6 +17,8 @@ import { migrate as migrateContents } from "./steps/add-hindi-contents.step";
 import { migrate as migrateSubscriptionModelP0 } from "./steps/subscription-model-p0.step";
 import { migrate as seedSubscriptionPlans } from "./steps/seed-subscription-plans.step";
 import { migrate as addExpertReferralCodes } from "./steps/add-expert-referral-codes.step";
+import { migrate as seedExpertCategories } from "./steps/seed-expert-categories.step";
+import { migrate as migrateExpertCategoryToRef } from "./steps/migrate-expert-category-to-ref.step";
 
 export interface MigrationStepResult {
     step: string;
@@ -44,6 +46,9 @@ const STEPS: Array<{ name: string; fn: () => Promise<unknown> }> = [
     { name: "subscription-model-p0", fn: migrateSubscriptionModelP0 },
     { name: "seed-subscription-plans", fn: seedSubscriptionPlans },
     { name: "add-expert-referral-codes", fn: addExpertReferralCodes },
+    // Categories must be seeded before experts can be pointed at them.
+    { name: "seed-expert-categories", fn: seedExpertCategories },
+    { name: "migrate-expert-category-to-ref", fn: migrateExpertCategoryToRef },
 ];
 
 export async function runAllMigrations(): Promise<MigrationRunResult> {

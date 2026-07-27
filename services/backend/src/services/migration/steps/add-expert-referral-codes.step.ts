@@ -1,8 +1,7 @@
 import expertModel from "../../../models/expert.model";
-import { EExpertCategory } from "../../../types/expert.types";
 
 export async function migrate(): Promise<{ updated: number; missing: number }> {
-    console.log("Starting migration to add referral codes and categories to experts...");
+    console.log("Starting migration to add referral codes to experts...");
 
     // Fetch all experts that might be missing a referralCode or have it set to null
     const experts = await expertModel.find({
@@ -48,38 +47,19 @@ export async function migrate(): Promise<{ updated: number; missing: number }> {
         const counter = initialsCount[initials];
         const referralCode = `${initials}${counter}2026`;
 
-        // 2. Assign Category based on speciality if not already assigned
-        let category = expert.category;
-        if (!category) {
-            const specialityLower = expert.speciality?.toLowerCase() || "";
-            if (specialityLower.includes("pediatric")) {
-                category = EExpertCategory.PEDIATRICIAN;
-            } else if (specialityLower.includes("nutrition") || specialityLower.includes("diet")) {
-                category = EExpertCategory.NUTRITIONIST;
-            } else if (
-                specialityLower.includes("lactation") ||
-                specialityLower.includes("breastfeed")
-            ) {
-                category = EExpertCategory.LACTATION_CONSULTANT;
-            } else {
-                category = EExpertCategory.GYNECOLOGIST; // Default fallback
-            }
-        }
-
-        // 3. Update the expert
+        // 2. Update the expert. Category is no longer backfilled here — it is an
+        // ObjectId ref to `expert_categories` managed by the seed-expert-categories
+        // and migrate-expert-category-to-ref migrations.
         await expertModel.updateOne(
             { _id: expert._id },
             {
                 $set: {
                     referralCode,
-                    category,
                 },
             },
         );
         updatedCount++;
-        console.log(
-            `Updated expert: ${expert.name} -> Code: ${referralCode}, Category: ${category}`,
-        );
+        console.log(`Updated expert: ${expert.name} -> Code: ${referralCode}`);
     }
 
     console.log(`Migration completed. Updated ${updatedCount} experts.`);

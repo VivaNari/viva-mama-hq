@@ -45,11 +45,23 @@ export default class UserController {
             if (!req.user) {
                 throw new Error(messages.USER_FETCH_FAILED);
             }
+
+            const { FCM_token } = req.body;
+
+            // A physical device token must belong to exactly one user account.
+            // Before assigning this token to the current user, evict it from
+            // any other accounts that may still be holding it (e.g. a tester
+            // who logged into multiple accounts on the same phone).
+            if (FCM_token) {
+                await UserModel.updateMany(
+                    { FCM_token, _id: { $ne: req.user._id } },
+                    { $unset: { FCM_token: 1 } },
+                );
+            }
+
             const updatedUser = await userService.findByIdAndUpdate({
                 _id: req.user._id,
-                payload: {
-                    FCM_token: req.body.FCM_token,
-                },
+                payload: { FCM_token },
             });
             sendResponse({
                 data: updatedUser,
@@ -260,5 +272,4 @@ export default class UserController {
             next(err);
         }
     };
-
 }

@@ -1,11 +1,20 @@
-import { Document } from "mongoose";
+import { Document, Types } from "mongoose";
 import { FlowLanguage } from "./chat.types";
 
+/**
+ * Stable machine keys for expert categories. These are no longer stored directly
+ * on the expert; they identify the row in the `expert_categories` collection that
+ * an expert's `category` ObjectId points at (see IExpertCategory). Kept as an enum
+ * so the seed and the string-to-ObjectId migration share one source of truth.
+ */
 export enum EExpertCategory {
-    GYNECOLOGIST = "GYNECOLOGIST",
-    PEDIATRICIAN = "PEDIATRICIAN",
     NUTRITIONIST = "NUTRITIONIST",
     LACTATION_CONSULTANT = "LACTATION_CONSULTANT",
+    GYNECOLOGIST = "GYNECOLOGIST",
+    PEDIATRICIAN = "PEDIATRICIAN",
+    PSYCHOLOGIST = "PSYCHOLOGIST",
+    PSYCHIATRIST = "PSYCHIATRIST",
+    GENERAL_PHYSICIAN = "GENERAL_PHYSICIAN",
 }
 
 /**
@@ -24,7 +33,10 @@ export type IExpertTranslations = Partial<Record<FlowLanguage, IExpertTranslatio
 export interface IExpert extends Document {
     name: string;
     speciality: string;
-    category: EExpertCategory;
+    // Reference to an `expert_categories` document. Previously an EExpertCategory
+    // string enum stored inline; migrated to an ObjectId ref so category metadata
+    // (display name, covered areas) lives in its own collection.
+    category: Types.ObjectId;
     referralCode?: string;
     qualification: string;
     yearsOfExperience: number;

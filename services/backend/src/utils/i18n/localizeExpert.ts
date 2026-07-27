@@ -1,5 +1,6 @@
 import { DEFAULT_FLOW_LANGUAGE, FlowLanguage } from "../../types/chat.types";
 import { IExpert } from "../../types/expert.types";
+import { localizeExpertCategory } from "./localizeExpertCategory";
 
 /**
  * Convert a Mongoose document (or plain object) to a mutable plain object.
@@ -18,7 +19,10 @@ function toPlain(expert: IExpert | any): IExpert {
  * translation fields fall back to the base (English) value, and the
  * `translations` blob is stripped.
  */
-export function localizeExpert(expert: IExpert, lang: FlowLanguage = DEFAULT_FLOW_LANGUAGE): IExpert {
+export function localizeExpert(
+    expert: IExpert,
+    lang: FlowLanguage = DEFAULT_FLOW_LANGUAGE,
+): IExpert {
     const plain = toPlain(expert);
     if (!plain) return plain;
 
@@ -26,6 +30,15 @@ export function localizeExpert(expert: IExpert, lang: FlowLanguage = DEFAULT_FLO
     delete (plain as any).translations;
 
     if (lang === DEFAULT_FLOW_LANGUAGE || !bundle) {
+        // Even on the default language the populated category object still carries
+        // its own translations blob — strip it before serving.
+        if (
+            plain.category &&
+            typeof plain.category === "object" &&
+            !Array.isArray(plain.category)
+        ) {
+            plain.category = localizeExpertCategory(plain.category, lang);
+        }
         return plain;
     }
 
@@ -33,6 +46,11 @@ export function localizeExpert(expert: IExpert, lang: FlowLanguage = DEFAULT_FLO
     if (bundle.speciality != null) plain.speciality = bundle.speciality;
     if (bundle.qualification != null) plain.qualification = bundle.qualification;
     if (bundle.bio != null) plain.bio = bundle.bio;
+
+    // Localize the populated category object for non-default languages.
+    if (plain.category && typeof plain.category === "object" && !Array.isArray(plain.category)) {
+        plain.category = localizeExpertCategory(plain.category, lang);
+    }
 
     return plain;
 }
