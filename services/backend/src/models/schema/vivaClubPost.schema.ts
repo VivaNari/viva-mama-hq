@@ -26,7 +26,7 @@ const vivaClubPostSchema = new Schema<IVivaClubPost>(
     },
     {
         timestamps: true,
-    }
+    },
 );
 
 export default vivaClubPostSchema;

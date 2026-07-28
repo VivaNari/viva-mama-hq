@@ -52,6 +52,10 @@ export const messages = {
     FCM_TOKEN_UPDATED_SUCCESS: "FCM token updated successfully",
     CONSULTATION_ID_NOT_PROVIDED: "Consultation id not provided",
     CONSULTATION_NOT_FOUND: "Consultation not found",
+    CONSULTATION_TIME_CONFIRMED_SUCCESS: "Consultation time confirmed successfully",
+    CONFIRMED_TIME_OUTSIDE_SLOT: "The confirmed time falls outside the slot the patient booked",
+    SLOT_NO_LONGER_BOOKABLE:
+        "That time slot is no longer available. Please pick a later slot or another date.",
     BOOKMARK_CREATED_SUCCESS: "Bookmark created successfully",
     BOOKMARK_DELETED_SUCCESS: "Bookmark deleted successfully",
     BOOKMARK_FETCH_SUCCESS: "Bookmark fetched successfully",
@@ -81,4 +85,7 @@ export const messages = {
 export const notificationMessages = {
     NOTIFICATION_COMPLETE_NOTIFICATION_BODY: "Please help us to improve our service",
     NOTIFICATION_COMPLETE_NOTIFICATION_TITLE: "Your consultation has been completed successfully.",
+    CONSULTATION_TIME_CONFIRMED_TITLE: "Your consultation time is confirmed",
+    CONSULTATION_TIME_CONFIRMED_BODY: (time: string) =>
+        `Your call is confirmed for ${time}. Join from the app 5 minutes before.`,
 };

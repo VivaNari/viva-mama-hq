@@ -62,9 +62,7 @@ function toPlain<T>(doc: T | any): T {
 /** Drop keys whose value is `undefined` so they don't overwrite base values. */
 function definedOnly<T extends object>(obj?: T): Partial<T> {
     if (!obj) return {};
-    return Object.fromEntries(
-        Object.entries(obj).filter(([, v]) => v !== undefined),
-    ) as Partial<T>;
+    return Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined)) as Partial<T>;
 }
 
 /** Overlay localized text onto one category, keeping its score/zone. */

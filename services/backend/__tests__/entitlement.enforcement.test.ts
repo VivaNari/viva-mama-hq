@@ -77,9 +77,7 @@ describe("AI chat quota", () => {
                 await entitlementService.consumeCapability(user._id, ECapability.AI_CHAT);
             }
             // Unlimited capabilities write no counter row at all.
-            expect(
-                await usageCounterModel.countDocuments({ user_id: user._id }),
-            ).toBe(0);
+            expect(await usageCounterModel.countDocuments({ user_id: user._id })).toBe(0);
         }
     });
 
@@ -163,7 +161,9 @@ describe("weekly check-in", () => {
 });
 
 describe("care manager", () => {
-    it("is locked below PREMIUM", async () => {
+    // Was LOCKED below PREMIUM. The capability itself is now open at every tier — what
+    // differs is how it gets paid for, which the booking routes decide, not this gate.
+    it("is no longer locked below PREMIUM", async () => {
         for (const tier of [ESubscriptionTier.FREE, ESubscriptionTier.TRIAL]) {
             const user = await makeUser(tier);
             await expect(
@@ -171,7 +171,7 @@ describe("care manager", () => {
                     user._id,
                     ECapability.CONSULTATION_CARE_MANAGER,
                 ),
-            ).rejects.toMatchObject({ code: EDenialCode.LOCKED_FEATURE });
+            ).resolves.toBe(tier);
         }
     });
 });
@@ -256,12 +256,11 @@ describe("content slicing and redaction", () => {
         );
 
         // All 8 recovery articles are readable (weekly recovery is unlimited).
-        expect(out.filter((c) => c.contentGroup === EContentGroup.WEEKLY_RECOVERY && !c.isLocked))
-            .toHaveLength(8);
+        expect(
+            out.filter((c) => c.contentGroup === EContentGroup.WEEKLY_RECOVERY && !c.isLocked),
+        ).toHaveLength(8);
         // Unclassified is capped at the TRIAL CONTENT_OTHER limit (5).
-        const unlockedUnclassified = out.filter(
-            (c) => !c.contentGroup && !c.isLocked,
-        );
+        const unlockedUnclassified = out.filter((c) => !c.contentGroup && !c.isLocked);
         expect(unlockedUnclassified).toHaveLength(5);
     });
 

@@ -70,7 +70,8 @@ const buildContract = (select: BecknRequest, opts: ContractOptions) => {
                         descriptor: {
                             name: "Stub Health Service",
                             shortDesc: "Placeholder service returned by the BPP stub.",
-                            longDesc: "Returned by buildContract. Replace with a real catalog lookup.",
+                            longDesc:
+                                "Returned by buildContract. Replace with a real catalog lookup.",
                         },
                         resourceAttributes: {
                             "@context": HEALTH_RESOURCE_CTX,

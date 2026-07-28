@@ -17,7 +17,10 @@ function toPlain(product: IProduct | any): IProduct {
  * link, userCategory, validWeek*, _id) are untouched. Missing translation fields
  * fall back to the base (English) value, and the `translations` blob is stripped.
  */
-export function localizeProduct(product: IProduct, lang: FlowLanguage = DEFAULT_FLOW_LANGUAGE): IProduct {
+export function localizeProduct(
+    product: IProduct,
+    lang: FlowLanguage = DEFAULT_FLOW_LANGUAGE,
+): IProduct {
     const plain = toPlain(product);
     if (!plain) return plain;
 

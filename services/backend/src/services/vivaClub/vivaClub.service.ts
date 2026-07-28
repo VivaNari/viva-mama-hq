@@ -73,23 +73,29 @@ export default class VivaClubService extends BaseService<IVivaClubPost> {
                 .lean();
 
             // Enhance posts with comment counts and like status
-            const enhancedPosts = await Promise.all(posts.map(async (post: any) => {
-                const commentCount = await VivaClubCommentModel.countDocuments({ post: post._id });
-                const isLiked = post.likes.some((id: any) => id.toString() === req.user?._id.toString());
-                
-                // Flatten user name for frontend
-                if (post.user && post.user.onboarding_data) {
-                    post.user.user_name = post.user.onboarding_data.preferred_name;
-                    delete post.user.onboarding_data;
-                }
+            const enhancedPosts = await Promise.all(
+                posts.map(async (post: any) => {
+                    const commentCount = await VivaClubCommentModel.countDocuments({
+                        post: post._id,
+                    });
+                    const isLiked = post.likes.some(
+                        (id: any) => id.toString() === req.user?._id.toString(),
+                    );
 
-                return {
-                    ...post,
-                    commentCount,
-                    isLiked,
-                    totalLikes: post.likes.length,
-                };
-            }));
+                    // Flatten user name for frontend
+                    if (post.user && post.user.onboarding_data) {
+                        post.user.user_name = post.user.onboarding_data.preferred_name;
+                        delete post.user.onboarding_data;
+                    }
+
+                    return {
+                        ...post,
+                        commentCount,
+                        isLiked,
+                        totalLikes: post.likes.length,
+                    };
+                }),
+            );
 
             const totalPosts = await VivaClubPostModel.countDocuments();
 
@@ -104,8 +110,8 @@ export default class VivaClubService extends BaseService<IVivaClubPost> {
                         currentPage: page,
                         totalPages: Math.ceil(totalPosts / limit),
                         totalPosts,
-                    }
-                }
+                    },
+                },
             });
         } catch (error: any) {
             return sendResponse({
@@ -113,7 +119,7 @@ export default class VivaClubService extends BaseService<IVivaClubPost> {
                 statusCode: StatusCodes.INTERNAL_SERVER_ERROR,
                 message: error.message,
                 success: false,
-                data: null
+                data: null,
             });
         }
     };
@@ -130,7 +136,7 @@ export default class VivaClubService extends BaseService<IVivaClubPost> {
                     statusCode: StatusCodes.BAD_REQUEST,
                     message: "Content is required",
                     success: false,
-                    data: null
+                    data: null,
                 });
             }
 
@@ -151,7 +157,7 @@ export default class VivaClubService extends BaseService<IVivaClubPost> {
                 statusCode: StatusCodes.CREATED,
                 message: "Post created successfully",
                 success: true,
-                data: newPost
+                data: newPost,
             });
         } catch (error: any) {
             return sendResponse({
@@ -159,7 +165,7 @@ export default class VivaClubService extends BaseService<IVivaClubPost> {
                 statusCode: StatusCodes.INTERNAL_SERVER_ERROR,
                 message: error.message,
                 success: false,
-                data: null
+                data: null,
             });
         }
     };
@@ -180,7 +186,7 @@ export default class VivaClubService extends BaseService<IVivaClubPost> {
                     statusCode: StatusCodes.NOT_FOUND,
                     message: "Post not found",
                     success: false,
-                    data: null
+                    data: null,
                 });
             }
 
@@ -189,7 +195,9 @@ export default class VivaClubService extends BaseService<IVivaClubPost> {
                 .sort({ createdAt: 1 })
                 .lean();
 
-            const isLiked = post.likes.some((id: any) => id.toString() === req.user?._id.toString());
+            const isLiked = post.likes.some(
+                (id: any) => id.toString() === req.user?._id.toString(),
+            );
 
             // Flatten names for frontend
             if (post.user && (post.user as any).onboarding_data) {
@@ -216,7 +224,7 @@ export default class VivaClubService extends BaseService<IVivaClubPost> {
                     commentCount: enhancedComments.length,
                     isLiked,
                     totalLikes: post.likes.length,
-                }
+                },
             });
         } catch (error: any) {
             return sendResponse({
@@ -224,7 +232,7 @@ export default class VivaClubService extends BaseService<IVivaClubPost> {
                 statusCode: StatusCodes.INTERNAL_SERVER_ERROR,
                 message: error.message,
                 success: false,
-                data: null
+                data: null,
             });
         }
     };
@@ -243,7 +251,7 @@ export default class VivaClubService extends BaseService<IVivaClubPost> {
                     statusCode: StatusCodes.BAD_REQUEST,
                     message: "Comment content is required",
                     success: false,
-                    data: null
+                    data: null,
                 });
             }
 
@@ -257,7 +265,7 @@ export default class VivaClubService extends BaseService<IVivaClubPost> {
                     statusCode: StatusCodes.NOT_FOUND,
                     message: "Post not found",
                     success: false,
-                    data: null
+                    data: null,
                 });
             }
 
@@ -273,7 +281,11 @@ export default class VivaClubService extends BaseService<IVivaClubPost> {
 
             // Notify post author if it's not their own comment
             const postAuthor: any = post.user;
-            if (postAuthor && postAuthor._id.toString() !== req.user?._id.toString() && postAuthor.FCM_token) {
+            if (
+                postAuthor &&
+                postAuthor._id.toString() !== req.user?._id.toString() &&
+                postAuthor.FCM_token
+            ) {
                 await sendPushNotification({
                     token: postAuthor.FCM_token,
                     title: "New Comment",
@@ -290,7 +302,7 @@ export default class VivaClubService extends BaseService<IVivaClubPost> {
                 statusCode: StatusCodes.CREATED,
                 message: "Comment added successfully",
                 success: true,
-                data: newComment
+                data: newComment,
             });
         } catch (error: any) {
             return sendResponse({
@@ -298,7 +310,7 @@ export default class VivaClubService extends BaseService<IVivaClubPost> {
                 statusCode: StatusCodes.INTERNAL_SERVER_ERROR,
                 message: error.message,
                 success: false,
-                data: null
+                data: null,
             });
         }
     };
@@ -318,7 +330,7 @@ export default class VivaClubService extends BaseService<IVivaClubPost> {
                     statusCode: StatusCodes.NOT_FOUND,
                     message: "Post not found",
                     success: false,
-                    data: null
+                    data: null,
                 });
             }
 
@@ -339,7 +351,7 @@ export default class VivaClubService extends BaseService<IVivaClubPost> {
                 data: {
                     totalLikes: post.likes.length,
                     isLiked: post.likes.includes(userId as any),
-                }
+                },
             });
         } catch (error: any) {
             return sendResponse({
@@ -347,7 +359,7 @@ export default class VivaClubService extends BaseService<IVivaClubPost> {
                 statusCode: StatusCodes.INTERNAL_SERVER_ERROR,
                 message: error.message,
                 success: false,
-                data: null
+                data: null,
             });
         }
     };

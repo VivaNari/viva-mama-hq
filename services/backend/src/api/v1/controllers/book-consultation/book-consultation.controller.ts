@@ -4,6 +4,8 @@ import { messages } from "../../../../constants/messages";
 import BookConsultationPaymentService from "../../../../services/book-consultation/book-consultation-payment.service";
 import { AuthenticatedRequest } from "../../../../types/chat.types";
 import sendResponse from "../../../../utils/commonFunctions/sendResponse";
+import { EPreferredSlot } from "../../../../constants/consultation-slots";
+import { ConsultationTypeEnum } from "../../../../types/consultation.types";
 
 export default class BookConsultationController {
     private bookConsultationService: BookConsultationPaymentService;
@@ -15,10 +17,28 @@ export default class BookConsultationController {
             const req = request as AuthenticatedRequest;
             const userId = req.user._id;
 
-            const { amount, expertId, date } = req.body;
+            // `expertId` is still accepted so an app build that predates counsellor
+            // payments keeps working; it means the same thing as consultantId.
+            const {
+                amount,
+                consultantId,
+                expertId,
+                consultationType = ConsultationTypeEnum.EXPERT,
+                date,
+                preferredSlot,
+            } = req.body;
 
-            if (!amount || !expertId || !date) {
-                sendResponse({
+            const resolvedConsultantId = consultantId || expertId;
+
+            if (
+                !amount ||
+                !resolvedConsultantId ||
+                !date ||
+                !preferredSlot ||
+                !Object.values(EPreferredSlot).includes(preferredSlot) ||
+                !Object.values(ConsultationTypeEnum).includes(consultationType)
+            ) {
+                return sendResponse({
                     data: {},
                     statusCode: StatusCodes.BAD_REQUEST,
                     success: false,
@@ -29,8 +49,10 @@ export default class BookConsultationController {
 
             await this.bookConsultationService.createOrder({
                 amount,
-                expertId,
+                consultantId: resolvedConsultantId,
+                consultationType,
                 date,
+                preferredSlot,
                 userId,
                 response,
             });

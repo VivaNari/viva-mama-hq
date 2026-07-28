@@ -65,10 +65,7 @@ export class RazorpaySubscriptionsProvider implements IBillingProvider {
      * authorisation now and takes the first payment only when the trial expires —
      * which is exactly the "you won't be charged during the trial" promise.
      */
-    public async startTrial(
-        userId: string,
-        plan: ISubscriptionPlan | null,
-    ): Promise<ITrialHandle> {
+    public async startTrial(userId: string, plan: ISubscriptionPlan | null): Promise<ITrialHandle> {
         const resolved = this.assertPlan(plan);
         const startAt = new Date();
         startAt.setDate(startAt.getDate() + TRIAL_DURATION_DAYS);
@@ -153,9 +150,6 @@ export class RazorpaySubscriptionsProvider implements IBillingProvider {
     public async cancel(subscription: ISubscription): Promise<void> {
         if (!subscription.providerSubscriptionId) return;
 
-        await this.razorpay.subscriptions.cancel(
-            subscription.providerSubscriptionId,
-            true,
-        );
+        await this.razorpay.subscriptions.cancel(subscription.providerSubscriptionId, true);
     }
 }

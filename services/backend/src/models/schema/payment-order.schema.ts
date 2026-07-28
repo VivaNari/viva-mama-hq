@@ -1,11 +1,7 @@
 import { Schema } from "mongoose";
 import { generalSchemaOptions } from "../../constants/model";
 import { IPaymentOrder, TPaymentOrderStatus } from "../../types/payment.types";
-import {
-    EBillingMode,
-    EPaymentOrderPurpose,
-    EPlanCode,
-} from "../../types/subscription.types";
+import { EBillingMode, EPaymentOrderPurpose, EPlanCode } from "../../types/subscription.types";
 
 const paymentOrderSchema: Schema<IPaymentOrder> = new Schema<IPaymentOrder>(
     {

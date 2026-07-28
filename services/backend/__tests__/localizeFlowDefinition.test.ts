@@ -1,11 +1,5 @@
-import {
-    localizeFlowDefinition,
-    resolveLanguage,
-} from "../src/utils/i18n/localizeFlowDefinition";
-import {
-    FlowLanguageEnum,
-    IFlowDefinition,
-} from "../src/types/chat.types";
+import { localizeFlowDefinition, resolveLanguage } from "../src/utils/i18n/localizeFlowDefinition";
+import { FlowLanguageEnum, IFlowDefinition } from "../src/types/chat.types";
 
 const baseDef = (): IFlowDefinition =>
     ({

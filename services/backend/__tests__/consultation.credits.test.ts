@@ -8,12 +8,23 @@ jest.mock(require.resolve("../src/utils/sendPushNotification"), () => ({
     sendPushNotification: jest.fn(async () => undefined),
 }));
 jest.mock(
-    require.resolve("../src/services/getgabs/sendWhatsappMessageForCareManager"),
+    require.resolve("../src/services/getgabs/sendWhatsappMessageForConsultationBooking"),
     () => ({
         __esModule: true,
-        sendWhatsappMessageForCareManager: jest.fn(async () => undefined),
+        EConsultationBookingTemplate: {
+            EXPERT: "expert_consultation_booking_v2",
+            CARE_MANAGER: "care_manager_callback_v2",
+        },
+        sendWhatsappMessageForConsultationBooking: jest.fn(async () => undefined),
     }),
 );
+// Booking now mints a Meet room before notifying. Stubbed to null — the "Meet is off or
+// unreachable" path — so these tests keep asserting credit behaviour and never reach out
+// to Google.
+jest.mock(require.resolve("../src/services/google-meet/meet-space.service"), () => ({
+    __esModule: true,
+    meetSpaceService: { createMeetSpace: jest.fn(async () => null) },
+}));
 
 import { connectTestDb, closeTestDb, clearTestDb } from "./helpers/db";
 import UserModel from "../src/models/user.model";
@@ -84,9 +95,7 @@ async function tierUser(tier: ESubscriptionTier) {
         subscription: {
             tier,
             trialEndAt:
-                tier === ESubscriptionTier.TRIAL
-                    ? new Date(Date.now() + 5 * 86_400_000)
-                    : null,
+                tier === ESubscriptionTier.TRIAL ? new Date(Date.now() + 5 * 86_400_000) : null,
             hasUsedTrial: tier !== ESubscriptionTier.FREE,
         },
     });
@@ -193,17 +202,23 @@ describe("care manager callback", () => {
         });
     });
 
-    // This is the one route where a non-paying user loses something they used to have.
+    /**
+     * The capability is open at every tier now, but the credit route still needs a
+     * credit. FREE and TRIAL have no care-manager bucket by construction, so this route
+     * refuses with NO_CREDITS — not LOCKED_FEATURE — and the app sends them through
+     * Razorpay instead. Exactly how experts have always behaved.
+     */
     it.each([ESubscriptionTier.FREE, ESubscriptionTier.TRIAL])(
-        "is locked for %s",
+        "refuses the credit route with NO_CREDITS for %s",
         async (tier) => {
             const user = await tierUser(tier);
             const cm = await makeCareManager();
 
             await expect(
                 service.requestCallback(String(user._id), String(cm._id), new Date()),
-            ).rejects.toMatchObject({ code: "LOCKED_FEATURE" });
+            ).rejects.toMatchObject({ code: "NO_CREDITS" });
 
+            // No booking is left behind for a call that was never paid for.
             expect(await consultationModel.countDocuments({ userId: user._id })).toBe(0);
         },
     );

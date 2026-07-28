@@ -44,5 +44,13 @@ export interface IExpert extends Document {
     photograph: string;
     remuneration: number;
     isActive: boolean;
+    /**
+     * Where this expert's booking notifications are sent, with country code and no `+`.
+     * Every expert currently points at the coordinator's number rather than their own —
+     * she confirms the exact time with the doctor by hand. Pointing an expert at their
+     * own WhatsApp later is a DB edit, not a deploy, which is the whole reason this is a
+     * field and not a constant.
+     */
+    contactWhatsappNumber?: string | null;
     translations?: IExpertTranslations;
 }

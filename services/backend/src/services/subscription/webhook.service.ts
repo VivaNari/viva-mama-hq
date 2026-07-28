@@ -9,6 +9,7 @@ import {
     ESubscriptionStatus,
     ESubscriptionTier,
     ISubscription,
+    EPaymentOrderPurpose,
 } from "../../types/subscription.types";
 import { EAnalyticsEvent } from "../../types/analytics.types";
 import { analyticsService } from "../analytics/analytics.service";
@@ -16,7 +17,6 @@ import { creditService } from "../entitlements/credit.service";
 import { subscriptionPlanService } from "./subscription-plan.service";
 import { subscriptionService } from "./subscription.service";
 import paymentOrderModel from "../../models/payment-order.model";
-import { EPaymentOrderPurpose } from "../../types/subscription.types";
 import logger from "../../utils/logger";
 
 /** Razorpay webhook events we act on. Anything else is recorded and ignored. */
@@ -65,10 +65,7 @@ export class WebhookService {
             throw new WebhookSignatureError("RAZORPAY_WEBHOOK_SECRET is not configured");
         }
 
-        const expected = crypto
-            .createHmac("sha256", secret)
-            .update(rawBody)
-            .digest("hex");
+        const expected = crypto.createHmac("sha256", secret).update(rawBody).digest("hex");
 
         const expectedBuf = Buffer.from(expected, "utf8");
         const actualBuf = Buffer.from(signature ?? "", "utf8");

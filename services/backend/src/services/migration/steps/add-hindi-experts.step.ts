@@ -9,7 +9,6 @@ import mongoose from "mongoose";
 import expertModel from "../../../models/expert.model";
 import { IExpertTranslationBundle } from "../../../types/expert.types";
 
-
 // _id -> Hindi bundle
 const HINDI_BY_ID: Record<string, IExpertTranslationBundle> = {
     "69576e511bacdc226810d97f": {

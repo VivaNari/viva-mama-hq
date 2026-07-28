@@ -106,10 +106,7 @@ export class ProductController {
             const user = request.user
                 ? ((await UserModel.findById(request.user._id)) as IUser)
                 : null;
-            const lang = resolveLanguage(
-                request.query?.lang as string,
-                user?.preferred_language,
-            );
+            const lang = resolveLanguage(request.query?.lang as string, user?.preferred_language);
             const localized = localizeProduct(product, lang);
 
             if (!user) {

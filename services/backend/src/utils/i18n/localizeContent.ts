@@ -18,7 +18,10 @@ function toPlain(content: IContent | any): IContent {
  * translation fields fall back to the base (English) value, and the
  * `translations` blob is stripped.
  */
-export function localizeContent(content: IContent, lang: FlowLanguage = DEFAULT_FLOW_LANGUAGE): IContent {
+export function localizeContent(
+    content: IContent,
+    lang: FlowLanguage = DEFAULT_FLOW_LANGUAGE,
+): IContent {
     const plain = toPlain(content);
     if (!plain) return plain;
 

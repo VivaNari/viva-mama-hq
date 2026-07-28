@@ -4,6 +4,7 @@ import requestValidator from "../../../../middlewares/requestValidator.middlewar
 import { ConsultationController } from "../../controllers/consultations/consultation.controller";
 import addConsultationRequestValidator, {
     bookWithCreditValidator,
+    confirmMeetingTimeValidator,
 } from "../../validators/consultations/consultation.validator";
 
 const consultationRouter = Router();
@@ -33,6 +34,14 @@ consultationRouter.put(
     "/admin/consultation/:id/unhandled",
     authMiddleware(),
     consultationController.markUnhandled,
+);
+// Sets the exact 30-minute start agreed with the consultant. This is what unlocks the
+// patient's Join button, five minutes ahead of the call.
+consultationRouter.patch(
+    "/admin/consultation/:id/confirm-time",
+    authMiddleware(),
+    requestValidator(confirmMeetingTimeValidator),
+    consultationController.confirmMeetingTime,
 );
 consultationRouter.get(
     "/pending-consultations",

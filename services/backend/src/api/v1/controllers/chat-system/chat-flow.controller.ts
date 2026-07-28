@@ -7,10 +7,7 @@ import { AuthenticatedRequest, FlowType, FlowTypeEnum } from "../../../../types/
 import sendResponse from "../../../../utils/commonFunctions/sendResponse";
 import { ECapability } from "../../../../services/entitlements/entitlement.config";
 import { entitlementService } from "../../../../services/entitlements/entitlement.service";
-import {
-    isEntitlementDenied,
-    sendDenial,
-} from "../../../../middlewares/entitlement.middleware";
+import { isEntitlementDenied, sendDenial } from "../../../../middlewares/entitlement.middleware";
 
 class ChatFlowController {
     private chatFlowService: ChatFlowService;
@@ -87,10 +84,7 @@ class ChatFlowController {
                 // and unattributable.
                 let quota;
                 try {
-                    quota = await entitlementService.consumeCapability(
-                        userId,
-                        ECapability.AI_CHAT,
-                    );
+                    quota = await entitlementService.consumeCapability(userId, ECapability.AI_CHAT);
                 } catch (error) {
                     if (isEntitlementDenied(error)) return sendDenial(error, response);
                     throw error;

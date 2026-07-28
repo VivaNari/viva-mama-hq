@@ -275,8 +275,10 @@ class ValidationService {
             slug: flowSlug,
             status: "PUBLISHED",
         });
-        console.log("🚀 ~ validation.service.ts:278 ~ VivaCheckinValidationService ~ validateSSERequest ~ flowDefinition:", flowSlug)
-
+        console.log(
+            "🚀 ~ validation.service.ts:278 ~ VivaCheckinValidationService ~ validateSSERequest ~ flowDefinition:",
+            flowSlug,
+        );
 
         if (!flowDefinition) {
             return {

@@ -20,8 +20,14 @@ const baseContent = (): IContent =>
             hi: {
                 featuredTitle: "प्रसव के बाद लोकिया और रक्तस्राव: क्या सामान्य है",
                 contentBody: [
-                    { contentType: ContentBodyTypeEnum.HEADING, body: "रक्तस्राव चिंताजनक क्यों लग सकता है" },
-                    { contentType: ContentBodyTypeEnum.PARAGRAPH, body: "प्रसव के बाद रक्तस्राव..." },
+                    {
+                        contentType: ContentBodyTypeEnum.HEADING,
+                        body: "रक्तस्राव चिंताजनक क्यों लग सकता है",
+                    },
+                    {
+                        contentType: ContentBodyTypeEnum.PARAGRAPH,
+                        body: "प्रसव के बाद रक्तस्राव...",
+                    },
                 ],
             },
         },

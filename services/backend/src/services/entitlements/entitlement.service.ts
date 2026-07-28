@@ -34,11 +34,7 @@ export function istDayKey(now: Date = new Date()): string {
 /** The UTC instant of the next IST midnight — when a DAY quota resets. */
 export function nextIstMidnightUtc(now: Date = new Date()): Date {
     const ist = new Date(now.getTime() + IST_OFFSET_MS);
-    const nextIstMidnight = Date.UTC(
-        ist.getUTCFullYear(),
-        ist.getUTCMonth(),
-        ist.getUTCDate() + 1,
-    );
+    const nextIstMidnight = Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate() + 1);
     return new Date(nextIstMidnight - IST_OFFSET_MS);
 }
 
@@ -72,7 +68,10 @@ export class EntitlementService {
      * A cancelled subscription keeps its tier until `currentPeriodEnd`, which falls out
      * of this naturally: cancellation sets `cancelledAt` and leaves the period alone.
      */
-    public resolveTier(user: Pick<IUser, "subscription">, now: Date = new Date()): ESubscriptionTier {
+    public resolveTier(
+        user: Pick<IUser, "subscription">,
+        now: Date = new Date(),
+    ): ESubscriptionTier {
         const snapshot = user?.subscription;
         if (!snapshot) return ESubscriptionTier.FREE;
 
@@ -85,8 +84,7 @@ export class EntitlementService {
         if (snapshot.tier === ESubscriptionTier.PREMIUM) {
             // A PREMIUM snapshot with no period end is malformed; fail closed to FREE
             // rather than granting open-ended access.
-            return snapshot.currentPeriodEnd &&
-                snapshot.currentPeriodEnd.getTime() > now.getTime()
+            return snapshot.currentPeriodEnd && snapshot.currentPeriodEnd.getTime() > now.getTime()
                 ? ESubscriptionTier.PREMIUM
                 : ESubscriptionTier.FREE;
         }
@@ -105,10 +103,7 @@ export class EntitlementService {
         return creditService.getBalances(userId);
     }
 
-    public async getCreditBalance(
-        userId: TObjectIdLike,
-        type: ECreditType,
-    ): Promise<number> {
+    public async getCreditBalance(userId: TObjectIdLike, type: ECreditType): Promise<number> {
         return creditService.getBalance(userId, type);
     }
 

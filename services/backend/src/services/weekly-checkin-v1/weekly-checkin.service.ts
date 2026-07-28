@@ -243,8 +243,15 @@ class WeeklyCheckinService {
      * Process user's answer and return next question
      */
     async processAnswer(params: WeeklyCheckinAnswerParams): Promise<WeeklyCheckinResponse> {
-        const { userId, flowInstanceId, nodeId, week, selectedKeys, selectedValues, idempotencyKey } =
-            params;
+        const {
+            userId,
+            flowInstanceId,
+            nodeId,
+            week,
+            selectedKeys,
+            selectedValues,
+            idempotencyKey,
+        } = params;
         let { freeText } = params;
 
         try {
@@ -740,7 +747,10 @@ class WeeklyCheckinService {
             },
         });
 
-        logger.info({ userId, week, flowInstanceId: flowInstance._id }, "Onboarding terminated on stillbirth");
+        logger.info(
+            { userId, week, flowInstanceId: flowInstance._id },
+            "Onboarding terminated on stillbirth",
+        );
 
         return {
             success: true,

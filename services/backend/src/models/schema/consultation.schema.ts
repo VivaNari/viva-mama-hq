@@ -2,6 +2,7 @@ import { Schema } from "mongoose";
 import { ConsultationTypeEnum, IConsultationRequest } from "../../types/consultation.types";
 import { generalSchemaOptions } from "../../constants/model";
 import { EConsultationPaymentMode } from "../../types/subscription.types";
+import { EPreferredSlot } from "../../constants/consultation-slots";
 
 const consultationSchema = new Schema<IConsultationRequest>(
     {
@@ -28,6 +29,29 @@ const consultationSchema = new Schema<IConsultationRequest>(
         preferred_consultation_date: {
             type: Date,
             required: true,
+        },
+        // The ~3-hour window the patient asked for. Null on pre-slot bookings.
+        preferred_slot: {
+            type: String,
+            enum: [...Object.values(EPreferredSlot), null],
+            default: null,
+        },
+        // Generated at booking. Nullable on purpose — see IConsultationRequest.meeting_link.
+        meeting_link: {
+            type: String,
+            default: null,
+        },
+        meeting_space_id: {
+            type: String,
+            default: null,
+        },
+        // Set by hand once the coordinator has agreed the exact time; drives the Join
+        // button's unlock. Indexed because the pending-consultations query filters on it
+        // to keep a banner alive through the call window.
+        meeting_confirmed_at: {
+            type: Date,
+            default: null,
+            index: true,
         },
         // Null until a booking route sets it explicitly. See IConsultationRequest.
         paymentMode: {

@@ -70,10 +70,7 @@ class FlowDefinitionController {
                 return;
             }
 
-            const localized = localizeFlowDefinition(
-                instance,
-                resolveLanguage(request.query.lang),
-            );
+            const localized = localizeFlowDefinition(instance, resolveLanguage(request.query.lang));
 
             sendResponse({
                 data: localized,

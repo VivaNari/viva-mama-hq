@@ -166,17 +166,33 @@ describe("entitlement matrix", () => {
         ).toBe(EFulfilment.CREDITS);
     });
 
-    it("reserves care-manager callbacks for PREMIUM", () => {
-        expect(
-            ENTITLEMENTS[ESubscriptionTier.FREE][ECapability.CONSULTATION_CARE_MANAGER].access,
-        ).toBe(EAccess.LOCKED);
-        expect(
-            ENTITLEMENTS[ESubscriptionTier.TRIAL][ECapability.CONSULTATION_CARE_MANAGER].access,
-        ).toBe(EAccess.LOCKED);
+    // Care-manager callbacks used to be LOCKED below PREMIUM, which turned a non-paying
+    // user away outright. They now mirror expert consultations: pay per session without a
+    // subscription, spend a credit with one.
+    it("offers care-manager callbacks pay-per-session below PREMIUM", () => {
+        for (const tier of [ESubscriptionTier.FREE, ESubscriptionTier.TRIAL]) {
+            expect(ENTITLEMENTS[tier][ECapability.CONSULTATION_CARE_MANAGER].access).toBe(
+                EAccess.ALLOWED,
+            );
+            expect(ENTITLEMENTS[tier][ECapability.CONSULTATION_CARE_MANAGER].fulfilment).toBe(
+                EFulfilment.PAY_PER_SESSION,
+            );
+        }
         expect(
             ENTITLEMENTS[ESubscriptionTier.PREMIUM][ECapability.CONSULTATION_CARE_MANAGER]
                 .fulfilment,
         ).toBe(EFulfilment.CREDITS);
+    });
+
+    it("treats both consultation types identically at every tier", () => {
+        // The two capabilities are now the same deal end to end. If they ever diverge it
+        // should be a deliberate edit here, not a silent drift in the matrix.
+        for (const tier of tiers) {
+            const expert = ENTITLEMENTS[tier][ECapability.CONSULTATION_EXPERT];
+            const careManager = ENTITLEMENTS[tier][ECapability.CONSULTATION_CARE_MANAGER];
+            expect(careManager.access).toBe(expert.access);
+            expect(careManager.fulfilment).toBe(expert.fulfilment);
+        }
     });
 
     it("never gates the mood log", () => {

@@ -171,9 +171,7 @@ export const STILL_BIRTH_ACK_MESSAGE_I18N: Record<FlowLanguage, string> = {
 };
 
 /** Resolve the stillbirth acknowledgement for the given language, falling back to English. */
-export const getStillBirthAckMessage = (
-    lang: FlowLanguage = DEFAULT_FLOW_LANGUAGE,
-): string => {
+export const getStillBirthAckMessage = (lang: FlowLanguage = DEFAULT_FLOW_LANGUAGE): string => {
     return STILL_BIRTH_ACK_MESSAGE_I18N[lang] ?? STILL_BIRTH_ACK_MESSAGE_I18N.en;
 };
 

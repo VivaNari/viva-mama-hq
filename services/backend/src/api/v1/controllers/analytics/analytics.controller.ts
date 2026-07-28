@@ -6,10 +6,7 @@ import { analyticsService } from "../../../../services/analytics/analytics.servi
 import { entitlementService } from "../../../../services/entitlements/entitlement.service";
 import UserModel from "../../../../models/user.model";
 import { IUser } from "../../../../types";
-import {
-    CLIENT_REPORTABLE_EVENTS,
-    EAnalyticsEvent,
-} from "../../../../types/analytics.types";
+import { CLIENT_REPORTABLE_EVENTS, EAnalyticsEvent } from "../../../../types/analytics.types";
 import sendResponse from "../../../../utils/commonFunctions/sendResponse";
 
 export class AnalyticsController {

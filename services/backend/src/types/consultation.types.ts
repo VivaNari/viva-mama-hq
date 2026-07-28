@@ -2,6 +2,7 @@ import { Schema } from "mongoose";
 import { ICareManager } from "./care-manager.types";
 import { IUser } from "./user.types";
 import { EConsultationPaymentMode } from "./subscription.types";
+import { EPreferredSlot } from "../constants/consultation-slots";
 
 export type CallbackRequestStatus = "PENDING" | "COMPLETED" | "UNHANDLED";
 
@@ -17,6 +18,28 @@ export interface IConsultationRequest {
     consultationType: ConsultationTypeEnum;
     requestStatus: CallbackRequestStatus;
     preferred_consultation_date: Date;
+    /**
+     * The ~3-hour window the patient asked for. Null on bookings made before slots
+     * existed — those have a date and nothing finer.
+     */
+    preferred_slot: EPreferredSlot | null;
+    /**
+     * The Google Meet room, generated once at booking time.
+     *
+     * Nullable by design, and every reader must handle null: a Meet API failure must
+     * never roll back a booking that has already been paid for with money or a credit.
+     * When it is null, ops paste a link in by hand and nothing else about the flow
+     * changes.
+     */
+    meeting_link: string | null;
+    /** The Meet API's own handle for the room ("spaces/xxx"), kept for later inspection. */
+    meeting_space_id: string | null;
+    /**
+     * The exact 30-minute start the coordinator agreed with the consultant, set by hand
+     * after the booking. Until this is set the patient sees the slot they asked for and
+     * the Join button stays locked — there is no time to unlock against yet.
+     */
+    meeting_confirmed_at: Date | null;
     /**
      * Whether a credit was spent or the user paid per session. Null means the booking
      * predates the credit system (the care-manager callback was free and ungated), so

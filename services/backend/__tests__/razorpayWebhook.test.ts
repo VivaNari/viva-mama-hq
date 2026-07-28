@@ -1,7 +1,9 @@
 jest.mock(require.resolve("../src/config/firebase"), () => ({ __esModule: true, default: null }));
 jest.mock(require.resolve("../src/config/redis.config"), () => ({ __esModule: true }));
 jest.mock("razorpay", () =>
-    jest.fn().mockImplementation(() => ({ subscriptions: { create: jest.fn(), cancel: jest.fn() } })),
+    jest
+        .fn()
+        .mockImplementation(() => ({ subscriptions: { create: jest.fn(), cancel: jest.fn() } })),
 );
 
 import crypto from "crypto";

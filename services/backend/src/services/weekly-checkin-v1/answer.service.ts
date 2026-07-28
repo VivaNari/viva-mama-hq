@@ -84,9 +84,7 @@ class AnswerService {
 
         return {
             type: answerType,
-            selectedKeys: input.freeText
-                ? []
-                : selectedOptions.map((opt) => opt.score as number),
+            selectedKeys: input.freeText ? [] : selectedOptions.map((opt) => opt.score as number),
             freeText: input.freeText || null,
             // Retained so the transcript and any later reconciliation can identify
             // the exact options chosen, even when several share a score.

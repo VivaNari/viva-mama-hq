@@ -158,9 +158,9 @@ describe("resolveSelectedOptions", () => {
         });
 
         it("returns [] for a node with no options", () => {
-            expect(
-                resolveSelectedOptions({ options: [] }, { selectedValues: ["anemia"] }),
-            ).toEqual([]);
+            expect(resolveSelectedOptions({ options: [] }, { selectedValues: ["anemia"] })).toEqual(
+                [],
+            );
         });
     });
 

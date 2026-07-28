@@ -21,7 +21,7 @@ const vivaClubCommentSchema = new Schema<IVivaClubComment>(
     },
     {
         timestamps: true,
-    }
+    },
 );
 
 export default vivaClubCommentSchema;

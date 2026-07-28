@@ -188,10 +188,7 @@ export interface IFlowTranslationBundle {
             options?: Record<string, string>; // option.value -> localized label
         }
     >;
-    outcomes?: Record<
-        string,
-        { title?: string; summary?: string; recommendations?: string[] }
-    >;
+    outcomes?: Record<string, { title?: string; summary?: string; recommendations?: string[] }>;
 }
 
 export type IFlowTranslations = Partial<Record<FlowLanguage, IFlowTranslationBundle>>;

@@ -13,6 +13,12 @@ import {
 } from "../../../../services/entitlements/entitlement.errors";
 import { ECapability } from "../../../../services/entitlements/entitlement.config";
 import { ESubscriptionTier } from "../../../../types/subscription.types";
+import {
+    JOIN_UNLOCK_LEAD_MINUTES,
+    JOIN_WINDOW_GRACE_MINUTES,
+    isSlotBookable,
+    startOfIstDay,
+} from "../../../../constants/consultation-slots";
 
 export class ConsultationController {
     private consultationService: ConsultationService;
@@ -23,13 +29,26 @@ export class ConsultationController {
 
     requestCallback = async (request: Request, response: Response, next: NextFunction) => {
         try {
-            const { consultatorId, preferred_consultation_date } = request.body;
+            const { consultatorId, preferred_consultation_date, preferred_slot } = request.body;
             const userId = request.user._id;
+
+            // Re-checked server-side: the app greys out slots that are too close, but a
+            // stale screen or a hand-made request would otherwise book into the past.
+            if (!isSlotBookable(new Date(preferred_consultation_date), preferred_slot)) {
+                return sendResponse({
+                    data: {},
+                    statusCode: StatusCodes.BAD_REQUEST,
+                    success: false,
+                    message: messages.SLOT_NO_LONGER_BOOKABLE,
+                    response,
+                });
+            }
 
             const result = await this.consultationService.requestCallback(
                 userId,
                 consultatorId,
                 preferred_consultation_date,
+                preferred_slot,
             );
 
             sendResponse({
@@ -55,13 +74,24 @@ export class ConsultationController {
      */
     bookExpertWithCredit = async (request: Request, response: Response, next: NextFunction) => {
         try {
-            const { expertId, preferred_consultation_date } = request.body;
+            const { expertId, preferred_consultation_date, preferred_slot } = request.body;
             const userId = request.user._id;
+
+            if (!isSlotBookable(new Date(preferred_consultation_date), preferred_slot)) {
+                return sendResponse({
+                    data: {},
+                    statusCode: StatusCodes.BAD_REQUEST,
+                    success: false,
+                    message: messages.SLOT_NO_LONGER_BOOKABLE,
+                    response,
+                });
+            }
 
             const result = await this.consultationService.bookExpertWithCredit(
                 userId,
                 expertId,
                 preferred_consultation_date,
+                preferred_slot,
             );
 
             sendResponse({
@@ -138,10 +168,24 @@ export class ConsultationController {
             if (!request.user) {
                 throw new Error(messages.USER_FETCH_FAILED);
             }
+
+            const now = new Date();
+            // A booking stays on the dashboard until its date has passed — or, once a
+            // time is confirmed, until the call window closes. Without the second clause
+            // a consultation confirmed for 10:30 AM would vanish from the banner at
+            // midnight that morning, taking the Join button with it.
+            const graceCutoff = new Date(now.getTime() - JOIN_WINDOW_GRACE_MINUTES * 60_000);
+            // IST midnight, not the server's. See startOfIstDay.
+            const startOfToday = startOfIstDay(now);
+
             const instances = await this.consultationService.find({
                 filter: {
                     userId: request.user._id,
                     requestStatus: CallbackRequestStatusEnum.PENDING,
+                    $or: [
+                        { preferred_consultation_date: { $gte: startOfToday } },
+                        { meeting_confirmed_at: { $gte: graceCutoff } },
+                    ],
                 },
                 sort: { createdAt: -1 },
                 populate: "consultatorId",
@@ -160,8 +204,34 @@ export class ConsultationController {
                     const localizedName = consultator.translations?.[lang]?.name;
                     if (localizedName) consultator.name = localizedName;
                     delete consultator.translations;
+                    // The coordinator's routing number is internal. It rides along on the
+                    // populated document and must not reach a patient's device.
+                    delete consultator.contactWhatsappNumber;
+                    delete consultator.phoneNumber;
+                    delete consultator.email;
                 }
-                return obj;
+
+                // Unlock maths is done here rather than on the client so the app never
+                // has to reason about timezones — it just compares two instants.
+                const confirmedAt: Date | null = obj.meeting_confirmed_at ?? null;
+                const joinUnlocksAt = confirmedAt
+                    ? new Date(confirmedAt.getTime() - JOIN_UNLOCK_LEAD_MINUTES * 60_000)
+                    : null;
+                const joinClosesAt = confirmedAt
+                    ? new Date(confirmedAt.getTime() + JOIN_WINDOW_GRACE_MINUTES * 60_000)
+                    : null;
+
+                return {
+                    ...obj,
+                    joinUnlocksAt,
+                    canJoinNow: Boolean(
+                        obj.meeting_link &&
+                        joinUnlocksAt &&
+                        joinClosesAt &&
+                        now >= joinUnlocksAt &&
+                        now <= joinClosesAt,
+                    ),
+                };
             });
 
             sendResponse({
@@ -169,6 +239,38 @@ export class ConsultationController {
                 statusCode: StatusCodes.OK,
                 success: true,
                 message: messages.CONSULTATION_FETCHED_SUCCESS,
+                response,
+            });
+        } catch (err) {
+            next(err);
+        }
+    };
+
+    /**
+     * PATCH /admin/consultation/:id/confirm-time
+     *
+     * Records the exact 30-minute start the coordinator agreed with the consultant, which
+     * is what unlocks the patient's Join button. Manual for now — there is no admin UI.
+     */
+    confirmMeetingTime = async (request: Request, response: Response, next: NextFunction) => {
+        try {
+            const { id } = request.params;
+            const { confirmedAt } = request.body;
+
+            if (!id) {
+                throw new Error(messages.CONSULTATION_ID_NOT_PROVIDED);
+            }
+
+            const result = await this.consultationService.confirmMeetingTime(
+                id,
+                new Date(confirmedAt),
+            );
+
+            sendResponse({
+                data: result,
+                statusCode: StatusCodes.OK,
+                success: true,
+                message: messages.CONSULTATION_TIME_CONFIRMED_SUCCESS,
                 response,
             });
         } catch (err) {

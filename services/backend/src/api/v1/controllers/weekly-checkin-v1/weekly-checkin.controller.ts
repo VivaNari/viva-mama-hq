@@ -9,10 +9,7 @@ import WeeklyCheckinService from "../../../../services/weekly-checkin-v1/weekly-
 import flowInstanceModel from "../../../../models/flowInstance.model";
 import { ECapability } from "../../../../services/entitlements/entitlement.config";
 import { entitlementService } from "../../../../services/entitlements/entitlement.service";
-import {
-    isEntitlementDenied,
-    sendDenial,
-} from "../../../../middlewares/entitlement.middleware";
+import { isEntitlementDenied, sendDenial } from "../../../../middlewares/entitlement.middleware";
 
 class WeeklyCheckinController {
     private weeklyCheckinService: WeeklyCheckinService;
@@ -69,10 +66,7 @@ class WeeklyCheckinController {
             if (flowSlug === WEEKLY_CHECKIN_SLUG) {
                 try {
                     // Denies FREE on every call, resume or not.
-                    await entitlementService.assertCapability(
-                        userId,
-                        ECapability.CHECKIN_WEEKLY,
-                    );
+                    await entitlementService.assertCapability(userId, ECapability.CHECKIN_WEEKLY);
 
                     // Meter only a genuinely NEW check-in. startCheckin is
                     // resume-or-create, so counting every call would mean a trial user

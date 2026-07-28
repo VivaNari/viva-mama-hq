@@ -62,10 +62,7 @@ export class SubscriptionController {
             const plans = await subscriptionPlanService.listActive();
 
             const user = request.user ? await UserModel.findById(request.user._id) : null;
-            const lang = resolveLanguage(
-                request.query?.lang as string,
-                user?.preferred_language,
-            );
+            const lang = resolveLanguage(request.query?.lang as string, user?.preferred_language);
 
             sendResponse({
                 data: localizeSubscriptionPlans(plans, lang),
@@ -255,4 +252,3 @@ export class SubscriptionController {
 }
 
 export default SubscriptionController;
-

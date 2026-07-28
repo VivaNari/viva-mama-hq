@@ -9,7 +9,6 @@ import mongoose from "mongoose";
 import caremanagerModel from "../../../models/care-manager.model";
 import { ICareManagerTranslationBundle } from "../../../types/care-manager.types";
 
-
 // _id -> Hindi bundle
 const HINDI_BY_ID: Record<string, ICareManagerTranslationBundle> = {
     "6955119b046a7bc1d00c0d75": { name: "प्रिया वर्मा" },

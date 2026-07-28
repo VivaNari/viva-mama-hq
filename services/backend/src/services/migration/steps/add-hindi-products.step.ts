@@ -9,7 +9,6 @@ import mongoose from "mongoose";
 import { IProductTranslationBundle } from "../../../types/products.types";
 import productModel from "../../../models/product.model";
 
-
 // ---- Shared bundles for the identical PP / NN catalogue items (ids differ) ----
 const B = {
     sanitaryRegular: {

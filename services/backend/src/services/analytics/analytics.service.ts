@@ -1,14 +1,6 @@
 import analyticsEventModel from "../../models/analytics-event.model";
-import {
-    EAnalyticsEvent,
-    IAnalyticsEvent,
-    IFunnelSummary,
-} from "../../types/analytics.types";
-import {
-    EPlanCode,
-    ESubscriptionTier,
-    TObjectIdLike,
-} from "../../types/subscription.types";
+import { EAnalyticsEvent, IAnalyticsEvent, IFunnelSummary } from "../../types/analytics.types";
+import { EPlanCode, ESubscriptionTier, TObjectIdLike } from "../../types/subscription.types";
 import logger from "../../utils/logger";
 
 export interface ITrackParams {
@@ -93,8 +85,7 @@ export class AnalyticsService {
             ]),
         ]);
 
-        const by = (event: EAnalyticsEvent) =>
-            counts.find((c) => c._id === event)?.count ?? 0;
+        const by = (event: EAnalyticsEvent) => counts.find((c) => c._id === event)?.count ?? 0;
 
         const trialsStarted = by(EAnalyticsEvent.TRIAL_STARTED);
         const checkoutsCreated = by(EAnalyticsEvent.CHECKOUT_CREATED);

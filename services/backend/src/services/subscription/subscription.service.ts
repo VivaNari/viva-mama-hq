@@ -57,9 +57,7 @@ function addDays(from: Date, days: number): Date {
  */
 export class SubscriptionService {
     /** The row currently governing this user's access, if any. */
-    public async getCurrent(
-        userId: TObjectIdLike,
-    ): Promise<ISubscription | null> {
+    public async getCurrent(userId: TObjectIdLike): Promise<ISubscription | null> {
         return subscriptionModel.findOne({ user_id: userId, isCurrent: true }).lean();
     }
 
@@ -98,10 +96,7 @@ export class SubscriptionService {
     }
 
     /** Retire the live row, if any, so a new one can take its place. */
-    private async closeCurrent(
-        userId: TObjectIdLike,
-        status: ESubscriptionStatus,
-    ): Promise<void> {
+    private async closeCurrent(userId: TObjectIdLike, status: ESubscriptionStatus): Promise<void> {
         await subscriptionModel.updateMany(
             { user_id: userId, isCurrent: true },
             { $set: { status, isCurrent: false } },
@@ -134,10 +129,7 @@ export class SubscriptionService {
      * the lifecycle job drops the user to FREE and the paywall appears. Under AUTOPAY
      * the provider creates a mandate here whose first charge lands on day 7.
      */
-    public async startTrial(
-        userId: TObjectIdLike,
-        planCode?: EPlanCode,
-    ): Promise<ISubscription> {
+    public async startTrial(userId: TObjectIdLike, planCode?: EPlanCode): Promise<ISubscription> {
         const user = await UserModel.findById(userId).select("subscription").lean();
         if (!user) throw new SubscriptionError("USER_NOT_FOUND", "User not found", 404);
 
@@ -295,10 +287,7 @@ export class SubscriptionService {
         try {
             verified = await provider.verify(input);
         } catch {
-            await paymentOrderModel.updateOne(
-                { _id: order._id },
-                { $set: { status: "failed" } },
-            );
+            await paymentOrderModel.updateOne({ _id: order._id }, { $set: { status: "failed" } });
             throw new SubscriptionError(
                 "PAYMENT_VERIFICATION_FAILED",
                 "Payment verification failed",
@@ -468,11 +457,13 @@ export class SubscriptionService {
 
         await getBillingProvider(current.billingMode).cancel(current);
 
-        const updated = (await subscriptionModel.findByIdAndUpdate(
-            current._id,
-            { $set: { status: ESubscriptionStatus.CANCELLED, cancelledAt: new Date() } },
-            { new: true },
-        ).lean()) as ISubscription;
+        const updated = (await subscriptionModel
+            .findByIdAndUpdate(
+                current._id,
+                { $set: { status: ESubscriptionStatus.CANCELLED, cancelledAt: new Date() } },
+                { new: true },
+            )
+            .lean()) as ISubscription;
 
         await this.syncSnapshot(userId, updated);
 

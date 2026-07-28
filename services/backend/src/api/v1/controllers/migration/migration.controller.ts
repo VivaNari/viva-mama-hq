@@ -10,10 +10,7 @@ import { runAllMigrations } from "../../../../services/migration/migration.servi
  * exactly what succeeded and what (if anything) failed, without having
  * to watch server logs.
  */
-export const runAllMigrationsController = async (
-    _req: Request,
-    res: Response,
-): Promise<void> => {
+export const runAllMigrationsController = async (_req: Request, res: Response): Promise<void> => {
     try {
         console.log("[MigrationController] Received run-all-migrations request");
         const result = await runAllMigrations();

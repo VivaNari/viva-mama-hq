@@ -59,6 +59,16 @@ const env = {
     GETGABS_API_KEY: process.env.GETGABS_API_KEY as string,
     GETGABS_CAMPAIGN_ID: process.env.GETGABS_CAMPAIGN_ID as string,
     GETGABS_SENDER: process.env.GETGABS_SENDER as string,
+    // Google Meet link generation for consultations. Off by default: with this unset the
+    // booking flow still works end to end and ops paste links in by hand, which is also
+    // the kill switch if the Meet API misbehaves in production.
+    GOOGLE_MEET_ENABLED: process.env.GOOGLE_MEET_ENABLED === "true",
+    // The Workspace user the service account impersonates. Every generated space is owned
+    // by this account, so it must be a real licensed user on the vivamama.in domain.
+    GOOGLE_MEET_IMPERSONATED_USER: process.env.GOOGLE_MEET_IMPERSONATED_USER,
+    // Full service-account key JSON, injected from Secret Manager as an env var rather
+    // than mounted as a file — keeps credentials out of the image and the repo.
+    GOOGLE_MEET_SA_KEY_JSON: process.env.GOOGLE_MEET_SA_KEY_JSON,
     // Base URL of the ONIX BPP adapter's caller endpoint. Local docker: http://localhost:8082
     // (the onix-bpp container's published port). In prod set to the adapter's Cloud Run URL.
     BECKN_BPP_CALLER_URL: process.env.BECKN_BPP_CALLER_URL || "http://localhost:8082",

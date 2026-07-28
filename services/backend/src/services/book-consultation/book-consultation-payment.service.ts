@@ -5,8 +5,9 @@ import Razorpay from "razorpay";
 import env from "../../config/env";
 import { messages } from "../../constants/messages";
 
-import { expert } from "../../constants/expert";
+import { isSlotBookable } from "../../constants/consultation-slots";
 import bookConsultationOrderModel from "../../models/book-consultation.model";
+import careManagerModel from "../../models/care-manager.model";
 import expertModel from "../../models/expert.model";
 import UserModel from "../../models/user.model";
 import {
@@ -17,7 +18,6 @@ import { ConsultationTypeEnum } from "../../types/consultation.types";
 import sendResponse from "../../utils/commonFunctions/sendResponse";
 import BaseService from "../base.service";
 import { ConsultationService } from "../consultations/consultation.service";
-import { sendWhatsappMessageForExpertConsultation } from "../getgabs/sendWhatsappMessageForExpertConsultation";
 import { EConsultationPaymentMode } from "../../types/subscription.types";
 
 class BookConsultationPaymentService extends BaseService<IBookConsultationOrder> {
@@ -34,13 +34,27 @@ class BookConsultationPaymentService extends BaseService<IBookConsultationOrder>
 
     public async createOrder({
         amount,
-        expertId,
+        consultantId,
+        consultationType,
         date,
+        preferredSlot,
         userId,
         response,
     }: ICreateIBookConsultationOrderPayload) {
         // create the order in razorpay and send the order id to the client to proceed with the payment
         try {
+            // Checked here rather than on verify: refusing before the payment sheet opens
+            // costs the user nothing, whereas refusing afterwards would mean refunding.
+            if (!isSlotBookable(new Date(date), preferredSlot)) {
+                return sendResponse({
+                    data: {},
+                    statusCode: StatusCodes.BAD_REQUEST,
+                    success: false,
+                    message: messages.SLOT_NO_LONGER_BOOKABLE,
+                    response,
+                });
+            }
+
             const options = {
                 amount: amount * 100, // razorpay accepts paisa
                 currency: "INR",
@@ -53,11 +67,13 @@ class BookConsultationPaymentService extends BaseService<IBookConsultationOrder>
                 order_id: order.id,
                 receipt: order.receipt,
                 user_id: userId,
-                expert_id: expertId,
+                consultant_id: consultantId,
+                consultation_type: consultationType,
                 amount: amount * 100,
                 currency: "INR",
                 status: "created",
                 preferred_consultation_date: date,
+                preferred_slot: preferredSlot,
             });
 
             return sendResponse({
@@ -131,42 +147,69 @@ class BookConsultationPaymentService extends BaseService<IBookConsultationOrder>
                     response,
                 });
             }
-            const expertInstance = await expertModel.findById(updatedOrder.expert_id);
+            const isCareManager =
+                updatedOrder.consultation_type === ConsultationTypeEnum.CARE_MANAGER;
+
+            // Falls back to the pre-rename field. An order created just before this
+            // version shipped still carries `expert_id`, and it may well be paid after
+            // the deploy — the money is already captured by this point, so failing to
+            // find the consultant here would take payment and create no booking.
+            //
+            // Read with strict:false because `expert_id` is no longer in the schema, and
+            // mongoose hides undeclared paths from the hydrated document entirely — a
+            // plain property access silently yields undefined.
+            const consultantId =
+                updatedOrder.consultant_id ??
+                updatedOrder.get("expert_id", null, { strict: false }) ??
+                null;
+
+            // One order collection, two consultant collections — consultation_type is
+            // the only thing that says which one to look in.
+            const consultantInstance = consultantId
+                ? isCareManager
+                    ? await careManagerModel.findById(consultantId)
+                    : await expertModel.findById(consultantId)
+                : null;
             const userInstance = await UserModel.findById(updatedOrder.user_id);
 
-            if (!expertInstance) {
-                throw new Error(messages.EXPERT_NOT_FOUND);
+            if (!consultantInstance) {
+                throw new Error(
+                    isCareManager ? messages.CARE_MANAGER_NOT_FOUND : messages.EXPERT_NOT_FOUND,
+                );
             }
 
             if (!userInstance) {
                 throw new Error(messages.USER_NOT_FOUND);
             }
 
-            // Create callback request for expert
-            await this.callbackRequestService.create({
+            const consultation = await this.callbackRequestService.create({
                 userId: updatedOrder.user_id,
-                consultatorId: updatedOrder.expert_id,
-                consultationType: ConsultationTypeEnum.EXPERT,
+                consultatorId: consultantId,
+                consultationType: updatedOrder.consultation_type ?? ConsultationTypeEnum.EXPERT,
                 requestStatus: "PENDING",
                 preferred_consultation_date: updatedOrder.preferred_consultation_date,
+                // Carried across from the order — the slot was chosen before the payment
+                // sheet opened, and the consultation only exists now.
+                preferred_slot: updatedOrder.preferred_slot,
+                meeting_link: null,
+                meeting_space_id: null,
+                meeting_confirmed_at: null,
                 // Stamped explicitly so a refund knows to go back through the gateway
                 // rather than the credit ledger. This is the pay-per-session path.
                 paymentMode: EConsultationPaymentMode.PAID,
                 credit_ledger_id: null,
             } as any);
 
-            try {
-                // await sendWhatsAppMessage(expert.whatsappMessageReceiver, message);
-                await sendWhatsappMessageForExpertConsultation({
-                    to: expert.whatsappMessageReceiver,
-                    expertId: expertInstance._id.toString(),
-                    expertName: expertInstance.name,
-                    userId: userInstance._id.toString(),
-                    userEmailOrPhone: userInstance.email || userInstance.mobile_number || "",
-                });
-            } catch (err) {
-                console.error("WhatsApp failed (ignored)", err);
-            }
+            // Mints the Meet room and notifies the coordinator. Shared with the credit
+            // routes so the two cannot drift — see ConsultationService.finalizeBooking.
+            await this.callbackRequestService.finalizeBookingForPaidConsultation({
+                consultation: consultation as any,
+                consultantName: consultantInstance.name,
+                contactWhatsappNumber: consultantInstance.contactWhatsappNumber || null,
+                consultationType: updatedOrder.consultation_type,
+                user: userInstance,
+                amountPaise: updatedOrder.amount,
+            });
 
             sendResponse({
                 data: updatedOrder,

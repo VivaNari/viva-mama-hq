@@ -1,7 +1,9 @@
 import { Schema } from "mongoose";
 import { messages, notificationMessages } from "../../constants/messages";
 import consultationModel from "../../models/consultation.model";
+import expertModel from "../../models/expert.model";
 import { ICareManager } from "../../types/care-manager.types";
+import { IUser } from "../../types/user.types";
 import {
     CallbackRequestStatusEnum,
     ConsultationTypeEnum,
@@ -14,7 +16,18 @@ import {
 import { sendPushNotification } from "../../utils/sendPushNotification";
 import BaseService from "../base.service";
 import { CareManagerService } from "../care-manager/care-manager.service";
-import { sendWhatsappMessageForCareManager } from "../getgabs/sendWhatsappMessageForCareManager";
+import {
+    EConsultationBookingTemplate,
+    sendWhatsappMessageForConsultationBooking,
+} from "../getgabs/sendWhatsappMessageForConsultationBooking";
+import { meetSpaceService } from "../google-meet/meet-space.service";
+import { expert as expertConstants } from "../../constants/expert";
+import {
+    EPreferredSlot,
+    PREFERRED_SLOT_LABELS,
+    isTimeWithinSlot,
+} from "../../constants/consultation-slots";
+import { formatIstDate, formatIstDateTime } from "../../utils/commonFunctions/formatIst";
 import UserService from "../users/user.service";
 import { creditService } from "../entitlements/credit.service";
 import { entitlementService } from "../entitlements/entitlement.service";
@@ -97,6 +110,121 @@ export class ConsultationService extends BaseService<IConsultationRequest> {
     }
 
     /**
+     * Everything that happens after a booking is durable: mint the Meet room, then tell
+     * the coordinator about it.
+     *
+     * This is the single convergence point for all three booking routes — expert paid,
+     * expert credit, care-manager credit. It exists because the paid and credit paths had
+     * already drifted once: only the paid one sent a WhatsApp, so every premium user
+     * booking with a credit went unnoticed by the coordinator.
+     *
+     * Never throws. By the time it runs, money or a credit has already changed hands, so
+     * neither a Meet outage nor a GetGabs outage may unwind the booking.
+     */
+    private finalizeBooking = async (params: {
+        consultation: IConsultationRequest & { _id: Schema.Types.ObjectId; createdAt?: Date };
+        consultantName: string;
+        contactWhatsappNumber: string;
+        user: IUser;
+        template: EConsultationBookingTemplate;
+        payment: string;
+    }) => {
+        const { consultation, consultantName, contactWhatsappNumber, user, template, payment } =
+            params;
+        const consultationId = (consultation as any)._id.toString();
+
+        // Generated before the notification, not after — the link is the most useful
+        // thing in the message, and a room with no scheduled time costs nothing if the
+        // booking is later cancelled.
+        //
+        // meetSpaceService swallows its own failures and answers null, so this catch is
+        // defence in depth: the booking is already paid for, and neither a broken
+        // contract upstream nor a failed write here may be allowed to unwind it.
+        let space: Awaited<ReturnType<typeof meetSpaceService.createMeetSpace>> = null;
+        try {
+            space = await meetSpaceService.createMeetSpace();
+            if (space) {
+                await consultationModel.updateOne(
+                    { _id: (consultation as any)._id },
+                    {
+                        $set: {
+                            meeting_link: space.meetingUri,
+                            meeting_space_id: space.spaceName,
+                        },
+                    },
+                );
+            }
+        } catch (err) {
+            space = null;
+            console.error("Meet room generation failed (non-fatal)", err);
+        }
+
+        try {
+            await sendWhatsappMessageForConsultationBooking(template, {
+                to: contactWhatsappNumber,
+                // Users have no top-level name — the one they gave during onboarding is
+                // the only one we hold. Falls through to the contact so the coordinator
+                // always has something to address them by.
+                patientName: user.onboarding_data?.preferred_name || user.mobile_number || "",
+                patientContact: user.mobile_number || user.email || "",
+                consultantName,
+                bookedOn: formatIstDateTime(new Date()),
+                consultationDate: formatIstDate(consultation.preferred_consultation_date),
+                preferredSlot: consultation.preferred_slot
+                    ? PREFERRED_SLOT_LABELS[consultation.preferred_slot]
+                    : "Not specified",
+                payment,
+                // The coordinator needs to know a link is coming rather than assume the
+                // message is malformed.
+                joinLink: space?.meetingUri || "Link to follow",
+                bookingRef: consultationId,
+            });
+        } catch (err) {
+            console.error("WhatsApp notification failed (non-fatal)", err);
+        }
+
+        return space;
+    };
+
+    /**
+     * finalizeBooking for the pay-per-session route, which lives in its own service
+     * because it is entangled with Razorpay. Exposed as a named wrapper rather than
+     * making finalizeBooking public, so the payment service cannot accidentally pass a
+     * credit-shaped payment description.
+     *
+     * Serves both consultant kinds — experts have always paid per session, and
+     * counsellors now do too once a user has no credit left.
+     */
+    finalizeBookingForPaidConsultation = async (params: {
+        consultation: IConsultationRequest & { _id: Schema.Types.ObjectId };
+        consultantName: string;
+        contactWhatsappNumber: string | null;
+        consultationType: ConsultationTypeEnum;
+        user: IUser;
+        amountPaise: number;
+    }) => {
+        return this.finalizeBooking({
+            consultation: params.consultation as any,
+            consultantName: params.consultantName,
+            contactWhatsappNumber:
+                params.contactWhatsappNumber || expertConstants.whatsappMessageReceiver,
+            user: params.user,
+            template:
+                params.consultationType === ConsultationTypeEnum.CARE_MANAGER
+                    ? EConsultationBookingTemplate.CARE_MANAGER
+                    : EConsultationBookingTemplate.EXPERT,
+            // Order amounts are stored in paise, the unit Razorpay charges in.
+            payment: `Paid ₹${Math.round(params.amountPaise / 100)}`,
+        });
+    };
+
+    /** How the settlement reads in the coordinator's WhatsApp message. */
+    private describeCreditPayment = async (userId: string, type: ECreditType): Promise<string> => {
+        const remaining = await creditService.getBalance(userId, type);
+        return `Credit (1 used, ${remaining} left)`;
+    };
+
+    /**
      * Book an expert consultation using a credit, skipping the payment gateway.
      *
      * The paid flow (book-consultation-payment.service.ts) stays as-is and serves FREE
@@ -106,6 +234,7 @@ export class ConsultationService extends BaseService<IConsultationRequest> {
         userId: string,
         expertId: string,
         preferred_consultation_date: Date,
+        preferred_slot: EPreferredSlot,
     ) => {
         const tier = await entitlementService.assertCapability(
             userId,
@@ -129,6 +258,10 @@ export class ConsultationService extends BaseService<IConsultationRequest> {
             consultationType: ConsultationTypeEnum.EXPERT,
             requestStatus: CallbackRequestStatusEnum.PENDING,
             preferred_consultation_date,
+            preferred_slot,
+            meeting_link: null,
+            meeting_space_id: null,
+            meeting_confirmed_at: null,
             paymentMode: null,
             credit_ledger_id: null,
         } as IConsultationRequest);
@@ -141,7 +274,25 @@ export class ConsultationService extends BaseService<IConsultationRequest> {
             expiresAt: context.expiresAt,
         });
 
-        return consultation;
+        // Fetched rather than passed in because this route is entered with an id alone;
+        // the notification needs the expert's name and routing number.
+        const expertInstance = await expertModel.findById(expertId);
+        const userInstance = await this.userService.findById({ _id: userId });
+
+        if (expertInstance && userInstance) {
+            await this.finalizeBooking({
+                consultation: consultation as any,
+                consultantName: expertInstance.name,
+                contactWhatsappNumber:
+                    expertInstance.contactWhatsappNumber || expertConstants.whatsappMessageReceiver,
+                user: userInstance,
+                template: EConsultationBookingTemplate.EXPERT,
+                payment: await this.describeCreditPayment(userId, ECreditType.EXPERT),
+            });
+        }
+
+        // Re-read so the caller sees the meeting_link finalizeBooking just wrote.
+        return (await this.findById({ _id: (consultation as any)._id.toString() })) ?? consultation;
     };
 
     validateRequestCallBackParams = async (
@@ -181,6 +332,7 @@ export class ConsultationService extends BaseService<IConsultationRequest> {
         userId: string,
         consultatorId: string,
         preferred_consultation_date: Date,
+        preferred_slot: EPreferredSlot,
     ) => {
         const result = await this.validateRequestCallBackParams(userId, consultatorId);
 
@@ -217,6 +369,11 @@ export class ConsultationService extends BaseService<IConsultationRequest> {
             consultationType: ConsultationTypeEnum.CARE_MANAGER,
             requestStatus: CallbackRequestStatusEnum.PENDING,
             preferred_consultation_date,
+            preferred_slot,
+            // Written by finalizeBooking once the room exists.
+            meeting_link: null,
+            meeting_space_id: null,
+            meeting_confirmed_at: null,
             // Filled in by spendCreditOrRollback once the credit is actually spent.
             paymentMode: null,
             credit_ledger_id: null,
@@ -232,21 +389,90 @@ export class ConsultationService extends BaseService<IConsultationRequest> {
             expiresAt: context.expiresAt,
         });
 
-        try {
-            await sendWhatsappMessageForCareManager({
-                to: (consultatorInstance as ICareManager).phoneNumber,
-                careManagerName: (consultatorInstance as ICareManager).name,
-                userId: userInstance._id.toString(),
-                userEmailOrPhone: userInstance.email || userInstance.mobile_number || "",
-                requestedAt: new Date().toLocaleString(),
-            });
-        } catch (err) {
-            // WhatsApp notification is best-effort — a failure must not roll back a
-            // booking that has already been paid for with a credit.
-            console.error("WhatsApp notification failed (non-fatal)", err);
+        const careManager = consultatorInstance as ICareManager;
+        await this.finalizeBooking({
+            consultation: consultationInstance as any,
+            consultantName: careManager.name,
+            // Routed to the coordinator like experts are, so one person owns confirming
+            // times across both. Pointing a care manager at their own number later is a
+            // DB edit, hence the field rather than the constant.
+            contactWhatsappNumber:
+                careManager.contactWhatsappNumber || expertConstants.whatsappMessageReceiver,
+            user: userInstance,
+            template: EConsultationBookingTemplate.CARE_MANAGER,
+            payment: await this.describeCreditPayment(userId, ECreditType.CARE_MANAGER),
+        });
+
+        // Re-read so the caller sees the meeting_link finalizeBooking just wrote.
+        return (
+            (await this.findById({ _id: (consultationInstance as any)._id.toString() })) ??
+            consultationInstance
+        );
+    };
+
+    /**
+     * Record the exact 30-minute start the coordinator agreed with the consultant.
+     *
+     * This is the one manual step in the loop: the coordinator settles the time over
+     * WhatsApp and reports it back, and setting it here is what unlocks the patient's
+     * Join button five minutes ahead of the call.
+     *
+     * The slot check is the reason this is an endpoint rather than a hand-edit in Mongo.
+     * A time typed as 10:30 but stored without a timezone lands at 4:00 PM IST, and
+     * nobody would notice until the patient missed the call.
+     */
+    confirmMeetingTime = async (consultationId: string, confirmedAt: Date) => {
+        const consultation = await consultationModel.findById(consultationId);
+        if (!consultation) {
+            throw new Error(messages.CONSULTATION_NOT_FOUND);
         }
 
-        return consultationInstance;
+        if (
+            consultation.preferred_slot &&
+            !isTimeWithinSlot(
+                confirmedAt,
+                consultation.preferred_consultation_date,
+                consultation.preferred_slot,
+            )
+        ) {
+            throw new Error(
+                `${messages.CONFIRMED_TIME_OUTSIDE_SLOT} (${
+                    PREFERRED_SLOT_LABELS[consultation.preferred_slot]
+                })`,
+            );
+        }
+
+        const updated = await consultationModel.findByIdAndUpdate(
+            consultationId,
+            { $set: { meeting_confirmed_at: confirmedAt } },
+            { new: true },
+        );
+
+        const userInstance = await this.userService.findById({
+            _id: consultation.userId.toString(),
+        });
+
+        if (userInstance?.FCM_token) {
+            // Best-effort: the banner already reflects the change on next fetch, so a
+            // failed push must not fail the confirmation.
+            try {
+                await sendPushNotification({
+                    token: userInstance.FCM_token,
+                    title: notificationMessages.CONSULTATION_TIME_CONFIRMED_TITLE,
+                    body: notificationMessages.CONSULTATION_TIME_CONFIRMED_BODY(
+                        formatIstDateTime(confirmedAt),
+                    ),
+                    data: {
+                        type: "CONSULTATION_TIME_CONFIRMED",
+                        consultationId,
+                    },
+                });
+            } catch (err) {
+                console.error("Confirm-time push failed (non-fatal)", err);
+            }
+        }
+
+        return updated;
     };
 
     validateCompleteConsultationParams = async (

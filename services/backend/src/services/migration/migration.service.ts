@@ -19,6 +19,11 @@ import { migrate as seedSubscriptionPlans } from "./steps/seed-subscription-plan
 import { migrate as addExpertReferralCodes } from "./steps/add-expert-referral-codes.step";
 import { migrate as seedExpertCategories } from "./steps/seed-expert-categories.step";
 import { migrate as migrateExpertCategoryToRef } from "./steps/migrate-expert-category-to-ref.step";
+import { migrate as addConsultantContactWhatsapp } from "./steps/add-consultant-contact-whatsapp.step";
+import { migrate as addCareManagerRemuneration } from "./steps/add-care-manager-remuneration.step";
+import { migrate as migrateConsultationOrderToConsultantRef } from "./steps/migrate-consultation-order-to-consultant-ref.step";
+import { migrate as addNpCategoryToContents } from "./steps/add-np-category-to-contents.step";
+import { migrate as addNpCategoryToProducts } from "./steps/add-np-category-to-products.step";
 
 export interface MigrationStepResult {
     step: string;
@@ -49,6 +54,17 @@ const STEPS: Array<{ name: string; fn: () => Promise<unknown> }> = [
     // Categories must be seeded before experts can be pointed at them.
     { name: "seed-expert-categories", fn: seedExpertCategories },
     { name: "migrate-expert-category-to-ref", fn: migrateExpertCategoryToRef },
+    { name: "add-consultant-contact-whatsapp", fn: addConsultantContactWhatsapp },
+    { name: "add-care-manager-remuneration", fn: addCareManagerRemuneration },
+    {
+        name: "migrate-consultation-order-to-consultant-ref",
+        fn: migrateConsultationOrderToConsultantRef,
+    },
+    // Runs after the Hindi content step: that one matches articles by their English
+    // title to attach translations, and widening `category` does not disturb it either
+    // way — but keeping content edits in authoring order stays easier to reason about.
+    { name: "add-np-category-to-contents", fn: addNpCategoryToContents },
+    { name: "add-np-category-to-products", fn: addNpCategoryToProducts },
 ];
 
 export async function runAllMigrations(): Promise<MigrationRunResult> {

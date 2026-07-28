@@ -1,10 +1,6 @@
 import { Schema } from "mongoose";
 import { generalSchemaOptions } from "../../constants/model";
-import {
-    ECreditReason,
-    ECreditType,
-    IConsultationCredit,
-} from "../../types/subscription.types";
+import { ECreditReason, ECreditType, IConsultationCredit } from "../../types/subscription.types";
 
 /**
  * Append-only ledger of consultation credits.

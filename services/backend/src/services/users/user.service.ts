@@ -4,7 +4,9 @@ import { StatusCodes } from "http-status-codes";
 import env from "../../config/env";
 import { NNWomanRecoveryScoreText } from "../../constants/NNWomenRecoveryScoreText";
 import { caremanager } from "../../constants/careManager";
+import { CARE_MANAGER_DEFAULT_REMUNERATION } from "../../constants/care-manager";
 import { messages } from "../../constants/messages";
+import careManagerModel from "../../models/care-manager.model";
 import { recoveryScoreBriefInfo } from "../../constants/recoveryScoreBriefInfo";
 import { significance } from "../../constants/significance";
 import OTPModel from "../../models/opt.model";
@@ -48,13 +50,26 @@ export default class UserService extends BaseService<IUser> {
                 const weeks = diffMs / (1000 * 60 * 60 * 24 * 7);
                 np_weeks = Math.ceil(weeks); // round up (medical-friendly)
             }
+            // The app needs the counsellor's fee to render "Pay ₹99" and to open a
+            // Razorpay order when the user has no credit. Read from the document rather
+            // than shipped as a constant, so changing a rate is a DB edit; the constant
+            // remains the fallback for the window before the backfill has run.
+            const careManagerDoc = await careManagerModel
+                .findById(caremanager.id)
+                .select("remuneration")
+                .lean();
+
             sendResponse({
                 data: {
                     user: { ...user, np_weeks },
                     significance,
                     recoveryScoreBriefInfo,
                     NNWomanRecoveryScoreText,
-                    caremanager,
+                    caremanager: {
+                        ...caremanager,
+                        remuneration:
+                            careManagerDoc?.remuneration ?? CARE_MANAGER_DEFAULT_REMUNERATION,
+                    },
                 },
                 message: messages.USER_FETCHED_SUCCESSFULLY,
                 response: res,

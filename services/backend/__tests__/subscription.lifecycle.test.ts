@@ -13,7 +13,10 @@ import paymentOrderModel from "../src/models/payment-order.model";
 import UserModel from "../src/models/user.model";
 import consultationCreditModel from "../src/models/consultation-credit.model";
 import { subscriptionService } from "../src/services/subscription/subscription.service";
-import { creditService, InsufficientCreditsError } from "../src/services/entitlements/credit.service";
+import {
+    creditService,
+    InsufficientCreditsError,
+} from "../src/services/entitlements/credit.service";
 import { entitlementService } from "../src/services/entitlements/entitlement.service";
 import { __setBillingProviderForTests } from "../src/services/subscription/billing";
 import {
@@ -144,10 +147,7 @@ describe("startTrial", () => {
 describe("checkout and activation", () => {
     it("derives the amount from the plan, never from the caller", async () => {
         const user = await makeUser();
-        const checkout = await subscriptionService.createCheckout(
-            user._id,
-            EPlanCode.HALF_YEARLY,
-        );
+        const checkout = await subscriptionService.createCheckout(user._id, EPlanCode.HALF_YEARLY);
 
         expect(checkout.amountPaise).toBe(399_900);
 
@@ -165,10 +165,7 @@ describe("checkout and activation", () => {
 
     it("activates premium and grants the plan's credits in both buckets", async () => {
         const user = await makeUser();
-        const checkout = await subscriptionService.createCheckout(
-            user._id,
-            EPlanCode.HALF_YEARLY,
-        );
+        const checkout = await subscriptionService.createCheckout(user._id, EPlanCode.HALF_YEARLY);
 
         const sub = await subscriptionService.activatePaid(user._id, {
             razorpay_order_id: checkout.providerOrderId,

@@ -16,7 +16,14 @@ dotenv.config({ path: path.resolve(__dirname, "../.env") });
 import { migrate } from "../src/services/migration/steps/add-hindi-contents.step";
 
 const buildMongoUri = () => {
-    const { MONGO_URI, MONGODB_HOST, MONGODB_PORT, MONGODB_USERNAME, MONGODB_PASSWORD, MONGODB_DATABASE } = process.env;
+    const {
+        MONGO_URI,
+        MONGODB_HOST,
+        MONGODB_PORT,
+        MONGODB_USERNAME,
+        MONGODB_PASSWORD,
+        MONGODB_DATABASE,
+    } = process.env;
     if (MONGO_URI) return MONGO_URI;
     const username = encodeURIComponent(MONGODB_USERNAME || "");
     const password = encodeURIComponent(MONGODB_PASSWORD || "");

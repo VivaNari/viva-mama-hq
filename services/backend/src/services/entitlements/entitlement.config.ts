@@ -91,9 +91,14 @@ export const ENTITLEMENTS: TEntitlementMatrix = {
             access: EAccess.ALLOWED,
             fulfilment: EFulfilment.PAY_PER_SESSION,
         },
-        // Free and unlimited today. Locking it is the one place a non-paying user loses
-        // something they had — without this the premium credit bucket has no value.
-        [ECapability.CONSULTATION_CARE_MANAGER]: LOCKED,
+        // Was LOCKED, which turned a non-paying user away entirely. Now the same
+        // pay-per-session deal as an expert: no credit bucket at this tier, so the fee on
+        // the counsellor's document is charged instead. The premium bucket keeps its
+        // value because a credit still means not paying.
+        [ECapability.CONSULTATION_CARE_MANAGER]: {
+            access: EAccess.ALLOWED,
+            fulfilment: EFulfilment.PAY_PER_SESSION,
+        },
     },
 
     [ESubscriptionTier.TRIAL]: {
@@ -118,7 +123,12 @@ export const ENTITLEMENTS: TEntitlementMatrix = {
             access: EAccess.ALLOWED,
             fulfilment: EFulfilment.PAY_PER_SESSION,
         },
-        [ECapability.CONSULTATION_CARE_MANAGER]: LOCKED,
+        // The trial grants no consultation credits of either kind, so both consultation
+        // types behave exactly as they do on FREE.
+        [ECapability.CONSULTATION_CARE_MANAGER]: {
+            access: EAccess.ALLOWED,
+            fulfilment: EFulfilment.PAY_PER_SESSION,
+        },
     },
 
     [ESubscriptionTier.PREMIUM]: {
