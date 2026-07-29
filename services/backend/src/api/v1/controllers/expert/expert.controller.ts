@@ -19,29 +19,12 @@ export class ExpertController {
             throw new Error(messages.USER_FETCH_FAILED);
         }
         try {
-            const experts: IExpert[] = await this.expertService.find({
-                filter: {
-                    isActive: true,
-                },
-                populate: "category",
-            });
+            // Referral scoping lives in the service so the chatbot's expert
+            // suggestions are validated against the exact same list.
+            const filteredExperts: IExpert[] = await this.expertService.getVisibleExperts(
+                String(request.user._id),
+            );
             const user = await UserModel.findById(request.user._id);
-
-            let filteredExperts = experts;
-            if (user?.referred_by_expert_id) {
-                const referredExpert = experts.find(
-                    (e) => String(e._id) === String(user.referred_by_expert_id),
-                );
-
-                if (referredExpert) {
-                    const referredCategory = String(referredExpert.category);
-                    filteredExperts = experts.filter((e) => {
-                        if (String(e._id) === String(user.referred_by_expert_id)) return true;
-                        if (String(e.category) !== referredCategory) return true;
-                        return false;
-                    });
-                }
-            }
 
             const lang = resolveLanguage(request.query?.lang as string, user?.preferred_language);
             sendResponse({

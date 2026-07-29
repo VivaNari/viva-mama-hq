@@ -43,7 +43,7 @@ export const initScheduledJobs = () => {
     });
 
     // 1. Logs Reminders (Every day at 10:00 AM)
-    cron.schedule("0 10 * * *", () => {
+    cron.schedule("19 10 * * *", () => {
         logsReminders();
     });
 

@@ -84,8 +84,19 @@ export interface IMessage {
         nodeId: string;
         optionKey: string;
     } | null;
+    suggestedExperts?: ISuggestedExpert[];
     createdAt: Date;
     updatedAt: Date;
+}
+
+/**
+ * An expert the AI named in its answer, resolved to a real, visible expert so the
+ * app can deep-link straight to their details screen.
+ */
+export interface ISuggestedExpert {
+    expertId: Schema.Types.ObjectId | string;
+    name: string;
+    speciality?: string;
 }
 
 export enum FlowDefinitionStatusEnum {
@@ -323,6 +334,8 @@ export type AILLMResponse = {
     timestamp: number;
     response: Record<string, unknown>;
     nodeType?: FlowNodeType;
+    /** Drives the "Connect" button in the chat bubble. Empty means no button. */
+    suggestedExperts?: ISuggestedExpert[];
 };
 
 export type AnswerData = {
