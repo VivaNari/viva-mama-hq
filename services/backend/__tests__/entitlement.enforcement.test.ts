@@ -5,7 +5,7 @@ import { connectTestDb, closeTestDb, clearTestDb } from "./helpers/db";
 import UserModel from "../src/models/user.model";
 import usageCounterModel from "../src/models/usage-counter.model";
 import { entitlementService } from "../src/services/entitlements/entitlement.service";
-import { ECapability } from "../src/services/entitlements/entitlement.config";
+import { ECapability, ENTITLEMENTS } from "../src/services/entitlements/entitlement.config";
 import {
     EDenialCode,
     EntitlementDeniedError,
@@ -143,11 +143,37 @@ describe("weekly check-in", () => {
         ).rejects.toMatchObject({ code: EDenialCode.LOCKED_FEATURE });
     });
 
-    it("allows exactly one on TRIAL", async () => {
+    // Reads the allowance from ENTITLEMENTS rather than hardcoding it, so retuning the
+    // funnel does not break the test that proves the meter works.
+    it("allows exactly the configured number on TRIAL, then denies", async () => {
+        const limit = ENTITLEMENTS[ESubscriptionTier.TRIAL][ECapability.CHECKIN_WEEKLY].limit!;
         const user = await makeUser(ESubscriptionTier.TRIAL);
-        await entitlementService.consumeCapability(user._id, ECapability.CHECKIN_WEEKLY);
+
+        for (let i = 1; i <= limit; i += 1) {
+            const result = await entitlementService.consumeCapability(
+                user._id,
+                ECapability.CHECKIN_WEEKLY,
+            );
+            expect(result.used).toBe(i);
+        }
+
         await expect(
             entitlementService.consumeCapability(user._id, ECapability.CHECKIN_WEEKLY),
+        ).rejects.toMatchObject({ code: EDenialCode.QUOTA_EXCEEDED });
+    });
+
+    // PERIOD-scoped, so it must not come back at IST midnight the way the AI-chat quota does.
+    it("does not replenish the TRIAL allowance overnight", async () => {
+        const limit = ENTITLEMENTS[ESubscriptionTier.TRIAL][ECapability.CHECKIN_WEEKLY].limit!;
+        const user = await makeUser(ESubscriptionTier.TRIAL);
+
+        for (let i = 0; i < limit; i += 1) {
+            await entitlementService.consumeCapability(user._id, ECapability.CHECKIN_WEEKLY);
+        }
+
+        const tomorrow = new Date(Date.now() + 86_400_000);
+        await expect(
+            entitlementService.consumeCapability(user._id, ECapability.CHECKIN_WEEKLY, tomorrow),
         ).rejects.toMatchObject({ code: EDenialCode.QUOTA_EXCEEDED });
     });
 

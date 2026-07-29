@@ -3,7 +3,6 @@ import { Schema } from "mongoose";
 import flowInstanceModel from "../../models/flowInstance.model";
 import flowResponseModel from "../../models/flowResponse.model";
 import messageModel from "../../models/message.model";
-import conversationModel from "../../models/conversation.model";
 import UserModel from "../../models/user.model";
 
 import {
@@ -45,6 +44,7 @@ import NotificationService from "./notification.service";
 import { getUuid } from "../../utils/commonFunctions/uuid";
 import logger from "../../utils/logger";
 import ChatFlowService from "../chat-system/chat-flow.service";
+import { getOrCreateFlowConversation } from "../chat-system/flow-conversation.service";
 
 /**
  * Question response format
@@ -661,14 +661,15 @@ class WeeklyCheckinService {
             guided: null,
         });
         if (flowInstance.flowSlug === "weekly-checkin-v1") {
-            // 3. Update user's upcoming checkin due days
-            await UserModel.findByIdAndUpdate(userId, {
-                $set: {
-                    "current_weekdays.upcoming_checkin_due_days": 7,
-                },
-            });
+            // Deliberately does NOT touch current_weekdays. The due-day counters are pure
+            // functions of the delivery date now, so completing a check-in cannot change
+            // them. This used to force upcoming_checkin_due_days to 7, which was simply
+            // the wrong number — finishing on day 3 left the dashboard claiming the next
+            // check-in was 7 days away when it was 4 — until the next nightly run
+            // recomputed it. Whether a check-in is outstanding is carried by the
+            // instance's own state, which the line above has just set to COMPLETED.
 
-            // 4. Publish score job with retry
+            // 3. Publish score job with retry
             await this.scorePublisherService.publishScoreJob(
                 userId,
                 flowInstance._id.toString(),
@@ -989,29 +990,15 @@ class WeeklyCheckinService {
     }
 
     /**
-     * Get or create check-in conversation
+     * Get or create the check-in conversation.
+     *
+     * Delegates so the tag and title match every other creation path — this copy used to
+     * title it "Check-in" while the on-demand path used "Weekly Check-in", so which name
+     * a user ended up with depended on which code created her row first.
      */
     private async getOrCreateConversation(user: IUser): Promise<Schema.Types.ObjectId> {
-        let conversation = await conversationModel.findOne({
-            userId: user._id,
-            chatMode: "GUIDED_ONLY",
-            "meta.tags": "check-in",
-        });
-
-        if (!conversation) {
-            conversation = await conversationModel.create({
-                userId: user._id,
-                title: "Check-in",
-                chatMode: "GUIDED_ONLY",
-                lastMessageAt: new Date(),
-                meta: {
-                    channel: "App",
-                    tags: ["check-in"],
-                },
-            });
-        }
-
-        return conversation._id;
+        const conversation = await getOrCreateFlowConversation(user, WEEKLY_CHECKIN_SLUG);
+        return conversation._id as Schema.Types.ObjectId;
     }
 
     // ============================================

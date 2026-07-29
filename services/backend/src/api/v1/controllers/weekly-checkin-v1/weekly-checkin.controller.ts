@@ -7,6 +7,7 @@ import logger from "../../../../utils/logger";
 import { WEEKLY_CHECKIN_SLUG } from "../../../../constants/chat";
 import WeeklyCheckinService from "../../../../services/weekly-checkin-v1/weekly-checkin.service";
 import flowInstanceModel from "../../../../models/flowInstance.model";
+import { FlowInstanceStateEnum } from "../../../../types/chat.types";
 import { ECapability } from "../../../../services/entitlements/entitlement.config";
 import { entitlementService } from "../../../../services/entitlements/entitlement.service";
 import { isEntitlementDenied, sendDenial } from "../../../../middlewares/entitlement.middleware";
@@ -35,7 +36,6 @@ class WeeklyCheckinController {
      */
     startCheckin = async (req: Request, res: Response): Promise<void> => {
         try {
-            console.log("sadasdads");
             const userId = req.user?._id?.toString();
 
             if (!userId) {
@@ -72,12 +72,27 @@ class WeeklyCheckinController {
                     // resume-or-create, so counting every call would mean a trial user
                     // whose app was interrupted burns her single allowance simply by
                     // reopening the check-in she never finished.
-                    const alreadyStarted = await flowInstanceModel.exists({
-                        userId,
-                        postpartumWeek: week,
-                    });
+                    //
+                    // "A row exists" is NOT the test for that: the week job pre-creates
+                    // every check-in in PENDING, so the old `exists({userId, week})` probe
+                    // matched before she had touched anything and the trial's single-use
+                    // quota was never spent at all. It also lacked a flowSlug filter, so
+                    // an onboarding instance for the same week collided with it.
+                    //
+                    // ACTIVE is the real resume signal — validateSSERequest flips
+                    // PENDING -> ACTIVE the first time she opens the flow.
+                    const existing = await flowInstanceModel
+                        .findOne({
+                            userId,
+                            flowSlug: WEEKLY_CHECKIN_SLUG,
+                            postpartumWeek: week,
+                        })
+                        .select("state")
+                        .lean();
 
-                    if (!alreadyStarted) {
+                    const isResume = existing?.state === FlowInstanceStateEnum.ACTIVE;
+
+                    if (!isResume) {
                         await entitlementService.consumeCapability(
                             userId,
                             ECapability.CHECKIN_WEEKLY,
@@ -100,7 +115,6 @@ class WeeklyCheckinController {
             };
 
             const result = await this.weeklyCheckinService.startCheckin(params);
-            console.log("v1", result);
             if (result.success) {
                 res.status(200).json(result);
             } else {
@@ -108,7 +122,6 @@ class WeeklyCheckinController {
                 res.status(statusCode).json(result);
             }
         } catch (error) {
-            console.log("error", error);
             logger.error({ error }, "Error starting weekly check-in");
             res.status(500).json({ error: "Internal server error" });
         }
@@ -157,7 +170,6 @@ class WeeklyCheckinController {
                 freeText,
                 idempotencyKey,
             } = req.body;
-            console.log("nodeId inside controller", nodeId);
 
             if (selectedValues !== undefined && !Array.isArray(selectedValues)) {
                 res.status(400).json({ error: "selectedValues must be an array" });

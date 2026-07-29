@@ -3,7 +3,9 @@ import logger from "../../../../utils/logger";
 import { logsReminders } from "../../../../cron-jobs/logsReminders";
 import { dailyVivaInteraction } from "../../../../cron-jobs/dailyVivaInteraction";
 import { weeklyContentNotification } from "../../../../cron-jobs/weeklyContentNotification";
-import { currentWeekAndPreviousUpcomingDueDaysCalculator } from "../../../../cron-jobs/currentWeekAndPreviousUpcomingDueDaysCalculator";
+import { pregnancyTransition } from "../../../../cron-jobs/pregnancyTransition";
+import { weekProgression } from "../../../../cron-jobs/weekProgression";
+import { checkinNotification } from "../../../../cron-jobs/checkinNotification";
 import { subscriptionLifecycle } from "../../../../cron-jobs/subscriptionLifecycle";
 
 /**
@@ -53,8 +55,14 @@ export const runDailyVivaInteraction = (_req: Request, res: Response): Promise<v
 export const runWeeklyContentNotification = (_req: Request, res: Response): Promise<void> =>
     runJob(res, "weekly-content-notification", weeklyContentNotification);
 
-export const runWeekCalculator = (_req: Request, res: Response): Promise<void> =>
-    runJob(res, "week-calculator", currentWeekAndPreviousUpcomingDueDaysCalculator);
+export const runPregnancyTransition = (_req: Request, res: Response): Promise<void> =>
+    runJob(res, "pregnancy-transition", () => pregnancyTransition());
+
+export const runWeekProgression = (_req: Request, res: Response): Promise<void> =>
+    runJob(res, "week-progression", () => weekProgression());
+
+export const runCheckinNotification = (_req: Request, res: Response): Promise<void> =>
+    runJob(res, "checkin-notification", () => checkinNotification());
 
 export const runSubscriptionLifecycle = (_req: Request, res: Response): Promise<void> =>
     runJob(res, "subscription-lifecycle", () => subscriptionLifecycle());

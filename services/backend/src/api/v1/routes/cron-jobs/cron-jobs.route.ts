@@ -4,7 +4,9 @@ import {
     runLogsReminders,
     runDailyVivaInteraction,
     runWeeklyContentNotification,
-    runWeekCalculator,
+    runPregnancyTransition,
+    runWeekProgression,
+    runCheckinNotification,
     runSubscriptionLifecycle,
 } from "../../controllers/cron-jobs/cron-jobs.controller";
 
@@ -21,7 +23,10 @@ cronJobsRouter.use(cloudSchedulerMiddleware);
 cronJobsRouter.post("/logs-reminders", runLogsReminders);
 cronJobsRouter.post("/daily-viva-interaction", runDailyVivaInteraction);
 cronJobsRouter.post("/weekly-content-notification", runWeeklyContentNotification);
-cronJobsRouter.post("/week-calculator", runWeekCalculator);
+// Ordered as they run nightly: transition, then week rollover, then the evening nudge.
+cronJobsRouter.post("/pregnancy-transition", runPregnancyTransition);
+cronJobsRouter.post("/week-progression", runWeekProgression);
+cronJobsRouter.post("/checkin-notification", runCheckinNotification);
 cronJobsRouter.post("/subscription-lifecycle", runSubscriptionLifecycle);
 
 export default cronJobsRouter;

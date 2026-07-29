@@ -110,3 +110,13 @@ export const RecommendationHistorySchema = new Schema<IRecommendationHistory>(
 
 // Index for querying user history
 RecommendationHistorySchema.index({ userId: 1, createdAt: -1 });
+
+// One score per user per week. A check-in opens once a week and can be completed once, so
+// a second row for the same week always means something ran twice — which is exactly what
+// happened when the score pipeline was both published to Redis AND invoked inline. The
+// gauge hid it (it reads the most recent row) but the progress graph plotted two points on
+// the same week.
+//
+// Existing duplicates must be cleared before this can take effect: Mongo builds indexes in
+// the background and a violation makes the build fail QUIETLY, leaving no constraint at all.
+RecommendationHistorySchema.index({ userId: 1, week: 1 }, { unique: true });

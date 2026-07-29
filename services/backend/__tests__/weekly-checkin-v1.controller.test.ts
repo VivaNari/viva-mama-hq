@@ -26,18 +26,25 @@ jest.mock("../src/utils/logger", () => ({
 }));
 
 /**
- * The controller now checks the user's check-in entitlement before starting one, which
- * needs both a flow-instance lookup and the entitlement service. Both are stubbed here
- * so these stay controller unit tests — the gate's own behaviour is covered against a
- * real database in entitlement.enforcement.test.ts.
+ * The controller checks the user's check-in entitlement before starting one, which needs
+ * both a flow-instance lookup and the entitlement service. Both are stubbed here so these
+ * stay controller unit tests — the gate's own behaviour is covered against a real
+ * database in entitlement.enforcement.test.ts.
  *
- * `exists` returns null by default: "no check-in for this week yet", i.e. a genuinely
- * new check-in, which is the path that spends the allowance.
+ * The lookup reads the instance's STATE, not merely whether a row exists. That
+ * distinction is the whole fix: the week job pre-creates every check-in in PENDING, so an
+ * existence check matched before the user had touched anything and the trial's
+ * single-use quota was never spent. `null` here means "no row yet", which is also a new
+ * check-in, so it spends the allowance.
  */
-const flowInstanceExistsMock = jest.fn().mockResolvedValue(null);
+const flowInstanceFindOneMock = jest.fn().mockResolvedValue(null);
 jest.mock("../src/models/flowInstance.model", () => ({
     __esModule: true,
-    default: { exists: (...args: unknown[]) => flowInstanceExistsMock(...args) },
+    default: {
+        findOne: (...args: unknown[]) => ({
+            select: () => ({ lean: () => flowInstanceFindOneMock(...args) }),
+        }),
+    },
 }));
 
 const consumeCapabilityMock = jest.fn().mockResolvedValue({
@@ -81,6 +88,8 @@ describe("WeeklyCheckinController", () => {
 
     beforeEach(() => {
         jest.clearAllMocks();
+        // clearAllMocks wipes the implementation too; restore the "no instance yet" default.
+        flowInstanceFindOneMock.mockResolvedValue(null);
         controller = new WeeklyCheckinController();
     });
 
@@ -195,6 +204,93 @@ describe("WeeklyCheckinController", () => {
             await controller.startCheckin(req, res);
 
             expect(assertCapabilityMock).toHaveBeenCalled();
+        });
+
+        /**
+         * REGRESSION: the week job pre-creates every check-in in PENDING before the user
+         * has touched it. The gate used to ask `flowInstance.exists({userId, week})`,
+         * which that pre-created row satisfied — so `consumeCapability` was never called
+         * on the normal path and the trial's one-check-in-per-period limit did nothing at
+         * all. A trial user could do a check-in every week, indefinitely.
+         */
+        it("spends the allowance when the week job pre-created the check-in", async () => {
+            flowInstanceFindOneMock.mockResolvedValue({ state: "PENDING" });
+            weeklyCheckinServiceMocks.startCheckin.mockResolvedValue({
+                success: true,
+                message: "ok",
+                data: {
+                    flowInstanceId: "fi-1",
+                    week: 5,
+                    isCompleted: false,
+                    nextQuestion: null,
+                    progress: { answered: 0, total: 3 },
+                },
+            } as WeeklyCheckinResponse);
+            const req = {
+                user: { _id: { toString: () => "user-1" } },
+                body: { week: 5, flowSlug: WEEKLY_CHECKIN_SLUG },
+            } as unknown as Request;
+
+            await controller.startCheckin(req, createMockResponse());
+
+            expect(consumeCapabilityMock).toHaveBeenCalled();
+        });
+
+        /**
+         * The other half of the same fix: resuming a check-in she already started must
+         * not bill her twice. Losing connection mid-flow cannot cost a trial user her
+         * single allowance.
+         */
+        it("does not spend the allowance when resuming an ACTIVE check-in", async () => {
+            flowInstanceFindOneMock.mockResolvedValue({ state: "ACTIVE" });
+            weeklyCheckinServiceMocks.startCheckin.mockResolvedValue({
+                success: true,
+                message: "ok",
+                data: {
+                    flowInstanceId: "fi-1",
+                    week: 5,
+                    isCompleted: false,
+                    nextQuestion: null,
+                    progress: { answered: 1, total: 3 },
+                },
+            } as WeeklyCheckinResponse);
+            const req = {
+                user: { _id: { toString: () => "user-1" } },
+                body: { week: 5, flowSlug: WEEKLY_CHECKIN_SLUG },
+            } as unknown as Request;
+
+            await controller.startCheckin(req, createMockResponse());
+
+            expect(assertCapabilityMock).toHaveBeenCalled();
+            expect(consumeCapabilityMock).not.toHaveBeenCalled();
+        });
+
+        /**
+         * The lookup must be scoped by flow slug. Onboarding instances also carry a
+         * postpartumWeek, so an unscoped query could match one and skip the meter.
+         */
+        it("scopes the instance lookup to the check-in flow", async () => {
+            weeklyCheckinServiceMocks.startCheckin.mockResolvedValue({
+                success: true,
+                message: "ok",
+                data: {
+                    flowInstanceId: "fi-1",
+                    week: 5,
+                    isCompleted: false,
+                    nextQuestion: null,
+                    progress: { answered: 0, total: 3 },
+                },
+            } as WeeklyCheckinResponse);
+            const req = {
+                user: { _id: { toString: () => "user-1" } },
+                body: { week: 5, flowSlug: WEEKLY_CHECKIN_SLUG },
+            } as unknown as Request;
+
+            await controller.startCheckin(req, createMockResponse());
+
+            expect(flowInstanceFindOneMock).toHaveBeenCalledWith(
+                expect.objectContaining({ flowSlug: WEEKLY_CHECKIN_SLUG, postpartumWeek: 5 }),
+            );
         });
 
         it("passes custom flowSlug to the service", async () => {

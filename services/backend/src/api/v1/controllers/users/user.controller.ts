@@ -10,7 +10,7 @@ import recommendationHistoryModel from "../../../../models/recommendation-histor
 import { resolveLanguage } from "../../../../utils/i18n/localizeFlowDefinition";
 import { localizeRecommendationHistory } from "../../../../utils/i18n/localizeRecommendationHistory";
 import { EUserCategory } from "../../../../types/user.types";
-import { calculateUserCurrentWeek } from "../../../../utils/functions/calculateUserCurrentWeek";
+import { calculatePostpartumState } from "../../../../utils/functions/postpartumWeek";
 import expertModel from "../../../../models/expert.model";
 
 // Fields a client is allowed to change through the generic update endpoint.
@@ -190,10 +190,19 @@ export default class UserController {
                     return;
                 }
 
-                const weekAndDays = calculateUserCurrentWeek(new Date(deliveryDate));
-                payload.current_weekdays = weekAndDays;
+                const state = calculatePostpartumState(new Date(deliveryDate));
+
+                // Set each subfield explicitly rather than assigning the whole object:
+                // the due-day counters must move with the new delivery date, and the
+                // helper's `mode` is not a schema field.
+                payload.current_weekdays = {
+                    weeks: state.weeks,
+                    days: state.days,
+                    previous_checkin_due_days: state.previousCheckinDueDays,
+                    upcoming_checkin_due_days: state.upcomingCheckinDueDays,
+                };
                 payload.user_category =
-                    weekAndDays.mode === "pregnancy" ? EUserCategory.NP : EUserCategory.PP;
+                    state.mode === "pregnancy" ? EUserCategory.NP : EUserCategory.PP;
                 payload.onboarding_data.is_not_pragnant_yet = false;
             }
 

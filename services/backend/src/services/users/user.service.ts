@@ -11,6 +11,18 @@ import { recoveryScoreBriefInfo } from "../../constants/recoveryScoreBriefInfo";
 import { significance } from "../../constants/significance";
 import OTPModel from "../../models/opt.model";
 import UserModel from "../../models/user.model";
+import flowInstanceModel from "../../models/flowInstance.model";
+import { WEEKLY_CHECKIN_SLUG } from "../../constants/chat";
+import { FlowInstanceStateEnum } from "../../types/chat.types";
+import { EUserCategory } from "../../types/user.types";
+import {
+    calculatePostpartumState,
+    daysLeftToAnswer,
+    isCheckinEligibleWeek,
+    MAX_CHECKIN_WEEK,
+} from "../../utils/functions/postpartumWeek";
+import { entitlementService } from "../entitlements/entitlement.service";
+import { ESubscriptionTier } from "../../types/subscription.types";
 import { IGoogleLoginPayload, IUser } from "../../types";
 import sendResponse from "../../utils/commonFunctions/sendResponse";
 import { generateJWT } from "../../utils/functions/generateJWT";
@@ -32,24 +44,109 @@ export default class UserService extends BaseService<IUser> {
         super(UserModel);
     }
 
+    /**
+     * The check-in that is open for the user's current week, if any.
+     *
+     * Open means the instance exists and is not finished — PENDING (created by the week
+     * job, never opened) or ACTIVE (started, partly answered). Returns null once she
+     * completes it, which is what flips the dashboard from "complete your check-in" to
+     * "next check-in in N days".
+     */
+    private resolveActiveCheckin = async (
+        user: IUser | null,
+    ): Promise<{ week: number; state: string; daysLeft: number } | null> => {
+        const deliveryDate = user?.onboarding_data?.delivery_date;
+        if (!user || !deliveryDate) return null;
+
+        // Postpartum only, questionnaire finished, and inside the window the start
+        // endpoint will actually accept (weeks 1-52).
+        if (user.user_category !== EUserCategory.PP) return null;
+        if (!user.is_onboarded?.is_questionnaire_completed) return null;
+
+        const state = calculatePostpartumState(deliveryDate as Date);
+        if (!isCheckinEligibleWeek(state)) return null;
+
+        // FREE has no check-in entitlement. resolveTier is date-lazy and reads the
+        // snapshot already on `user`, so this costs no extra query.
+        if (entitlementService.resolveTier(user) === ESubscriptionTier.FREE) return null;
+
+        const instance = await flowInstanceModel
+            .findOne({
+                userId: user._id,
+                flowSlug: WEEKLY_CHECKIN_SLUG,
+                postpartumWeek: state.weeks,
+            })
+            .select("state postpartumWeek")
+            .lean();
+
+        // Already done, or its week lapsed before she got to it.
+        if (
+            instance &&
+            instance.state !== FlowInstanceStateEnum.PENDING &&
+            instance.state !== FlowInstanceStateEnum.ACTIVE
+        ) {
+            return null;
+        }
+
+        // No row yet is still OPEN, not closed. Two real cases reach here: the nightly job
+        // has not run for this week, and — the one that actually costs money — she
+        // upgraded from FREE partway through the week, so no instance was ever created
+        // for her. Reporting null would have left a paying user staring at a disabled
+        // button until midnight. The start endpoint creates the instance on demand.
+        return {
+            week: state.weeks,
+            state: instance?.state ?? FlowInstanceStateEnum.PENDING,
+            daysLeft: daysLeftToAnswer(state),
+        };
+    };
+
+    /**
+     * True once she is past the end of the 52-week programme.
+     *
+     * The app hides the check-in section entirely on this rather than testing the week
+     * number itself — the ceiling lives in one place on the server, so extending the
+     * programme later is a server change, not an app-store release.
+     *
+     * Distinct from `active_checkin === null`, which also means "already done this week"
+     * and should still show the countdown to the next one.
+     */
+    private isCheckinProgrammeOver = (user: IUser | null): boolean => {
+        const deliveryDate = user?.onboarding_data?.delivery_date;
+        if (!user || !deliveryDate || user.user_category !== EUserCategory.PP) return false;
+
+        const state = calculatePostpartumState(deliveryDate as Date);
+        return state.mode === "postpartum" && state.weeks > MAX_CHECKIN_WEEK;
+    };
+
     getUserbyAuthToken = async (req: Request, res: Response) => {
         try {
             if (!req.user) {
                 throw new Error(messages.USER_FETCH_FAILED);
             }
             const user = await UserModel.findById(req.user._id).lean();
-            let np_weeks;
-            if (user?.user_category === "NP") {
-                const now = new Date();
-                const due = new Date(user.onboarding_data.delivery_date as Date);
 
-                const diffMs = due.getTime() - now.getTime();
+            // `np_weeks` is weeks REMAINING until the due date — a different quantity
+            // from the gestational age in current_weekdays.weeks. The NP dashboard reads
+            // it for "your baby is coming in N weeks".
+            //
+            // This used to `return 0` when the due date had passed, which returned from
+            // the handler without ever sending a response: the request simply hung.
+            let np_weeks = 0;
+            const deliveryDate = user?.onboarding_data?.delivery_date;
 
-                if (diffMs <= 0) return 0; // already delivered or due today
-
-                const weeks = diffMs / (1000 * 60 * 60 * 24 * 7);
-                np_weeks = Math.ceil(weeks); // round up (medical-friendly)
+            if (user?.user_category === EUserCategory.NP && deliveryDate) {
+                np_weeks = calculatePostpartumState(deliveryDate as Date).npWeeksRemaining;
             }
+            // Whether a check-in is open right now, and for how much longer.
+            //
+            // The due-day counters alone cannot answer this — they are pure date maths and
+            // say nothing about whether she already completed it. Without this the app can
+            // only guess, which is why the dashboard button was gated on
+            // `upcoming_checkin_due_days === 0` and so unlocked for exactly one day a week
+            // instead of the whole week.
+            const active_checkin = await this.resolveActiveCheckin(user);
+            const checkin_programme_ended = this.isCheckinProgrammeOver(user);
+
             // The app needs the counsellor's fee to render "Pay ₹99" and to open a
             // Razorpay order when the user has no credit. Read from the document rather
             // than shipped as a constant, so changing a rate is a DB edit; the constant
@@ -61,7 +158,7 @@ export default class UserService extends BaseService<IUser> {
 
             sendResponse({
                 data: {
-                    user: { ...user, np_weeks },
+                    user: { ...user, np_weeks, active_checkin, checkin_programme_ended },
                     significance,
                     recoveryScoreBriefInfo,
                     NNWomanRecoveryScoreText,

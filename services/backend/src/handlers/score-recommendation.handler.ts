@@ -5,6 +5,7 @@ import RecommendationHistoryService from "../services/recommendations/recommenda
 import { Indicators } from "../types/score-engine.types";
 import { getFlowQuestionsAndAnswers } from "../utils/getFlowQuestionsAndAnswers";
 import UserModel from "../models/user.model";
+import flowInstanceModel from "../models/flowInstance.model";
 import { FlowLanguageEnum } from "../types/chat.types";
 import { resolveLanguage } from "../utils/i18n/localizeFlowDefinition";
 import { buildHistoryTranslationBundle } from "../utils/i18n/localizeRecommendationHistory";
@@ -23,8 +24,20 @@ export default class ScoreRecommendationHandler {
             const user = await UserModel.findById(userId);
             const lang = resolveLanguage(user?.preferred_language);
 
-            // Calculate Score
-            const scoreResult = await ScoreEngineService.calculateForUser(userId, indicators);
+            // Score against the week these answers were FOR, not the week it is now.
+            // The two diverge whenever the week rolls over between her finishing a
+            // check-in and this job running — she would be graded on the next week's
+            // thresholds and the result filed under the wrong week.
+            const flowInstance = await flowInstanceModel
+                .findById(flowInstanceId)
+                .select("postpartumWeek")
+                .lean();
+
+            const scoreResult = await ScoreEngineService.calculateForUser(
+                userId,
+                indicators,
+                flowInstance?.postpartumWeek,
+            );
             console.log(`Score calculated: ${scoreResult.finalScore} (${scoreResult.zone})`);
             console.log(
                 `scoreResult.categories.physical.invidual`,

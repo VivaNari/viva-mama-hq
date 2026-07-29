@@ -9,7 +9,7 @@
         "test": "NODE_ENV=test jest",
         "dev": "nodemon --exec ts-node src/index.ts",
         "build": "tsc",
-        "cron:core-job": "ts-node src/cron-jobs/currentWeekAndPreviousUpcomingDueDaysCalculator",
+        "cron:week-progression": "ts-node src/cron-jobs/weekProgression",
         "migrate:hindi-translations": "ts-node scripts/add-hindi-translations.ts",
         "migrate:hindi-recommendations": "ts-node scripts/add-hindi-recommendations.ts",
         "migrate:hindi-products": "ts-node scripts/add-hindi-products.ts",

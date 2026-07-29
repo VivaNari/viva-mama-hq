@@ -10,6 +10,7 @@ import {
     ECapability,
     EAccess,
     EFulfilment,
+    EQuotaWindow,
     ENTITLEMENTS,
 } from "../src/services/entitlements/entitlement.config";
 import { IUser } from "../src/types";
@@ -18,6 +19,7 @@ import {
     EPlanCode,
     ESubscriptionStatus,
     ESubscriptionTier,
+    EUsageCounterKey,
 } from "../src/types/subscription.types";
 
 const service = new EntitlementService();
@@ -146,11 +148,27 @@ describe("entitlement matrix", () => {
         expect(ENTITLEMENTS[ESubscriptionTier.PREMIUM][ECapability.AI_CHAT].limit).toBeNull();
     });
 
-    it("locks the weekly check-in on FREE and allows one on TRIAL", () => {
+    // Pins the SHAPE, not the allowance. How many check-ins the trial grants is a funnel
+    // dial that should be tunable without editing a test; what must not change by accident
+    // is that FREE is locked out entirely and TRIAL is metered against a finite,
+    // period-scoped quota rather than being unlimited.
+    it("locks the weekly check-in on FREE and meters it on TRIAL", () => {
         expect(ENTITLEMENTS[ESubscriptionTier.FREE][ECapability.CHECKIN_WEEKLY].access).toBe(
             EAccess.LOCKED,
         );
-        expect(ENTITLEMENTS[ESubscriptionTier.TRIAL][ECapability.CHECKIN_WEEKLY].limit).toBe(1);
+
+        const trial = ENTITLEMENTS[ESubscriptionTier.TRIAL][ECapability.CHECKIN_WEEKLY];
+        expect(trial.access).toBe(EAccess.ALLOWED);
+        expect(typeof trial.limit).toBe("number");
+        expect(trial.limit).toBeGreaterThan(0);
+        // PERIOD, not DAY — one allowance for the whole trial, so it cannot be reset by
+        // waiting for midnight.
+        expect(trial.window).toBe(EQuotaWindow.PERIOD);
+        expect(trial.quotaKey).toBe(EUsageCounterKey.CHECKIN_START);
+
+        expect(
+            ENTITLEMENTS[ESubscriptionTier.PREMIUM][ECapability.CHECKIN_WEEKLY].limit,
+        ).toBeNull();
     });
 
     // Settled product decision: the trial grants no consultation credits, so expert

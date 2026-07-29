@@ -1,3 +1,5 @@
+import { FlowInstanceStateEnum } from "./chat.types";
+
 export type WeeklyCheckinStartParams = {
     userId: string;
     week: number;
@@ -132,13 +134,9 @@ export type CurrentStateResponse = {
 // State Enums
 // ============================================
 
-export enum WeeklyCheckinStateEnum {
-    PENDING = "PENDING",
-    ACTIVE = "ACTIVE",
-    COMPLETED = "COMPLETED",
-    EXPIRED = "EXPIRED",
-    ABORTED = "ABORTED",
-}
+/** Alias of FlowInstanceStateEnum — see the note on WeeklyCheckinState in chat.types.ts. */
+export const WeeklyCheckinStateEnum = FlowInstanceStateEnum;
+export type WeeklyCheckinStateEnum = FlowInstanceStateEnum;
 
 export type WeeklyCheckinValidation = {
     isValid: boolean;

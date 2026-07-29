@@ -46,6 +46,10 @@ import { getUuid } from "../../utils/commonFunctions/uuid";
 import { localizeFlowDefinition, resolveLanguage } from "../../utils/i18n/localizeFlowDefinition";
 import { calculateUserCurrentWeek } from "../../utils/functions/calculateUserCurrentWeek";
 import {
+    calculatePostpartumState,
+    toCurrentWeekdaysUpdate,
+} from "../../utils/functions/postpartumWeek";
+import {
     resolveSelectedOptions,
     resolveSelectedValues,
 } from "../../utils/functions/resolveSelectedOptions";
@@ -1060,40 +1064,36 @@ class ChatFlowService extends BaseService<IFlowDefinition> {
                         user.onboarding_data.delivery_date = expectedDeliveryDate;
                         user.onboarding_data.is_not_pragnant_yet = false;
 
-                        const lmp_week_and_days = calculateUserCurrentWeek(expectedDeliveryDate);
+                        const lmpState = calculatePostpartumState(expectedDeliveryDate);
                         user.user_category =
-                            lmp_week_and_days.mode === "pregnancy"
-                                ? EUserCategory.NP
-                                : EUserCategory.PP;
+                            lmpState.mode === "pregnancy" ? EUserCategory.NP : EUserCategory.PP;
 
                         await UserModel.findOneAndUpdate(
                             { _id: user._id },
-                            { $set: { current_weekdays: lmp_week_and_days } },
+                            { $set: toCurrentWeekdaysUpdate(lmpState) },
                             { new: true },
                         );
                         console.log(
-                            `Saved LMP-derived delivery_date: ${expectedDeliveryDate}, week: ${lmp_week_and_days.weeks}`,
+                            `Saved LMP-derived delivery_date: ${expectedDeliveryDate}, week: ${lmpState.weeks}`,
                         );
                         break;
                     }
 
                     const deliveryDate = new Date(freeText!);
                     user.onboarding_data.delivery_date = deliveryDate;
-                    const user_current_week_and_days = calculateUserCurrentWeek(deliveryDate);
+                    const deliveryState = calculatePostpartumState(deliveryDate);
 
                     user.user_category =
-                        user_current_week_and_days.mode === "pregnancy"
-                            ? EUserCategory.NP
-                            : EUserCategory.PP;
+                        deliveryState.mode === "pregnancy" ? EUserCategory.NP : EUserCategory.PP;
 
                     await UserModel.findOneAndUpdate(
                         { _id: user._id },
-                        { $set: { current_weekdays: user_current_week_and_days } },
+                        { $set: toCurrentWeekdaysUpdate(deliveryState) },
                         { new: true },
                     );
                     user.onboarding_data.is_not_pragnant_yet = false;
                     console.log(
-                        `Saved delivery_date: ${deliveryDate}, week: ${user_current_week_and_days.weeks}`,
+                        `Saved delivery_date: ${deliveryDate}, week: ${deliveryState.weeks}`,
                     );
                     break;
 

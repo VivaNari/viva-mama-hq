@@ -360,12 +360,20 @@ export enum QuestionSourceEnum {
 // Enums
 // ============================================
 
-export enum WeeklyCheckinState {
-    PENDING = "PENDING", // Triggered by cron, not started by user
-    ACTIVE = "ACTIVE", // User started the check-in
-    COMPLETED = "COMPLETED", // User finished
-    EXPIRED = "EXPIRED", // User didn't complete in time (optional)
-}
+/**
+ * Alias of FlowInstanceStateEnum, kept for the check-in call sites that read better
+ * with this name.
+ *
+ * It used to be a separate enum declaring a subset of the same string values, and the two
+ * were mixed inside single expressions (`$in: [WeeklyCheckinState.PENDING,
+ * FlowInstanceStateEnum.ACTIVE]`). Harmless at runtime, but it meant no single list of
+ * legal states existed. There is now exactly one.
+ *
+ * Meaning of each, for a check-in: PENDING = opened by the week job, never touched;
+ * ACTIVE = started, partly answered; COMPLETED = finished; EXPIRED = its week ended first.
+ */
+export const WeeklyCheckinState = FlowInstanceStateEnum;
+export type WeeklyCheckinState = FlowInstanceStateEnum;
 
 export enum WeeklyCheckinErrorType {
     FLOW_NOT_FOUND = "FLOW_NOT_FOUND",
