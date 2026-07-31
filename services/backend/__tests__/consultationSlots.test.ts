@@ -34,10 +34,10 @@ describe("getSlotStartInstant", () => {
             "2026-07-31T03:30:00.000Z", // 09:00 IST
         );
         expect(getSlotStartInstant(date, EPreferredSlot.AFTERNOON).toISOString()).toBe(
-            "2026-07-31T06:31:00.000Z", // 12:01 IST
+            "2026-07-31T06:30:00.000Z", // 12:00 IST
         );
         expect(getSlotStartInstant(date, EPreferredSlot.EVENING).toISOString()).toBe(
-            "2026-07-31T09:31:00.000Z", // 15:01 IST
+            "2026-07-31T09:30:00.000Z", // 15:00 IST
         );
     });
 
@@ -71,7 +71,7 @@ describe("isSlotBookable", () => {
     it("closes every same-day window once the lead time has run out", () => {
         const now = new Date("2026-07-28T14:00:00+05:30"); // 2:00 PM IST
 
-        // 09:00 and 12:01 are behind us; 15:01 is only 61 minutes out, inside the
+        // 09:00 and 12:00 are behind us; 15:00 is only 60 minutes out, inside the
         // two-hour lead the coordinator needs to reach the consultant.
         expect(isSlotBookable(today, EPreferredSlot.MORNING, now)).toBe(false);
         expect(isSlotBookable(today, EPreferredSlot.AFTERNOON, now)).toBe(false);
@@ -171,5 +171,26 @@ describe("isTimeWithinSlot", () => {
         expect(
             isTimeWithinSlot(new Date("2026-07-31T12:01:00+05:30"), date, EPreferredSlot.MORNING),
         ).toBe(false);
+    });
+
+    /**
+     * Characterising current behaviour, not endorsing it. Since the bounds were moved to
+     * 12:00 and 15:00 the windows share their endpoints, and `isTimeWithinSlot` is
+     * inclusive at both ends — so noon validates against MORNING *and* AFTERNOON.
+     *
+     * It also disagrees with PREFERRED_SLOT_LABELS, which reads "9:00 AM – 11:59 AM":
+     * a coordinator shown that label can still confirm 12:00 and be accepted. Harmless
+     * today because this only ever validates a coordinator's own entry, but if the
+     * labels are meant to be authoritative the morning/afternoon ends should become
+     * exclusive rather than the test being taught to expect the overlap.
+     */
+    it("currently accepts a shared boundary for either adjoining window", () => {
+        const noon = new Date("2026-07-31T12:00:00+05:30");
+        expect(isTimeWithinSlot(noon, date, EPreferredSlot.MORNING)).toBe(true);
+        expect(isTimeWithinSlot(noon, date, EPreferredSlot.AFTERNOON)).toBe(true);
+
+        const three = new Date("2026-07-31T15:00:00+05:30");
+        expect(isTimeWithinSlot(three, date, EPreferredSlot.AFTERNOON)).toBe(true);
+        expect(isTimeWithinSlot(three, date, EPreferredSlot.EVENING)).toBe(true);
     });
 });
