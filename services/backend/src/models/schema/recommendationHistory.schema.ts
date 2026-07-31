@@ -104,6 +104,27 @@ export const RecommendationHistorySchema = new Schema<IRecommendationHistory>(
             type: Schema.Types.Mixed,
             default: undefined,
         },
+        // Which flow definition these answers were given against. Needed to turn
+        // the emergency flags below back into display text at read time.
+        flowDefId: {
+            type: Schema.Types.ObjectId,
+            ref: "flow_definitions",
+            default: null,
+        },
+        // Clinically urgent answers from this check-in, as stable ids only — the
+        // node id and the option `value`. The wording shown to the user comes
+        // from the localized flow definition on read, so it follows her language
+        // and any later copy edit. See constants/emergency-answers.ts.
+        emergencyFlags: [
+            {
+                nodeId: { type: String, required: true },
+                optionValue: { type: String, required: true },
+                _id: false,
+            },
+        ],
+        // Set when she dismisses the dashboard alert. Scoped to this row: next
+        // week's check-in gets its own alert whatever she did with this one.
+        alertDismissedAt: { type: Date, default: null },
     },
     { timestamps: true },
 );

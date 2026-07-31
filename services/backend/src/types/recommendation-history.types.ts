@@ -29,6 +29,26 @@ export type IRecommendationHistoryTranslations = Partial<
     Record<FlowLanguage, IRecommendationHistoryTranslationBundle>
 >;
 
+/**
+ * One clinically urgent answer from the check-in, stored as stable ids only.
+ * Display text is resolved from the localized flow definition at read time.
+ */
+export interface IEmergencyFlag {
+    nodeId: string;
+    optionValue: string;
+}
+
+/** The dashboard-facing alert, assembled at read time from `emergencyFlags`. */
+export interface IEmergencyAlert {
+    recommendationHistoryId: string;
+    week: number;
+    concerns: {
+        nodeId: string;
+        indicator: string;
+        answerLabel: string;
+    }[];
+}
+
 export interface IRecommendationHistory {
     userId: Schema.Types.ObjectId | string;
     week: number;
@@ -89,4 +109,13 @@ export interface IRecommendationHistory {
      * text for the requested language; logic fields are never duplicated here.
      */
     translations?: IRecommendationHistoryTranslations;
+    /** Flow definition these answers were given against, for resolving display text. */
+    flowDefId?: Schema.Types.ObjectId | Types.ObjectId | string | null;
+    /** Clinically urgent answers found in this check-in. Empty for most weeks. */
+    emergencyFlags?: IEmergencyFlag[];
+    /**
+     * When the user dismissed this week's alert. Scoped to this row, so next
+     * week's check-in raises its own alert regardless.
+     */
+    alertDismissedAt?: Date | null;
 }

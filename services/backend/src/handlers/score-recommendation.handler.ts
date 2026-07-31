@@ -4,6 +4,7 @@ import RecommendationEngineService from "../services/recommendations/recommendat
 import RecommendationHistoryService from "../services/recommendations/recommendation-history.service";
 import { Indicators } from "../types/score-engine.types";
 import { getFlowQuestionsAndAnswers } from "../utils/getFlowQuestionsAndAnswers";
+import { getEmergencyFlags } from "../utils/getEmergencyFlags";
 import UserModel from "../models/user.model";
 import flowInstanceModel from "../models/flowInstance.model";
 import { FlowLanguageEnum } from "../types/chat.types";
@@ -30,7 +31,7 @@ export default class ScoreRecommendationHandler {
             // thresholds and the result filed under the wrong week.
             const flowInstance = await flowInstanceModel
                 .findById(flowInstanceId)
-                .select("postpartumWeek")
+                .select("postpartumWeek flowDefId")
                 .lean();
 
             const scoreResult = await ScoreEngineService.calculateForUser(
@@ -90,6 +91,17 @@ export default class ScoreRecommendationHandler {
 
             // get the questions and answers by using the flow Response
             const questionsAndAnswers = await getFlowQuestionsAndAnswers(flowInstanceId);
+
+            // Red-flag answers (heavy bleeding, fever, wound discharge, PPD screen)
+            // raise a dismissible alert on her dashboard. Stored as ids; the wording
+            // is resolved from the localized flow definition when the dashboard reads it.
+            const emergencyFlags = await getEmergencyFlags(flowInstanceId);
+            if (emergencyFlags.length > 0) {
+                console.log(
+                    `Emergency answers detected for user ${userId}: ` +
+                        emergencyFlags.map((f) => `${f.nodeId}=${f.optionValue}`).join(", "),
+                );
+            }
 
             // Store History
             await RecommendationHistoryService.createRH({
@@ -153,6 +165,8 @@ export default class ScoreRecommendationHandler {
                 },
                 checkinAnswersDump: questionsAndAnswers,
                 translations,
+                flowDefId: flowInstance?.flowDefId ?? null,
+                emergencyFlags,
             });
             console.log(`Recommendation History saved`);
 

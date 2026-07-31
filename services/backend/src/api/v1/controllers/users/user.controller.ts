@@ -1,4 +1,5 @@
 import { NextFunction, Request, Response } from "express";
+import { Types } from "mongoose";
 import UserService from "../../../../services/users/user.service";
 import { messages } from "../../../../constants/messages";
 import UserModel from "../../../../models/user.model";
@@ -9,6 +10,7 @@ import RecommendationHistoryService from "../../../../services/recommendations/r
 import recommendationHistoryModel from "../../../../models/recommendation-history.model";
 import { resolveLanguage } from "../../../../utils/i18n/localizeFlowDefinition";
 import { localizeRecommendationHistory } from "../../../../utils/i18n/localizeRecommendationHistory";
+import { buildEmergencyAlert } from "../../../../utils/buildEmergencyAlert";
 import { EUserCategory } from "../../../../types/user.types";
 import { calculatePostpartumState } from "../../../../utils/functions/postpartumWeek";
 import expertModel from "../../../../models/expert.model";
@@ -106,16 +108,82 @@ export default class UserController {
                     "week",
                     "tagline",
                     "translations",
+                    "emergencyFlags",
+                    "alertDismissedAt",
+                    "flowDefId",
                 ],
             });
             // Swap the frozen snapshot text to the requested language and strip
             // the internal `translations` blob before sending.
             const localized = instance.map((doc) => localizeRecommendationHistory(doc, lang));
+
+            // Attach the dashboard alert for any red-flag answers in this check-in,
+            // worded from the localized flow definition. The raw flags and the
+            // dismissal timestamp are internal and are stripped, like `translations`.
+            const withAlerts = await Promise.all(
+                localized.map(async (doc, index) => {
+                    const emergencyAlert = await buildEmergencyAlert(
+                        { ...doc, _id: (instance[index] as any)?._id },
+                        lang,
+                    );
+                    const { emergencyFlags, alertDismissedAt, flowDefId, ...rest } = doc as any;
+                    return { ...rest, emergencyAlert };
+                }),
+            );
+
             sendResponse({
-                data: localized,
+                data: withAlerts,
                 statusCode: StatusCodes.OK,
                 success: true,
                 message: messages.RECOMMENDATION_RETRIEVED_SUCCESS,
+                response,
+            });
+        } catch (err) {
+            next(err);
+        }
+    };
+
+    dismissEmergencyAlert = async (
+        request: Request,
+        response: Response,
+        next: NextFunction,
+    ) => {
+        try {
+            if (!request.user) {
+                throw new Error(messages.USER_FETCH_FAILED);
+            }
+
+            const alertId = request.params.id;
+            if (!alertId || !Types.ObjectId.isValid(alertId)) {
+                return sendResponse({
+                    data: null,
+                    statusCode: StatusCodes.BAD_REQUEST,
+                    success: false,
+                    message: messages.EMERGENCY_ALERT_NOT_FOUND,
+                    response,
+                });
+            }
+
+            const dismissed = await recommendationHistoryService.dismissAlert(
+                alertId,
+                String(request.user._id),
+            );
+
+            if (!dismissed) {
+                return sendResponse({
+                    data: null,
+                    statusCode: StatusCodes.NOT_FOUND,
+                    success: false,
+                    message: messages.EMERGENCY_ALERT_NOT_FOUND,
+                    response,
+                });
+            }
+
+            sendResponse({
+                data: { alertDismissedAt: dismissed.alertDismissedAt },
+                statusCode: StatusCodes.OK,
+                success: true,
+                message: messages.EMERGENCY_ALERT_DISMISSED_SUCCESS,
                 response,
             });
         } catch (err) {

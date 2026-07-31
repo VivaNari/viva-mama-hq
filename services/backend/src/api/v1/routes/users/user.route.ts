@@ -28,6 +28,12 @@ userRouter.get(
     userController.getCheckinScoreData,
 );
 
+userRouter.patch(
+    "/dashboard/emergency-alert/:id/dismiss",
+    authMiddleware("header"),
+    userController.dismissEmergencyAlert,
+);
+
 userRouter.put("/user/update-user-data", authMiddleware("header"), userController.updateUserData);
 userRouter.post(
     "/user/map-expert-referral",

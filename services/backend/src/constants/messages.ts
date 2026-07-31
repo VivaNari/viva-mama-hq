@@ -64,6 +64,8 @@ export const messages = {
     SUPPORT_RESOLVED_SUCCESS: "Support resolved successfully",
     SUPPORT_ID_NOT_PROVIDED: "Support id not provided",
     SUPPORT_NOT_FOUND: "Support not found",
+    EMERGENCY_ALERT_DISMISSED_SUCCESS: "Emergency alert dismissed successfully",
+    EMERGENCY_ALERT_NOT_FOUND: "Emergency alert not found",
     MOOD_LOG_SAVED_SUCCESS: "Mood log saved successfully",
     MOOD_LOG_FETCH_SUCCESS: "Mood logs fetched successfully",
     MOOD_LOG_DELETED_SUCCESS: "Mood log deleted successfully",
