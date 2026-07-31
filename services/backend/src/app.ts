@@ -1,6 +1,7 @@
 import cors from "cors";
 import express from "express";
 import router from "./api/v1/routes";
+import adminRouter from "./api/v1/routes/admin/admin.route";
 import childRouter from "./api/v1/routes/childs/child.route";
 import userRouter from "./api/v1/routes/users/user.route";
 import vivaClubRouter from "./api/v1/routes/vivaClub/vivaClub.route";
@@ -43,6 +44,9 @@ app.use("/api/v1", childRouter);
 app.use("/api/v1/viva-club", vivaClubRouter);
 app.use("/api/v1", migrationRouter);
 app.use("/api/v1/internal/jobs", cronJobsRouter);
+// Ahead of the aggregator so its `/admin/experts`-style paths cannot shadow the
+// admin-guarded surface.
+app.use("/api/v1/admin", adminRouter);
 app.use("/api/v1", router);
 
 app.use(errorHandler);

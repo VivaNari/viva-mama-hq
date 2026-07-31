@@ -8,8 +8,6 @@ import {
     CallbackRequestStatusEnum,
     ConsultationTypeEnum,
     IConsultationRequest,
-    IValidateCompleteConsultationParams,
-    IValidateCompleteConsultationParamsError,
     IValidateRequestCallBackParams,
     IValidateRequestCallBackParamsError,
 } from "../../types/consultation.types";
@@ -475,49 +473,23 @@ export class ConsultationService extends BaseService<IConsultationRequest> {
         return updated;
     };
 
-    validateCompleteConsultationParams = async (
-        userId: string,
-        consultationId: string,
-    ): Promise<IValidateCompleteConsultationParamsError | IValidateCompleteConsultationParams> => {
+    /**
+     * Mark a consultation COMPLETED and tell the patient.
+     *
+     * Takes only the consultation id: the caller is an administrator, not the patient,
+     * so the notification target has to come off the booking itself rather than from
+     * whoever is holding the token.
+     */
+    completeConsultation = async (consultationId: string) => {
+        const consultation = await this.findById({ _id: consultationId });
+
+        if (!consultation) {
+            throw new Error(messages.CONSULTATION_NOT_FOUND);
+        }
+
         const userInstance = await this.userService.findById({
-            _id: userId,
+            _id: consultation.userId.toString(),
         });
-
-        if (!userInstance) {
-            return {
-                isValid: false,
-                errorMessage: messages.USER_NOT_FOUND,
-            };
-        }
-
-        const consultationInstance = await this.findById({
-            _id: consultationId,
-        });
-
-        if (!consultationInstance) {
-            return {
-                isValid: false,
-                errorMessage: messages.CONSULTATION_NOT_FOUND,
-            };
-        }
-
-        return {
-            isValid: true,
-            userInstance,
-        };
-    };
-
-    completeConsultation = async (userId: string, consultationId: string) => {
-        const validationResult = await this.validateCompleteConsultationParams(
-            userId,
-            consultationId,
-        );
-
-        if (!validationResult.isValid) {
-            throw new Error(validationResult.errorMessage);
-        }
-
-        const { userInstance } = validationResult;
 
         const updatedConsultationInstance = await this.findByIdAndUpdate({
             _id: consultationId,
@@ -526,16 +498,22 @@ export class ConsultationService extends BaseService<IConsultationRequest> {
             },
         });
 
-        if (userInstance) {
-            await sendPushNotification({
-                token: userInstance.FCM_token,
-                body: notificationMessages.NOTIFICATION_COMPLETE_NOTIFICATION_BODY,
-                data: {
-                    type: "CONSULTATION_COMPLETED",
-                    consultationId: consultationId,
-                },
-                title: notificationMessages.NOTIFICATION_COMPLETE_NOTIFICATION_TITLE,
-            });
+        if (userInstance?.FCM_token) {
+            // Best-effort, same as confirmMeetingTime: the status is already written,
+            // so a dead device token must not fail the administrator's action.
+            try {
+                await sendPushNotification({
+                    token: userInstance.FCM_token,
+                    body: notificationMessages.NOTIFICATION_COMPLETE_NOTIFICATION_BODY,
+                    data: {
+                        type: "CONSULTATION_COMPLETED",
+                        consultationId: consultationId,
+                    },
+                    title: notificationMessages.NOTIFICATION_COMPLETE_NOTIFICATION_TITLE,
+                });
+            } catch (err) {
+                console.error("Complete-consultation push failed (non-fatal)", err);
+            }
         }
 
         return updatedConsultationInstance;
@@ -597,5 +575,96 @@ export class ConsultationService extends BaseService<IConsultationRequest> {
         }
 
         return updated;
+    };
+
+    /**
+     * Paginated listing for the admin panel.
+     *
+     * Deliberately not built on `getPendingConsultations`: that one is scoped to a
+     * single patient and strips the consultant's contact details before responding,
+     * which is exactly the information a coordinator needs in order to arrange the
+     * call. Nothing here is patient-facing.
+     */
+    listForAdmin = async ({
+        page = 1,
+        limit = 10,
+        status,
+        consultationType,
+        search,
+    }: {
+        page?: number;
+        limit?: number;
+        status?: CallbackRequestStatusEnum;
+        consultationType?: ConsultationTypeEnum;
+        search?: string;
+        // Annotated explicitly: the populated `.lean()` result is a structural type
+        // too large for tsc to serialize (TS7056).
+    }): Promise<{
+        items: Record<string, unknown>[];
+        total: number;
+        page: number;
+        limit: number;
+    }> => {
+        const safeLimit = Math.min(Math.max(limit, 1), 100);
+        const safePage = Math.max(page, 1);
+        const skip = (safePage - 1) * safeLimit;
+
+        const filter: Record<string, unknown> = {};
+
+        if (status) {
+            filter.requestStatus = status;
+        }
+        if (consultationType) {
+            filter.consultationType = consultationType;
+        }
+
+        // `consultations` carries no denormalized patient name, so a search has to be
+        // resolved to user ids first. An empty result set short-circuits to zero rows
+        // rather than degrading into an unfiltered listing.
+        if (search?.trim()) {
+            const escaped = search.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+            const rx = new RegExp(escaped, "i");
+            const matchedUsers = await this.userService.find({
+                filter: {
+                    $or: [
+                        { mobile_number: rx },
+                        { email: rx },
+                        { "onboarding_data.preferred_name": rx },
+                    ],
+                },
+                selectedKeys: ["_id"],
+            });
+            filter.userId = { $in: matchedUsers.map((user) => user._id) };
+        }
+
+        const [items, total] = await Promise.all([
+            consultationModel
+                .find(filter)
+                // Nulls sort first in Mongo, so unconfirmed bookings — the ones that
+                // still need a coordinator — surface ahead of settled ones.
+                .sort({ meeting_confirmed_at: 1, preferred_consultation_date: 1 })
+                .skip(skip)
+                .limit(safeLimit)
+                .populate(
+                    "userId",
+                    "user_id email mobile_number country_code onboarding_data.preferred_name profile_picture",
+                )
+                .populate("consultatorId")
+                .lean(),
+            consultationModel.countDocuments(filter),
+        ]);
+
+        return {
+            items: items.map((item) => ({
+                ...item,
+                // Resolved here so the admin client never re-implements slot text.
+                preferred_slot_label: item.preferred_slot
+                    ? PREFERRED_SLOT_LABELS[item.preferred_slot as EPreferredSlot]
+                    : null,
+            })),
+            total,
+            page: safePage,
+            limit: safeLimit,
+        };
     };
 }

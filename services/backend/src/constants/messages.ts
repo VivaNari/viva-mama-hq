@@ -48,6 +48,7 @@ export const messages = {
     EXPERT_SAVED_SUCCESS: "Expert saved successfully",
     EXPERT_FETCH_SUCCESS: "Expert fetched successfully",
     CONSULTATION_COMPLETED_SUCCESS: "Consultation completed successfully",
+    CONSULTATION_UNHANDLED_SUCCESS: "Consultation marked unhandled successfully",
     CONSULTATION_FETCHED_SUCCESS: "Consultation fetched successfully",
     FCM_TOKEN_UPDATED_SUCCESS: "FCM token updated successfully",
     CONSULTATION_ID_NOT_PROVIDED: "Consultation id not provided",
@@ -82,6 +83,14 @@ export const messages = {
     PRODUCT_FETCH_FAILED: "Product not found",
     ANALYTICS_EVENT_RECORDED: "Event recorded",
     ANALYTICS_FUNNEL_FETCHED: "Funnel fetched successfully",
+    // Deliberately identical for "no such account" and "wrong password" — a distinct
+    // message would let anyone enumerate staff accounts.
+    INVALID_CREDENTIALS: "Invalid email or password",
+    ADMIN_ACCESS_DENIED: "Forbidden: administrator access required.",
+    ADMIN_LOGIN_SUCCESS: "Logged in successfully",
+    ADMIN_PROFILE_FETCHED: "Profile fetched successfully",
+    ADMIN_NOT_FOUND: "Administrator not found",
+    CONSULTATIONS_FETCHED_SUCCESS: "Consultations fetched successfully",
 };
 
 export const notificationMessages = {

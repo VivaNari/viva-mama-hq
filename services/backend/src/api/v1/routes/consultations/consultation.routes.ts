@@ -4,7 +4,6 @@ import requestValidator from "../../../../middlewares/requestValidator.middlewar
 import { ConsultationController } from "../../controllers/consultations/consultation.controller";
 import addConsultationRequestValidator, {
     bookWithCreditValidator,
-    confirmMeetingTimeValidator,
 } from "../../validators/consultations/consultation.validator";
 
 const consultationRouter = Router();
@@ -25,24 +24,9 @@ consultationRouter.post(
     requestValidator(bookWithCreditValidator),
     consultationController.bookExpertWithCredit,
 );
-consultationRouter.put(
-    "/admin/consultation/:id/completed",
-    authMiddleware(),
-    consultationController.completeConsultation,
-);
-consultationRouter.put(
-    "/admin/consultation/:id/unhandled",
-    authMiddleware(),
-    consultationController.markUnhandled,
-);
-// Sets the exact 30-minute start agreed with the consultant. This is what unlocks the
-// patient's Join button, five minutes ahead of the call.
-consultationRouter.patch(
-    "/admin/consultation/:id/confirm-time",
-    authMiddleware(),
-    requestValidator(confirmMeetingTimeValidator),
-    consultationController.confirmMeetingTime,
-);
+// The three `/admin/consultation/:id/*` routes that used to live here have moved to
+// api/v1/routes/admin/admin.route.ts. They were guarded by the ordinary user JWT, so
+// any logged-in patient could confirm or cancel anyone's consultation.
 consultationRouter.get(
     "/pending-consultations",
     authMiddleware(),

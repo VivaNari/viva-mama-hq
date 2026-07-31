@@ -1,0 +1,235 @@
+import { NextFunction, Request, Response } from "express";
+import { StatusCodes } from "http-status-codes";
+import { messages } from "../../../../constants/messages";
+import AdminAuthService from "../../../../services/admin/admin-auth.service";
+import { ConsultationService } from "../../../../services/consultations/consultation.service";
+import {
+    CallbackRequestStatusEnum,
+    ConsultationTypeEnum,
+} from "../../../../types/consultation.types";
+import sendResponse from "../../../../utils/commonFunctions/sendResponse";
+
+/**
+ * The shared errorHandler answers everything with a 500, which would make a time
+ * outside the patient's slot indistinguishable from an outage. These are the service
+ * failures that are really the caller's fault, mapped to the status that says so.
+ */
+const clientErrorStatus = (err: unknown): number | null => {
+    if (!(err instanceof Error)) return null;
+
+    // Carries the slot label appended, so match on the prefix.
+    if (err.message.startsWith(messages.CONFIRMED_TIME_OUTSIDE_SLOT)) {
+        return StatusCodes.BAD_REQUEST;
+    }
+    if (err.message === messages.CONSULTATION_NOT_FOUND) {
+        return StatusCodes.NOT_FOUND;
+    }
+    if (err.message === messages.CONSULTATION_ID_NOT_PROVIDED) {
+        return StatusCodes.BAD_REQUEST;
+    }
+
+    return null;
+};
+
+export class AdminController {
+    private adminAuthService: AdminAuthService;
+    private consultationService: ConsultationService;
+
+    constructor() {
+        this.adminAuthService = new AdminAuthService();
+        this.consultationService = new ConsultationService();
+    }
+
+    login = async (request: Request, response: Response, next: NextFunction) => {
+        try {
+            const { email, password } = request.body;
+
+            const result = await this.adminAuthService.login(email, password);
+
+            return sendResponse({
+                data: result,
+                statusCode: StatusCodes.OK,
+                success: true,
+                message: messages.ADMIN_LOGIN_SUCCESS,
+                response,
+            });
+        } catch (err) {
+            // A bad credential is a client error, not a server fault — the shared
+            // errorHandler would turn it into a 500 and the panel could not tell it
+            // apart from an outage.
+            if (err instanceof Error && err.message === messages.INVALID_CREDENTIALS) {
+                return sendResponse({
+                    data: null,
+                    statusCode: StatusCodes.UNAUTHORIZED,
+                    success: false,
+                    message: messages.INVALID_CREDENTIALS,
+                    response,
+                });
+            }
+            return next(err);
+        }
+    };
+
+    /** Lets the panel re-hydrate a session on reload and revalidate a stored token. */
+    getProfile = async (request: Request, response: Response, next: NextFunction) => {
+        try {
+            const admin = await this.adminAuthService.getProfile(request.user._id);
+
+            return sendResponse({
+                data: admin,
+                statusCode: StatusCodes.OK,
+                success: true,
+                message: messages.ADMIN_PROFILE_FETCHED,
+                response,
+            });
+        } catch (err) {
+            return next(err);
+        }
+    };
+
+    listConsultations = async (request: Request, response: Response, next: NextFunction) => {
+        try {
+            const { page, limit, status, consultationType, search } = request.query;
+
+            // Unknown enum values are dropped rather than rejected: a stale bookmark
+            // should show an unfiltered list, not an error.
+            const parsedStatus = Object.values(CallbackRequestStatusEnum).includes(
+                status as CallbackRequestStatusEnum,
+            )
+                ? (status as CallbackRequestStatusEnum)
+                : undefined;
+
+            const parsedType = Object.values(ConsultationTypeEnum).includes(
+                consultationType as ConsultationTypeEnum,
+            )
+                ? (consultationType as ConsultationTypeEnum)
+                : undefined;
+
+            const result = await this.consultationService.listForAdmin({
+                page: Number(page) || 1,
+                limit: Number(limit) || 10,
+                ...(parsedStatus ? { status: parsedStatus } : {}),
+                ...(parsedType ? { consultationType: parsedType } : {}),
+                ...(typeof search === "string" ? { search } : {}),
+            });
+
+            return sendResponse({
+                data: result,
+                totalCount: result.total,
+                statusCode: StatusCodes.OK,
+                success: true,
+                message: messages.CONSULTATIONS_FETCHED_SUCCESS,
+                response,
+            });
+        } catch (err) {
+            return next(err);
+        }
+    };
+
+    /**
+     * Records the exact 30-minute start the coordinator agreed with the consultant,
+     * which is what unlocks the patient's Join button five minutes ahead of the call.
+     */
+    confirmMeetingTime = async (request: Request, response: Response, next: NextFunction) => {
+        try {
+            const { id } = request.params;
+            const { confirmedAt } = request.body;
+
+            if (!id) {
+                throw new Error(messages.CONSULTATION_ID_NOT_PROVIDED);
+            }
+
+            const result = await this.consultationService.confirmMeetingTime(
+                id,
+                new Date(confirmedAt),
+            );
+
+            return sendResponse({
+                data: result,
+                statusCode: StatusCodes.OK,
+                success: true,
+                message: messages.CONSULTATION_TIME_CONFIRMED_SUCCESS,
+                response,
+            });
+        } catch (err) {
+            const status = clientErrorStatus(err);
+            if (status) {
+                return sendResponse({
+                    data: null,
+                    statusCode: status,
+                    success: false,
+                    message: (err as Error).message,
+                    response,
+                });
+            }
+            return next(err);
+        }
+    };
+
+    completeConsultation = async (request: Request, response: Response, next: NextFunction) => {
+        try {
+            const { id } = request.params;
+
+            if (!id) {
+                throw new Error(messages.CONSULTATION_ID_NOT_PROVIDED);
+            }
+
+            const result = await this.consultationService.completeConsultation(id);
+
+            return sendResponse({
+                data: result,
+                statusCode: StatusCodes.OK,
+                success: true,
+                message: messages.CONSULTATION_COMPLETED_SUCCESS,
+                response,
+            });
+        } catch (err) {
+            const status = clientErrorStatus(err);
+            if (status) {
+                return sendResponse({
+                    data: null,
+                    statusCode: status,
+                    success: false,
+                    message: (err as Error).message,
+                    response,
+                });
+            }
+            return next(err);
+        }
+    };
+
+    /** Marks the booking UNHANDLED and refunds the credit if one was spent. */
+    markUnhandled = async (request: Request, response: Response, next: NextFunction) => {
+        try {
+            const { id } = request.params;
+
+            if (!id) {
+                throw new Error(messages.CONSULTATION_ID_NOT_PROVIDED);
+            }
+
+            const result = await this.consultationService.markUnhandled(id);
+
+            return sendResponse({
+                data: result,
+                statusCode: StatusCodes.OK,
+                success: true,
+                message: messages.CONSULTATION_UNHANDLED_SUCCESS,
+                response,
+            });
+        } catch (err) {
+            const status = clientErrorStatus(err);
+            if (status) {
+                return sendResponse({
+                    data: null,
+                    statusCode: status,
+                    success: false,
+                    message: (err as Error).message,
+                    response,
+                });
+            }
+            return next(err);
+        }
+    };
+}
+
+export default AdminController;

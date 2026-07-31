@@ -68,12 +68,3 @@ export type IValidateRequestCallBackParams = {
     userInstance: IUser;
     consultatorInstance: ICareManager;
 };
-
-export type IValidateCompleteConsultationParamsError = {
-    isValid: false;
-    errorMessage: string;
-};
-export type IValidateCompleteConsultationParams = {
-    isValid: true;
-    userInstance: IUser;
-};

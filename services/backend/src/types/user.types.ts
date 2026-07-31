@@ -23,6 +23,11 @@ export enum ESex {
     OTHER = "Other",
 }
 
+export enum EUserRole {
+    USER = "USER",
+    SUPER_ADMIN = "SUPER_ADMIN",
+}
+
 export interface IJWTDecodedUser {
     _id: string;
     email: string | null;
@@ -32,12 +37,19 @@ export interface IJWTDecodedUser {
         is_subscription_completed: boolean;
     };
     user_id: number;
+    // Absent on tokens minted before roles existed. Treat missing as USER.
+    role?: EUserRole;
 }
 
 export interface IUser {
     _id: Schema.Types.ObjectId;
     user_id: number;
     user_category: EUserCategory;
+    role: EUserRole;
+    // bcrypt hash, staff accounts only (they sign in with `email` + this). Optional
+    // because the schema marks it `select: false` — it is absent from every read that
+    // doesn't ask for it by name, and only the admin login path ever does.
+    password?: string | null;
     email: string;
     mobile_number: string | null;
     country_code: string | null;

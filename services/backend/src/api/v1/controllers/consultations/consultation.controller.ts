@@ -117,51 +117,8 @@ export class ConsultationController {
         }
     };
 
-    /** PUT /admin/consultation/:id/unhandled — marks it unhandled and refunds the credit. */
-    markUnhandled = async (request: Request, response: Response, next: NextFunction) => {
-        try {
-            const { id } = request.params;
-            if (!id) {
-                throw new Error(messages.CONSULTATION_ID_NOT_PROVIDED);
-            }
-
-            const result = await this.consultationService.markUnhandled(id);
-
-            sendResponse({
-                data: result,
-                statusCode: StatusCodes.OK,
-                success: true,
-                message: messages.CONSULTATION_COMPLETED_SUCCESS,
-                response,
-            });
-        } catch (err) {
-            next(err);
-        }
-    };
-
-    completeConsultation = async (request: Request, response: Response, next: NextFunction) => {
-        try {
-            const userId = request.user._id;
-            const id = request.params.id as string;
-            if (!id) {
-                throw new Error(messages.CONSULTATION_ID_NOT_PROVIDED);
-            }
-            const consultationInstance = await this.consultationService.completeConsultation(
-                userId,
-                id,
-            );
-
-            sendResponse({
-                data: consultationInstance,
-                statusCode: StatusCodes.OK,
-                success: true,
-                message: messages.CONSULTATION_COMPLETED_SUCCESS,
-                response,
-            });
-        } catch (err) {
-            next(err);
-        }
-    };
+    // markUnhandled / completeConsultation / confirmMeetingTime now live on
+    // AdminController — they are coordinator actions and belong behind the admin guard.
 
     getPendingConsultations = async (request: Request, response: Response, next: NextFunction) => {
         try {
@@ -239,38 +196,6 @@ export class ConsultationController {
                 statusCode: StatusCodes.OK,
                 success: true,
                 message: messages.CONSULTATION_FETCHED_SUCCESS,
-                response,
-            });
-        } catch (err) {
-            next(err);
-        }
-    };
-
-    /**
-     * PATCH /admin/consultation/:id/confirm-time
-     *
-     * Records the exact 30-minute start the coordinator agreed with the consultant, which
-     * is what unlocks the patient's Join button. Manual for now — there is no admin UI.
-     */
-    confirmMeetingTime = async (request: Request, response: Response, next: NextFunction) => {
-        try {
-            const { id } = request.params;
-            const { confirmedAt } = request.body;
-
-            if (!id) {
-                throw new Error(messages.CONSULTATION_ID_NOT_PROVIDED);
-            }
-
-            const result = await this.consultationService.confirmMeetingTime(
-                id,
-                new Date(confirmedAt),
-            );
-
-            sendResponse({
-                data: result,
-                statusCode: StatusCodes.OK,
-                success: true,
-                message: messages.CONSULTATION_TIME_CONFIRMED_SUCCESS,
                 response,
             });
         } catch (err) {

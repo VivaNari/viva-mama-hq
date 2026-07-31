@@ -1,5 +1,5 @@
 import mongoose, { Schema } from "mongoose";
-import { ESex, EUserCategory, IChild, IUser, TUsercategory } from "../../types";
+import { ESex, EUserCategory, EUserRole, IChild, IUser, TUsercategory } from "../../types";
 import { FlowLanguageEnum } from "../../types/chat.types";
 import {
     EBillingMode,
@@ -41,6 +41,20 @@ const userSchema = new Schema<IUser>(
             type: String,
             default: null,
             enum: Object.values(EUserCategory),
+        },
+        role: {
+            type: String,
+            enum: Object.values(EUserRole),
+            default: EUserRole.USER,
+            index: true,
+        },
+        // bcrypt hash, staff accounts only — administrators sign in with their email.
+        // `select: false` keeps it out of every read that doesn't ask for it by name,
+        // including BaseService.find and the admin listing endpoint.
+        password: {
+            type: String,
+            default: null,
+            select: false,
         },
         email: {
             type: String,
@@ -259,6 +273,14 @@ const userSchema = new Schema<IUser>(
     {
         timestamps: true,
     },
+);
+
+// One administrator per email address. Partial rather than plain-unique, and scoped to
+// the SUPER_ADMIN role: patients share the `email` field, many of them sit on null, and
+// a unique index across all of them would reject the second such signup outright.
+userSchema.index(
+    { email: 1 },
+    { unique: true, partialFilterExpression: { role: EUserRole.SUPER_ADMIN } },
 );
 
 userSchema.plugin(AutoIncrement, { inc_field: "user_id" });

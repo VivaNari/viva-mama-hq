@@ -23,7 +23,7 @@ import {
 } from "../../utils/functions/postpartumWeek";
 import { entitlementService } from "../entitlements/entitlement.service";
 import { ESubscriptionTier } from "../../types/subscription.types";
-import { IGoogleLoginPayload, IUser } from "../../types";
+import { EUserRole, IGoogleLoginPayload, IUser } from "../../types";
 import sendResponse from "../../utils/commonFunctions/sendResponse";
 import { generateJWT } from "../../utils/functions/generateJWT";
 import BaseService from "../base.service";
@@ -255,7 +255,12 @@ export default class UserService extends BaseService<IUser> {
             otpDoc.verified = true;
             await otpDoc.save();
 
-            let user = await UserModel.findOne({ mobile_number });
+            // Same exclusion as the Google path: a staff account must never be
+            // reachable through patient login, whatever it happens to hold.
+            let user = await UserModel.findOne({
+                mobile_number,
+                role: { $ne: EUserRole.SUPER_ADMIN },
+            });
 
             if (!user) {
                 user = await UserModel.create({
@@ -318,11 +323,21 @@ export default class UserService extends BaseService<IUser> {
                 updateData.$push = { consents: { $each: consents } };
             }
 
-            const user = await UserModel.findOneAndUpdate({ email: email }, updateData, {
-                upsert: true,
-                new: true,
-                setDefaultsOnInsert: true,
-            });
+            // Staff accounts are keyed on this same `email` field. Without the role
+            // exclusion, signing in here with an administrator's address would resolve
+            // to their document and mint a token carrying role SUPER_ADMIN — the admin
+            // password would be bypassable through Google. Excluded, this upserts a
+            // separate ordinary account instead, which the admin-only partial index on
+            // `email` permits.
+            const user = await UserModel.findOneAndUpdate(
+                { email: email, role: { $ne: EUserRole.SUPER_ADMIN } },
+                updateData,
+                {
+                    upsert: true,
+                    new: true,
+                    setDefaultsOnInsert: true,
+                },
+            );
 
             if (!user) {
                 return res.status(404).json({ message: "User could not be created/found" });
