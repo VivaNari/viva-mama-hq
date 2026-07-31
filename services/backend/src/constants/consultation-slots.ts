@@ -20,9 +20,9 @@ export enum EPreferredSlot {
  * reads these.
  */
 export const PREFERRED_SLOT_LABELS: Record<EPreferredSlot, string> = {
-    [EPreferredSlot.MORNING]: "9:00 AM – 12:00 PM",
-    [EPreferredSlot.AFTERNOON]: "12:01 PM – 3:00 PM",
-    [EPreferredSlot.EVENING]: "3:01 PM – 6:00 PM",
+    [EPreferredSlot.MORNING]: "9:00 AM – 11:59 AM",
+    [EPreferredSlot.AFTERNOON]: "12:00 PM – 2:59 PM",
+    [EPreferredSlot.EVENING]: "3:00 PM – 6:00 PM",
 };
 
 /**
@@ -35,8 +35,8 @@ export const PREFERRED_SLOT_BOUNDS: Record<
     { startMinutes: number; endMinutes: number }
 > = {
     [EPreferredSlot.MORNING]: { startMinutes: 9 * 60, endMinutes: 12 * 60 },
-    [EPreferredSlot.AFTERNOON]: { startMinutes: 12 * 60 + 1, endMinutes: 15 * 60 },
-    [EPreferredSlot.EVENING]: { startMinutes: 15 * 60 + 1, endMinutes: 18 * 60 },
+    [EPreferredSlot.AFTERNOON]: { startMinutes: 12 * 60, endMinutes: 15 * 60 },
+    [EPreferredSlot.EVENING]: { startMinutes: 15 * 60, endMinutes: 18 * 60 },
 };
 
 /** The Join button unlocks this many minutes before the confirmed start. */

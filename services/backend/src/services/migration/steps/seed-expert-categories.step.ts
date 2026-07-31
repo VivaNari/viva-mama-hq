@@ -173,6 +173,35 @@ export const EXPERT_CATEGORY_SEED: CategorySeed[] = [
         },
     },
     {
+        key: EExpertCategory.COUNSELLING_PSYCHOLOGIST,
+        name: "Counselling Psychologist",
+        description:
+            "For talking things through - relationships, decisions and everyday stress, in a space that's just yours.",
+        coveredAreas: [
+            "Relationship or marriage difficulties",
+            "Tension with in-laws or family",
+            "Loneliness or lack of support at home",
+            "Guilt, self-doubt or loss of confidence",
+            "Difficult decisions about work, family or motherhood",
+            "Grief, pregnancy loss or a difficult birth experience",
+        ],
+        translations: {
+            hi: {
+                name: "परामर्श मनोवैज्ञानिक",
+                description:
+                    "मन की बात कहने के लिए — रिश्ते, फैसले और रोज़मर्रा का तनाव, ऐसी जगह जो सिर्फ आपकी है।",
+                coveredAreas: [
+                    "रिश्तों या वैवाहिक जीवन में कठिनाइयां",
+                    "ससुराल या परिवार के साथ तनाव",
+                    "अकेलापन या घर में सहारे की कमी",
+                    "अपराधबोध, आत्म-संदेह या आत्मविश्वास में कमी",
+                    "काम, परिवार या मातृत्व से जुड़े कठिन फैसले",
+                    "शोक, गर्भ का नुकसान या कठिन प्रसव का अनुभव",
+                ],
+            },
+        },
+    },
+    {
         key: EExpertCategory.PSYCHIATRIST,
         name: "Psychiatrist",
         description:
