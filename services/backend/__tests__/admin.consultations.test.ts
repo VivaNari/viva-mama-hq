@@ -294,7 +294,10 @@ describe("admin surface", () => {
             expect(reloaded?.meeting_confirmed_at?.toISOString()).toBe(confirmedAt);
         });
 
-        it("refuses a time outside the booked slot and leaves the record untouched", async () => {
+        // 16:00 IST — EVENING, not the MORNING the patient requested.
+        const OUTSIDE_SLOT_AT = "2030-01-15T10:30:00.000Z";
+
+        it("holds a time outside the requested slot until the caller acknowledges it", async () => {
             await seedAdmin();
             const patient = await seedPatient();
             const consultation = await seedMorningConsultation(
@@ -302,18 +305,41 @@ describe("admin surface", () => {
             );
             const token = await login();
 
-            // 16:00 IST — EVENING, not the MORNING the patient booked.
             const res = await request(app)
                 .patch(`/api/v1/admin/consultations/${consultation._id}/confirm-time`)
                 .set("Authorization", `Bearer ${token}`)
-                .send({ confirmedAt: "2030-01-15T10:30:00.000Z" });
+                .send({ confirmedAt: OUTSIDE_SLOT_AT });
 
-            // 400, not the catch-all 500 — the panel has to be able to tell a rejected
-            // time apart from the server being down.
-            expect(res.status).toBe(400);
-            expect(res.body.message).toContain("9:00 AM");
+            // 409, not 400 — the time is allowed, it just has not been confirmed twice
+            // yet, and the panel has to tell that apart from a real rejection.
+            expect(res.status).toBe(409);
+            expect(res.body.data.requires_confirmation).toBe(true);
+            expect(res.body.data.preferred_slot_label).toBe("9:00 AM – 11:59 AM");
+
+            // The whole point of asking before writing: a mistyped time never reaches
+            // the patient, because nothing was saved and no push went out.
             const reloaded = await consultationModel.findById(consultation._id);
             expect(reloaded?.meeting_confirmed_at).toBeNull();
+        });
+
+        it("writes a time outside the requested slot once acknowledged", async () => {
+            await seedAdmin();
+            const patient = await seedPatient();
+            const consultation = await seedMorningConsultation(
+                patient._id as mongoose.Types.ObjectId,
+            );
+            const token = await login();
+
+            const res = await request(app)
+                .patch(`/api/v1/admin/consultations/${consultation._id}/confirm-time`)
+                .set("Authorization", `Bearer ${token}`)
+                .send({ confirmedAt: OUTSIDE_SLOT_AT, acknowledgeOutsideSlot: true });
+
+            expect(res.status).toBe(200);
+            expect(res.body.data.outside_preferred_slot).toBe(true);
+
+            const reloaded = await consultationModel.findById(consultation._id);
+            expect(reloaded?.meeting_confirmed_at?.toISOString()).toBe(OUTSIDE_SLOT_AT);
         });
 
         it("answers 404 for a consultation that does not exist", async () => {

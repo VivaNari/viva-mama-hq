@@ -12,6 +12,7 @@ import {
     IValidateRequestCallBackParamsError,
 } from "../../types/consultation.types";
 import { sendPushNotification } from "../../utils/sendPushNotification";
+import { OutsideSlotConfirmationRequiredError } from "./consultation.errors";
 import BaseService from "../base.service";
 import { CareManagerService } from "../care-manager/care-manager.service";
 import {
@@ -415,29 +416,40 @@ export class ConsultationService extends BaseService<IConsultationRequest> {
      * WhatsApp and reports it back, and setting it here is what unlocks the patient's
      * Join button five minutes ahead of the call.
      *
-     * The slot check is the reason this is an endpoint rather than a hand-edit in Mongo.
-     * A time typed as 10:30 but stored without a timezone lands at 4:00 PM IST, and
-     * nobody would notice until the patient missed the call.
+     * The slot the patient picked is a preference, not a constraint: the coordinator may
+     * confirm any time. The window is still checked, but only to ask once — a time typed
+     * as 10:30 but stored without a timezone lands at 4:00 PM IST, and nobody would
+     * notice until the patient missed the call.
      */
-    confirmMeetingTime = async (consultationId: string, confirmedAt: Date) => {
+    confirmMeetingTime = async (
+        consultationId: string,
+        confirmedAt: Date,
+        acknowledgeOutsideSlot = false,
+    ) => {
         const consultation = await consultationModel.findById(consultationId);
         if (!consultation) {
             throw new Error(messages.CONSULTATION_NOT_FOUND);
         }
 
-        if (
+        const preferredSlotLabel = consultation.preferred_slot
+            ? PREFERRED_SLOT_LABELS[consultation.preferred_slot]
+            : null;
+
+        const outsidePreferredSlot = Boolean(
             consultation.preferred_slot &&
             !isTimeWithinSlot(
                 confirmedAt,
                 consultation.preferred_consultation_date,
                 consultation.preferred_slot,
-            )
-        ) {
-            throw new Error(
-                `${messages.CONFIRMED_TIME_OUTSIDE_SLOT} (${
-                    PREFERRED_SLOT_LABELS[consultation.preferred_slot]
-                })`,
-            );
+            ),
+        );
+
+        // Soft guard: nothing is written and no push goes out until the caller confirms
+        // the mismatch is intentional. Deliberately before the update so a mistyped time
+        // never reaches the patient, and deliberately not a hard refusal so a genuinely
+        // rescheduled call still goes through on the second attempt.
+        if (outsidePreferredSlot && !acknowledgeOutsideSlot) {
+            throw new OutsideSlotConfirmationRequiredError(preferredSlotLabel);
         }
 
         const updated = await consultationModel.findByIdAndUpdate(
@@ -470,7 +482,13 @@ export class ConsultationService extends BaseService<IConsultationRequest> {
             }
         }
 
-        return updated;
+        // The flag rides along so the panel can show the confirmation it settled on as
+        // an out-of-window one, rather than having to re-derive the slot bounds itself.
+        return {
+            ...(updated?.toObject() ?? {}),
+            outside_preferred_slot: outsidePreferredSlot,
+            preferred_slot_label: preferredSlotLabel,
+        };
     };
 
     /**

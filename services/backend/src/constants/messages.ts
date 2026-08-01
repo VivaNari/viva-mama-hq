@@ -54,7 +54,8 @@ export const messages = {
     CONSULTATION_ID_NOT_PROVIDED: "Consultation id not provided",
     CONSULTATION_NOT_FOUND: "Consultation not found",
     CONSULTATION_TIME_CONFIRMED_SUCCESS: "Consultation time confirmed successfully",
-    CONFIRMED_TIME_OUTSIDE_SLOT: "The confirmed time falls outside the slot the patient booked",
+    CONFIRMED_TIME_OUTSIDE_SLOT:
+        "This time falls outside the slot the patient requested. Confirm anyway?",
     SLOT_NO_LONGER_BOOKABLE:
         "That time slot is no longer available. Please pick a later slot or another date.",
     BOOKMARK_CREATED_SUCCESS: "Bookmark created successfully",

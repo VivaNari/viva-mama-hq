@@ -30,6 +30,17 @@ export const bookWithCreditValidator = Joi.object({
  */
 export const confirmMeetingTimeValidator = Joi.object({
     confirmedAt: Joi.date().iso().required(),
+    /**
+     * Set by the panel when it re-submits after the coordinator has seen that the time
+     * sits outside the window the patient picked. Absent means "first attempt", which is
+     * what lets the server ask before writing.
+     *
+     * Declared rather than defaulted: `unknown(false)` would reject the acknowledgement
+     * outright if the key were missing here, and requestValidator does not write the
+     * validated value back to `req.body`, so a Joi default would never reach the
+     * controller. The controller coerces the absent case instead.
+     */
+    acknowledgeOutsideSlot: Joi.boolean().optional(),
 }).unknown(false);
 
 export default addConsultationRequestValidator;

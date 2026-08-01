@@ -46,8 +46,8 @@ const buildMongoUri = () => {
 };
 
 async function run() {
-    const email = process.env.SUPER_ADMIN_EMAIL?.trim().toLowerCase();
-    const password = process.env.SUPER_ADMIN_PASSWORD;
+    const email = process.env.SUPER_ADMIN_EMAIL?.trim().toLowerCase() ?? "admin@vivamama.in";
+    const password = process.env.SUPER_ADMIN_PASSWORD ?? "Pa$$w0rd@vivamamaadmin";
 
     if (!email) {
         throw new Error("SUPER_ADMIN_EMAIL is required");

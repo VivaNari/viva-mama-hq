@@ -2,6 +2,7 @@ import { NextFunction, Request, Response } from "express";
 import { StatusCodes } from "http-status-codes";
 import { messages } from "../../../../constants/messages";
 import AdminAuthService from "../../../../services/admin/admin-auth.service";
+import { OutsideSlotConfirmationRequiredError } from "../../../../services/consultations/consultation.errors";
 import { ConsultationService } from "../../../../services/consultations/consultation.service";
 import {
     CallbackRequestStatusEnum,
@@ -10,17 +11,13 @@ import {
 import sendResponse from "../../../../utils/commonFunctions/sendResponse";
 
 /**
- * The shared errorHandler answers everything with a 500, which would make a time
- * outside the patient's slot indistinguishable from an outage. These are the service
- * failures that are really the caller's fault, mapped to the status that says so.
+ * The shared errorHandler answers everything with a 500, which would make a missing
+ * consultation indistinguishable from an outage. These are the service failures that are
+ * really the caller's fault, mapped to the status that says so.
  */
 const clientErrorStatus = (err: unknown): number | null => {
     if (!(err instanceof Error)) return null;
 
-    // Carries the slot label appended, so match on the prefix.
-    if (err.message.startsWith(messages.CONFIRMED_TIME_OUTSIDE_SLOT)) {
-        return StatusCodes.BAD_REQUEST;
-    }
     if (err.message === messages.CONSULTATION_NOT_FOUND) {
         return StatusCodes.NOT_FOUND;
     }
@@ -129,11 +126,15 @@ export class AdminController {
     /**
      * Records the exact 30-minute start the coordinator agreed with the consultant,
      * which is what unlocks the patient's Join button five minutes ahead of the call.
+     *
+     * Any time is allowed. One outside the window the patient picked comes back as a 409
+     * carrying `requires_confirmation`, and the panel re-sends with
+     * `acknowledgeOutsideSlot: true` once the coordinator has confirmed it is deliberate.
      */
     confirmMeetingTime = async (request: Request, response: Response, next: NextFunction) => {
         try {
             const { id } = request.params;
-            const { confirmedAt } = request.body;
+            const { confirmedAt, acknowledgeOutsideSlot } = request.body;
 
             if (!id) {
                 throw new Error(messages.CONSULTATION_ID_NOT_PROVIDED);
@@ -142,6 +143,7 @@ export class AdminController {
             const result = await this.consultationService.confirmMeetingTime(
                 id,
                 new Date(confirmedAt),
+                Boolean(acknowledgeOutsideSlot),
             );
 
             return sendResponse({
@@ -152,6 +154,21 @@ export class AdminController {
                 response,
             });
         } catch (err) {
+            // Not a validation failure — the write is held, not refused, so the payload
+            // has to tell the panel what to re-send rather than just what went wrong.
+            if (err instanceof OutsideSlotConfirmationRequiredError) {
+                return sendResponse({
+                    data: {
+                        requires_confirmation: true,
+                        preferred_slot_label: err.preferredSlotLabel,
+                    },
+                    statusCode: StatusCodes.CONFLICT,
+                    success: false,
+                    message: err.message,
+                    response,
+                });
+            }
+
             const status = clientErrorStatus(err);
             if (status) {
                 return sendResponse({
