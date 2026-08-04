@@ -12,6 +12,7 @@ import sendResponse from "../../../../utils/commonFunctions/sendResponse";
 import { resolveLanguage } from "../../../../utils/i18n/localizeFlowDefinition";
 import { isEntitlementDenied, sendDenial } from "../../../../middlewares/entitlement.middleware";
 import { InsufficientCreditsError } from "../../../../services/entitlements/credit.service";
+import { ExpertBookingError } from "../../../../services/consultations/consultation.errors";
 import {
     EDenialCode,
     EntitlementDeniedError,
@@ -111,6 +112,17 @@ export class ConsultationController {
             });
         } catch (err) {
             if (isEntitlementDenied(err)) return sendDenial(err, response);
+            // Off-panel expert, or an id that names nobody. Neither is a paywall: the
+            // subscription is fine, this expert just cannot be paid for with a credit.
+            if (err instanceof ExpertBookingError) {
+                return sendResponse({
+                    data: { code: err.code },
+                    statusCode: err.statusCode,
+                    success: false,
+                    message: err.message,
+                    response,
+                });
+            }
             if (err instanceof InsufficientCreditsError) {
                 return sendDenial(
                     new EntitlementDeniedError(EDenialCode.NO_CREDITS, {

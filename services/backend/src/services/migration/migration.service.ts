@@ -19,6 +19,7 @@ import { migrate as seedSubscriptionPlans } from "./steps/seed-subscription-plan
 import { migrate as addExpertReferralCodes } from "./steps/add-expert-referral-codes.step";
 import { migrate as seedExpertCategories } from "./steps/seed-expert-categories.step";
 import { migrate as migrateExpertCategoryToRef } from "./steps/migrate-expert-category-to-ref.step";
+import { migrate as addExpertEmpanelment } from "./steps/add-expert-empanelment.step";
 import { migrate as addConsultantContactWhatsapp } from "./steps/add-consultant-contact-whatsapp.step";
 import { migrate as addCareManagerRemuneration } from "./steps/add-care-manager-remuneration.step";
 import { migrate as migrateConsultationOrderToConsultantRef } from "./steps/migrate-consultation-order-to-consultant-ref.step";
@@ -54,6 +55,7 @@ const STEPS: Array<{ name: string; fn: () => Promise<unknown> }> = [
     // Categories must be seeded before experts can be pointed at them.
     { name: "seed-expert-categories", fn: seedExpertCategories },
     { name: "migrate-expert-category-to-ref", fn: migrateExpertCategoryToRef },
+    { name: "add-expert-empanelment", fn: addExpertEmpanelment },
     { name: "add-consultant-contact-whatsapp", fn: addConsultantContactWhatsapp },
     { name: "add-care-manager-remuneration", fn: addCareManagerRemuneration },
     {

@@ -45,6 +45,13 @@ const expertSchema: Schema<IExpert> = new Schema<IExpert>(
             type: Number,
             required: true,
         },
+        // See IExpert.is_empanelled_expert — credits are spendable only on the panel.
+        // Defaults to false so an expert added without thinking about it is off-panel.
+        is_empanelled_expert: {
+            type: Boolean,
+            required: true,
+            default: false,
+        },
         isActive: {
             type: Boolean,
             required: true,

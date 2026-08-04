@@ -33,7 +33,6 @@ class BookConsultationPaymentService extends BaseService<IBookConsultationOrder>
     }
 
     public async createOrder({
-        amount,
         consultantId,
         consultationType,
         date,
@@ -55,8 +54,51 @@ class BookConsultationPaymentService extends BaseService<IBookConsultationOrder>
                 });
             }
 
+            /**
+             * The fee comes from the consultant's document, never from the request.
+             *
+             * `amount` used to be taken straight off the body, which let a client book a
+             * ₹700 gynaecologist for ₹1 — and that hole undoes the whole point of
+             * restricting credits to the panel, since underpaying is simply the cheaper
+             * route to the same consultation. Resolved server-side here for the same
+             * reason subscriptionService.createCheckout resolves price from planCode.
+             *
+             * The request may still carry `amount`; it is ignored rather than rejected,
+             * so app builds that predate this keep working.
+             */
+            const consultant =
+                consultationType === ConsultationTypeEnum.CARE_MANAGER
+                    ? await careManagerModel.findById(consultantId).select("remuneration")
+                    : await expertModel.findById(consultantId).select("remuneration");
+
+            if (!consultant) {
+                return sendResponse({
+                    data: {},
+                    statusCode: StatusCodes.NOT_FOUND,
+                    success: false,
+                    message: messages.CONSULTANT_NOT_FOUND,
+                    response,
+                });
+            }
+
+            const amountPaise = Math.round(Number(consultant.remuneration) * 100);
+
+            // The fee is the server's responsibility now, so the server has to stand
+            // behind it. A counsellor document that predates the remuneration field and
+            // missed the backfill would otherwise send NaN to Razorpay and surface as an
+            // unexplained payment failure.
+            if (!Number.isFinite(amountPaise) || amountPaise <= 0) {
+                return sendResponse({
+                    data: {},
+                    statusCode: StatusCodes.CONFLICT,
+                    success: false,
+                    message: messages.CONSULTANT_FEE_UNAVAILABLE,
+                    response,
+                });
+            }
+
             const options = {
-                amount: amount * 100, // razorpay accepts paisa
+                amount: amountPaise, // razorpay accepts paisa
                 currency: "INR",
                 receipt: "receipt_" + Date.now(),
             };
@@ -69,7 +111,7 @@ class BookConsultationPaymentService extends BaseService<IBookConsultationOrder>
                 user_id: userId,
                 consultant_id: consultantId,
                 consultation_type: consultationType,
-                amount: amount * 100,
+                amount: amountPaise,
                 currency: "INR",
                 status: "created",
                 preferred_consultation_date: date,

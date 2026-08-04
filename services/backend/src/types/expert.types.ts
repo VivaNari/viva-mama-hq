@@ -44,6 +44,18 @@ export interface IExpert extends Document {
     bio: string;
     photograph: string;
     remuneration: number;
+    /**
+     * Whether a subscription consultation credit may be spent on this expert.
+     *
+     * A credit is priced against the in-house session fee. An external specialist
+     * charging several times that would cost more to fulfil than the plan brought in —
+     * six credits at ₹700 exceeds the ₹3,999 half-yearly plan outright. Off-panel
+     * experts stay fully bookable, but pay-per-session only.
+     *
+     * Defaults to false: an expert is off-panel until someone deliberately empanels
+     * them, so a newly added specialist can never quietly start consuming credits.
+     */
+    is_empanelled_expert: boolean;
     isActive: boolean;
     /**
      * Where this expert's booking notifications are sent, with country code and no `+`.

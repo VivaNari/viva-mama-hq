@@ -24,6 +24,8 @@
         "migrate:add-consultant-contact-whatsapp": "ts-node scripts/add-consultant-contact-whatsapp.ts",
         "migrate:add-care-manager-remuneration": "ts-node scripts/add-care-manager-remuneration.ts",
         "migrate:consultation-order-to-consultant-ref": "ts-node scripts/migrate-consultation-order-to-consultant-ref.ts",
+        "migrate:seed-subscription-plans": "ts-node scripts/seed-subscription-plans.ts",
+        "migrate:add-expert-empanelment": "ts-node scripts/add-expert-empanelment.ts",
         "migrate:add-np-category-to-contents": "ts-node scripts/add-np-category-to-contents.ts",
         "migrate:add-np-category-to-products": "ts-node scripts/add-np-category-to-products.ts",
         "migrate:add-np-category": "npm run migrate:add-np-category-to-contents && npm run migrate:add-np-category-to-products",

@@ -26,7 +26,12 @@ export interface IBookConsultationOrder {
 export interface ICreateIBookConsultationOrderPayload {
     consultantId: string;
     consultationType: ConsultationTypeEnum;
-    amount: number;
+    /**
+     * @deprecated Ignored. The fee is resolved from the consultant's `remuneration`, so
+     * a client cannot influence what it is charged. Still accepted on the wire so app
+     * builds that predate the change keep working.
+     */
+    amount?: number;
     date: string;
     preferredSlot: EPreferredSlot;
     userId: string;

@@ -12,7 +12,7 @@ import {
     IValidateRequestCallBackParamsError,
 } from "../../types/consultation.types";
 import { sendPushNotification } from "../../utils/sendPushNotification";
-import { OutsideSlotConfirmationRequiredError } from "./consultation.errors";
+import { ExpertBookingError, OutsideSlotConfirmationRequiredError } from "./consultation.errors";
 import BaseService from "../base.service";
 import { CareManagerService } from "../care-manager/care-manager.service";
 import {
@@ -240,6 +240,18 @@ export class ConsultationService extends BaseService<IConsultationRequest> {
             ECapability.CONSULTATION_EXPERT,
         );
 
+        // Resolved before anything is written. A credit is priced against the in-house
+        // session fee, so spending one on an off-panel specialist charging several times
+        // that costs more to fulfil than the plan brought in. Checking it here rather
+        // than after the spend means there is no consultation and no ledger row to undo.
+        const expertInstance = await expertModel.findById(expertId);
+        if (!expertInstance) {
+            throw new ExpertBookingError("EXPERT_NOT_FOUND");
+        }
+        if (!expertInstance.is_empanelled_expert) {
+            throw new ExpertBookingError("EXPERT_NOT_EMPANELLED");
+        }
+
         const context = await this.getCreditContext(userId);
         if (!context) {
             // FREE and TRIAL have no credit bucket by construction — they are expected
@@ -273,12 +285,12 @@ export class ConsultationService extends BaseService<IConsultationRequest> {
             expiresAt: context.expiresAt,
         });
 
-        // Fetched rather than passed in because this route is entered with an id alone;
-        // the notification needs the expert's name and routing number.
-        const expertInstance = await expertModel.findById(expertId);
+        // `expertInstance` was already resolved above for the empanelment check; the
+        // notification needs its name and routing number, so it is reused rather than
+        // re-queried.
         const userInstance = await this.userService.findById({ _id: userId });
 
-        if (expertInstance && userInstance) {
+        if (userInstance) {
             await this.finalizeBooking({
                 consultation: consultation as any,
                 consultantName: expertInstance.name,

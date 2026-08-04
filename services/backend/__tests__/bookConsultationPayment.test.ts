@@ -176,6 +176,51 @@ describe("createOrder", () => {
     });
 
     /**
+     * The fee is the consultant's, not the caller's. Taking `amount` from the body let a
+     * client book a ₹800 expert for ₹1 — and underpaying is simply the cheaper route to
+     * the same consultation, which would undo the point of restricting credits to the
+     * in-house panel.
+     */
+    it("ignores the amount in the request and charges the expert's fee", async () => {
+        const expert = await makeExpert(); // remuneration: 800
+        const user = await makeUser();
+        mockOrdersCreate.mockResolvedValue({ id: "order_cheat", receipt: "receipt_cheat" });
+
+        await service.createOrder({
+            amount: 1,
+            consultantId: String(expert._id),
+            consultationType: ConsultationTypeEnum.EXPERT,
+            date: futureDate(),
+            preferredSlot: EPreferredSlot.MORNING,
+            userId: String(user._id),
+            response: fakeResponse(),
+        });
+
+        expect(mockOrdersCreate).toHaveBeenCalledWith(expect.objectContaining({ amount: 80_000 }));
+        const order = await bookConsultationOrderModel.findOne({ order_id: "order_cheat" });
+        expect(order!.amount).toBe(80_000);
+    });
+
+    it("answers 404 for a consultant that does not exist", async () => {
+        const user = await makeUser();
+        const response = fakeResponse();
+
+        await service.createOrder({
+            amount: 800,
+            consultantId: "5f0000000000000000000aaa",
+            consultationType: ConsultationTypeEnum.EXPERT,
+            date: futureDate(),
+            preferredSlot: EPreferredSlot.MORNING,
+            userId: String(user._id),
+            response,
+        });
+
+        expect(response.statusCode).toBe(404);
+        expect(mockOrdersCreate).not.toHaveBeenCalled();
+        expect(await bookConsultationOrderModel.countDocuments({})).toBe(0);
+    });
+
+    /**
      * Refused before the payment sheet opens rather than after. Rejecting on verify would
      * mean refunding a captured payment.
      */

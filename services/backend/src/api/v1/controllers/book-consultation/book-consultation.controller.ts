@@ -19,8 +19,11 @@ export default class BookConsultationController {
 
             // `expertId` is still accepted so an app build that predates counsellor
             // payments keeps working; it means the same thing as consultantId.
+            //
+            // `amount` is deliberately not read. The service resolves the fee from the
+            // consultant's document, so a client that sends one is ignored rather than
+            // trusted — and one that sends none is no longer refused.
             const {
-                amount,
                 consultantId,
                 expertId,
                 consultationType = ConsultationTypeEnum.EXPERT,
@@ -31,7 +34,6 @@ export default class BookConsultationController {
             const resolvedConsultantId = consultantId || expertId;
 
             if (
-                !amount ||
                 !resolvedConsultantId ||
                 !date ||
                 !preferredSlot ||
@@ -48,7 +50,6 @@ export default class BookConsultationController {
             }
 
             await this.bookConsultationService.createOrder({
-                amount,
                 consultantId: resolvedConsultantId,
                 consultationType,
                 date,

@@ -31,6 +31,8 @@ import UserModel from "../src/models/user.model";
 import consultationModel from "../src/models/consultation.model";
 import consultationCreditModel from "../src/models/consultation-credit.model";
 import careManagerModel from "../src/models/care-manager.model";
+import expertModel from "../src/models/expert.model";
+import expertCategoryModel from "../src/models/expert-category.model";
 import subscriptionModel from "../src/models/subscription.model";
 import { ConsultationService } from "../src/services/consultations/consultation.service";
 import { creditService } from "../src/services/entitlements/credit.service";
@@ -48,7 +50,42 @@ import { CallbackRequestStatusEnum } from "../src/types/consultation.types";
 jest.setTimeout(120000);
 
 const service = new ConsultationService();
-const EXPERT_ID = "5f0000000000000000000aaa";
+
+/**
+ * A real, empanelled expert, recreated per test because clearTestDb wipes between them.
+ *
+ * This used to be a bare id string with no document behind it. Booking now resolves the
+ * expert up front to check empanelment, so the document has to exist — and every test
+ * below that spends a credit implicitly asserts the expert is on the panel.
+ */
+let EXPERT_ID: string;
+
+/** `key` is unique and enum-constrained, so tests share one category rather than each minting its own. */
+async function ensureCategory() {
+    return expertCategoryModel.findOneAndUpdate(
+        { key: "GYNECOLOGIST" },
+        { $setOnInsert: { key: "GYNECOLOGIST", name: "Gynaecologist", coveredAreas: ["a"] } },
+        { upsert: true, new: true },
+    );
+}
+
+async function makeExpert(overrides: Record<string, unknown> = {}) {
+    const category = await ensureCategory();
+    return expertModel.create({
+        name: "Dr. Anita Rao",
+        speciality: "Gynaecology",
+        category: category._id,
+        yearsOfExperience: 12,
+        photograph: "https://example.com/a.jpg",
+        remuneration: 199,
+        is_empanelled_expert: true,
+        // `referralCode` is unique+sparse but defaults to null, and a sparse index still
+        // indexes an explicit null — so two experts without a code collide. Given one
+        // per expert here to keep that out of these tests.
+        referralCode: `REF${Math.random().toString(36).slice(2, 10)}`,
+        ...overrides,
+    });
+}
 
 /** A premium user with a live subscription and a granted credit bucket. */
 async function premiumUser(credits = { expert: 1, careManager: 1 }) {
@@ -111,7 +148,10 @@ async function makeCareManager() {
 
 beforeAll(connectTestDb);
 afterAll(closeTestDb);
-beforeEach(clearTestDb);
+beforeEach(async () => {
+    await clearTestDb();
+    EXPERT_ID = String((await makeExpert())._id);
+});
 
 describe("book expert with credit", () => {
     it("books and spends exactly one expert credit", async () => {
@@ -186,6 +226,67 @@ describe("book expert with credit", () => {
         expect(results.filter((r) => r === "ok")).toHaveLength(1);
         expect(await creditService.getBalance(user._id, ECreditType.EXPERT)).toBe(0);
         expect(await consultationModel.countDocuments({ userId: user._id })).toBe(1);
+    });
+});
+
+/**
+ * A credit is priced against the in-house session fee. Six of them spent on a ₹700
+ * specialist costs more to fulfil than the ₹3,999 plan brought in, so the external panel
+ * is pay-per-session only — however many credits the user is holding.
+ */
+describe("empanelment", () => {
+    it("refuses an off-panel expert without touching the ledger", async () => {
+        const { user } = await premiumUser();
+        const offPanel = await makeExpert({ remuneration: 700, is_empanelled_expert: false });
+
+        await expect(
+            service.bookExpertWithCredit(String(user._id), String(offPanel._id), new Date()),
+        ).rejects.toMatchObject({ code: "EXPERT_NOT_EMPANELLED", statusCode: 409 });
+
+        // Refused before anything is written: the credit is intact and there is no
+        // half-made booking to clean up.
+        expect(await creditService.getBalances(user._id)).toEqual({ expert: 1, careManager: 1 });
+        expect(await consultationModel.countDocuments({ userId: user._id })).toBe(0);
+    });
+
+    it("refuses an expert id that names nobody", async () => {
+        const { user } = await premiumUser();
+
+        await expect(
+            service.bookExpertWithCredit(String(user._id), "5f0000000000000000000aaa", new Date()),
+        ).rejects.toMatchObject({ code: "EXPERT_NOT_FOUND", statusCode: 404 });
+
+        expect(await creditService.getBalance(user._id, ECreditType.EXPERT)).toBe(1);
+    });
+
+    /**
+     * The flag is the only thing that decides this — an empanelled expert who happens to
+     * charge a lot is still bookable with a credit. Empanelment is a commercial decision
+     * about a named doctor, not something inferred from the fee.
+     */
+    it("allows an empanelled expert regardless of fee", async () => {
+        const { user } = await premiumUser();
+        const pricey = await makeExpert({ remuneration: 700, is_empanelled_expert: true });
+
+        await expect(
+            service.bookExpertWithCredit(String(user._id), String(pricey._id), new Date()),
+        ).resolves.toBeTruthy();
+
+        expect(await creditService.getBalance(user._id, ECreditType.EXPERT)).toBe(0);
+    });
+
+    it("defaults a newly created expert to off-panel", async () => {
+        const created = await expertModel.create({
+            name: "Dr. Unset",
+            speciality: "General",
+            category: (await ensureCategory())!._id,
+            yearsOfExperience: 3,
+            photograph: "https://example.com/u.jpg",
+            remuneration: 500,
+            referralCode: "REFUNSET",
+        });
+
+        expect(created.is_empanelled_expert).toBe(false);
     });
 });
 

@@ -1,4 +1,5 @@
 import { messages } from "../../constants/messages";
+import { StatusCodes } from "http-status-codes";
 
 /**
  * Raised when the coordinator's confirmed time lands outside the window the patient
@@ -18,5 +19,29 @@ export class OutsideSlotConfirmationRequiredError extends Error {
                 : messages.CONFIRMED_TIME_OUTSIDE_SLOT,
         );
         this.name = "OutsideSlotConfirmationRequiredError";
+    }
+}
+
+/**
+ * Raised when a credit booking names an expert it cannot be spent on.
+ *
+ * Deliberately NOT an EntitlementDeniedError. A 402 opens the paywall and asks the user
+ * to subscribe, which is the wrong story here: she is already subscribed and her plan is
+ * working exactly as sold — this one expert is simply off-panel. The app makes the same
+ * distinction in its own UI and never offers the credit route for an off-panel expert,
+ * so this is a backstop rather than a path a user should reach.
+ */
+export class ExpertBookingError extends Error {
+    public readonly statusCode: number;
+
+    constructor(public readonly code: "EXPERT_NOT_FOUND" | "EXPERT_NOT_EMPANELLED") {
+        super(
+            code === "EXPERT_NOT_FOUND"
+                ? messages.EXPERT_FETCH_FAILED
+                : messages.EXPERT_NOT_EMPANELLED,
+        );
+        this.statusCode =
+            code === "EXPERT_NOT_FOUND" ? StatusCodes.NOT_FOUND : StatusCodes.CONFLICT;
+        this.name = "ExpertBookingError";
     }
 }

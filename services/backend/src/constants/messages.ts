@@ -34,6 +34,11 @@ export const messages = {
     USER_FETCHED_SUCCESSFULLY: "User fetched successfully!",
     USER_FETCH_FAILED: "Failed to fetch user!",
     EXPERT_FETCH_FAILED: "Failed to fetch expert!",
+    EXPERT_NOT_EMPANELLED:
+        "This expert sets their own consultation fee, so plan credits cannot be used. Book them pay-per-session instead.",
+    CONSULTANT_NOT_FOUND: "Consultant not found!",
+    CONSULTANT_FEE_UNAVAILABLE:
+        "This consultant's fee is not set up yet. Please try another, or contact support.",
     INTERNAL_SERVER_ERROR: "Internal server error",
     CONTENT_SAVED_SUCCESS: "Content saved successfully",
     CONSULTATION_SAVED_SUCCESS: "Consultation saved successfully",
