@@ -8,6 +8,7 @@ import {
     runWeekProgression,
     runCheckinNotification,
     runSubscriptionLifecycle,
+    runConsultationReminders,
 } from "../../controllers/cron-jobs/cron-jobs.controller";
 
 /**
@@ -28,5 +29,8 @@ cronJobsRouter.post("/pregnancy-transition", runPregnancyTransition);
 cronJobsRouter.post("/week-progression", runWeekProgression);
 cronJobsRouter.post("/checkin-notification", runCheckinNotification);
 cronJobsRouter.post("/subscription-lifecycle", runSubscriptionLifecycle);
+// The only sub-daily schedule: every 5 minutes, for the 1-hour and 15-minute pre-call
+// reminders. Needs its own Cloud Scheduler entry per environment.
+cronJobsRouter.post("/consultation-reminders", runConsultationReminders);
 
 export default cronJobsRouter;

@@ -236,6 +236,8 @@ class BookConsultationPaymentService extends BaseService<IBookConsultationOrder>
                 meeting_link: null,
                 meeting_space_id: null,
                 meeting_confirmed_at: null,
+                // Nothing to remind about until a time is confirmed.
+                reminders_sent: [],
                 // Stamped explicitly so a refund knows to go back through the gateway
                 // rather than the credit ledger. This is the pay-per-session path.
                 paymentMode: EConsultationPaymentMode.PAID,

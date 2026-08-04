@@ -49,6 +49,22 @@ export const JOIN_UNLOCK_LEAD_MINUTES = 5;
 export const JOIN_WINDOW_GRACE_MINUTES = 45;
 
 /**
+ * Minutes before the confirmed start at which to push a reminder. A 5pm call is
+ * reminded at 4pm and 4:45pm.
+ *
+ * Ordered furthest-first only for readability; the job treats them as a set.
+ */
+export const CONSULTATION_REMINDER_OFFSETS_MINUTES = [60, 15];
+
+/**
+ * How late a reminder may still be sent. The job polls every five minutes, so an offset
+ * whose moment has just passed is normal and must still fire — but one missed by an hour
+ * (a deploy, an outage) must not, or the patient gets "starts in 1 hour" while the call
+ * is already underway. Slightly wider than the poll interval to absorb a skipped run.
+ */
+export const CONSULTATION_REMINDER_TOLERANCE_MINUTES = 12;
+
+/**
  * A slot is only bookable if its start is at least this far away, so the coordinator has
  * a realistic gap to reach the consultant before the window opens. In practice this only
  * ever rules out same-day slots.

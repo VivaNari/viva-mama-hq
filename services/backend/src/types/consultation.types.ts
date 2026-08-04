@@ -41,6 +41,19 @@ export interface IConsultationRequest {
      */
     meeting_confirmed_at: Date | null;
     /**
+     * Which pre-call reminder offsets (in minutes before `meeting_confirmed_at`) have
+     * already been pushed.
+     *
+     * The other scheduled jobs dedupe by arithmetic — they run once a day, so
+     * `daysUntil(x) === 3` can only be true on one run. The reminder job runs every five
+     * minutes, where that trick would re-send the same notification repeatedly, so what
+     * has been sent is recorded explicitly instead.
+     *
+     * Cleared whenever the coordinator re-confirms a time, so a rescheduled call re-arms
+     * both reminders.
+     */
+    reminders_sent: number[];
+    /**
      * Whether a credit was spent or the user paid per session. Null means the booking
      * predates the credit system (the care-manager callback was free and ungated), so
      * there is no settlement to record — deliberately not defaulted to PAID, which

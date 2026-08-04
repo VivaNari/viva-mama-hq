@@ -6,6 +6,7 @@ import { logsReminders } from "./logsReminders";
 import { dailyVivaInteraction } from "./dailyVivaInteraction";
 import { weeklyContentNotification } from "./weeklyContentNotification";
 import { subscriptionLifecycle } from "./subscriptionLifecycle";
+import { consultationReminders } from "./consultationReminders";
 import env from "../config/env";
 import logger from "../utils/logger";
 
@@ -60,4 +61,15 @@ export const initScheduledJobs = () => {
     // 02:00 — retire lapsed trials and terms, expire unconsumed credits, send boundary
     // reminders. Access control does not depend on this running; see subscriptionLifecycle.ts.
     schedule("0 2 * * *", subscriptionLifecycle, "subscription-lifecycle");
+
+    // Every 5 minutes — pre-call reminders at 1 hour and 15 minutes before a confirmed
+    // consultation. The only sub-daily job here: the 15-minute reminder cannot be served
+    // by a job that wakes once a day, and the interval is what bounds how late a
+    // reminder can be. See consultationReminders.ts.
+    // To fire it on demand rather than waiting for a tick, run
+    // `npm run job:consultation-reminders`. Pinning this expression to a chosen minute
+    // is not a reliable way to test: the schedule is read once at startup, so an edit
+    // only takes effect after a restart, and a run landing exactly on T-15 sits on the
+    // boundary of "not yet due".
+    schedule("*/5 * * * *", consultationReminders, "consultation-reminders");
 };

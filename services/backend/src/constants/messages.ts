@@ -107,4 +107,15 @@ export const notificationMessages = {
     CONSULTATION_TIME_CONFIRMED_TITLE: "Your consultation time is confirmed",
     CONSULTATION_TIME_CONFIRMED_BODY: (time: string) =>
         `Your call is confirmed for ${time}. Join from the app 5 minutes before.`,
+    /**
+     * Pre-call reminders. The copy names the consultant and the clock time rather than
+     * the offset — "in 15 minutes" is useless on a notification read 20 minutes later,
+     * whereas "at 4:45 pm" stays true however long it sits on the lock screen.
+     */
+    CONSULTATION_REMINDER_TITLE: (minutesBefore: number) =>
+        minutesBefore >= 60
+            ? "Your consultation is in an hour"
+            : `Your consultation is in ${minutesBefore} minutes`,
+    CONSULTATION_REMINDER_BODY: (name: string, time: string) =>
+        `Your call with ${name} starts at ${time}. Join from the app.`,
 };

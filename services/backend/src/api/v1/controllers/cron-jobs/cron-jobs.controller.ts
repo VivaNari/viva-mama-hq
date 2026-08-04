@@ -7,6 +7,7 @@ import { pregnancyTransition } from "../../../../cron-jobs/pregnancyTransition";
 import { weekProgression } from "../../../../cron-jobs/weekProgression";
 import { checkinNotification } from "../../../../cron-jobs/checkinNotification";
 import { subscriptionLifecycle } from "../../../../cron-jobs/subscriptionLifecycle";
+import { consultationReminders } from "../../../../cron-jobs/consultationReminders";
 
 /**
  * HTTP entrypoints for the scheduled jobs, invoked by Cloud Scheduler.
@@ -66,3 +67,6 @@ export const runCheckinNotification = (_req: Request, res: Response): Promise<vo
 
 export const runSubscriptionLifecycle = (_req: Request, res: Response): Promise<void> =>
     runJob(res, "subscription-lifecycle", () => subscriptionLifecycle());
+
+export const runConsultationReminders = (_req: Request, res: Response): Promise<void> =>
+    runJob(res, "consultation-reminders", () => consultationReminders());

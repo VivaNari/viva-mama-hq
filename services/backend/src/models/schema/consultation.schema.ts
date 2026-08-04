@@ -53,6 +53,13 @@ const consultationSchema = new Schema<IConsultationRequest>(
             default: null,
             index: true,
         },
+        // Reminder offsets already pushed for this call. See IConsultationRequest —
+        // the five-minute cadence of the reminder job needs explicit sent-state rather
+        // than the arithmetic dedupe the daily jobs rely on.
+        reminders_sent: {
+            type: [Number],
+            default: [],
+        },
         // Null until a booking route sets it explicitly. See IConsultationRequest.
         paymentMode: {
             type: String,

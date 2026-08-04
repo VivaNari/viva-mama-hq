@@ -273,6 +273,8 @@ export class ConsultationService extends BaseService<IConsultationRequest> {
             meeting_link: null,
             meeting_space_id: null,
             meeting_confirmed_at: null,
+            // Nothing to remind about until a time is confirmed.
+            reminders_sent: [],
             paymentMode: null,
             credit_ledger_id: null,
         } as IConsultationRequest);
@@ -385,6 +387,8 @@ export class ConsultationService extends BaseService<IConsultationRequest> {
             meeting_link: null,
             meeting_space_id: null,
             meeting_confirmed_at: null,
+            // Nothing to remind about until a time is confirmed.
+            reminders_sent: [],
             // Filled in by spendCreditOrRollback once the credit is actually spent.
             paymentMode: null,
             credit_ledger_id: null,
@@ -466,7 +470,16 @@ export class ConsultationService extends BaseService<IConsultationRequest> {
 
         const updated = await consultationModel.findByIdAndUpdate(
             consultationId,
-            { $set: { meeting_confirmed_at: confirmedAt } },
+            {
+                $set: {
+                    meeting_confirmed_at: confirmedAt,
+                    // Re-arm both pre-call reminders against the new time. A call moved
+                    // from 3pm to 6pm has already fired its 1-hour reminder for a time
+                    // that no longer exists; without this reset the patient would be
+                    // reminded about the old slot and never about the new one.
+                    reminders_sent: [],
+                },
+            },
             { new: true },
         );
 
