@@ -32,5 +32,18 @@ consultationRouter.get(
     authMiddleware(),
     consultationController.getPendingConsultations,
 );
+// The patient's own booking history, stage-tagged for the Upcoming/Ongoing/Past tabs.
+consultationRouter.get(
+    "/my-consultations",
+    authMiddleware(),
+    consultationController.getMyConsultations,
+);
+// Names the consultant on the post-call rating screen, which is opened from a push
+// payload carrying only the consultation id.
+consultationRouter.get(
+    "/consultations/:consultationId/review-context",
+    authMiddleware(),
+    consultationController.getConsultationReviewContext,
+);
 
 export default consultationRouter;

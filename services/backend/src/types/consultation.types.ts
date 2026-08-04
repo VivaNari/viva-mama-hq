@@ -59,6 +59,22 @@ export enum ConsultationTypeEnum {
     EXPERT = "EXPERT",
 }
 
+/**
+ * Which tab a booking belongs under on the patient's consultation history.
+ *
+ * Derived rather than stored: a booking crosses from UPCOMING to ONGOING purely by the
+ * clock passing its start, with nothing written to the row. Computed server-side so the
+ * app never has to reason about timezones — it just renders the bucket it is given.
+ */
+export enum EConsultationStage {
+    /** Still to happen: not settled, and its start is in the future. */
+    UPCOMING = "UPCOMING",
+    /** Started but never closed off — the coordinator has yet to mark it COMPLETED. */
+    ONGOING = "ONGOING",
+    /** Settled: COMPLETED, or UNHANDLED and refunded. */
+    PAST = "PAST",
+}
+
 export type IValidateRequestCallBackParamsError = {
     isValid: false;
     errorMessage: string;

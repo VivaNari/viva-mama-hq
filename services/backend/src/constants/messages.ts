@@ -38,6 +38,7 @@ export const messages = {
     CONTENT_SAVED_SUCCESS: "Content saved successfully",
     CONSULTATION_SAVED_SUCCESS: "Consultation saved successfully",
     CONSULTATION_REVIEW_SAVED_SUCCESS: "Consultation review saved successfully",
+    CONSULTATION_ALREADY_REVIEWED: "You have already reviewed this consultation",
     CONTENT_FETCH_SUCCESS: "Content fetched successfully",
     PRODUCT_FETCH_SUCCESS: "Product fetched successfully",
     PRODUCT_SAVED_SUCCESS: "Product saved successfully",
@@ -95,7 +96,8 @@ export const messages = {
 };
 
 export const notificationMessages = {
-    NOTIFICATION_COMPLETE_NOTIFICATION_BODY: "Please help us to improve our service",
+    NOTIFICATION_COMPLETE_NOTIFICATION_BODY:
+        "We hope you felt cared for today. Tap to rate your consultation",
     NOTIFICATION_COMPLETE_NOTIFICATION_TITLE: "Your consultation has been completed successfully.",
     CONSULTATION_TIME_CONFIRMED_TITLE: "Your consultation time is confirmed",
     CONSULTATION_TIME_CONFIRMED_BODY: (time: string) =>
