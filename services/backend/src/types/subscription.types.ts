@@ -45,6 +45,12 @@ export enum EBillingProvider {
 }
 
 export enum EPlanCode {
+    /**
+     * Everything a paid plan grants except the consultation credits. Still resolves to
+     * the PREMIUM tier — the difference is the plan's zero credit buckets, not a
+     * capability, so booking falls back to pay-per-session on its own.
+     */
+    LITE = "LITE",
     MONTHLY = "MONTHLY",
     QUARTERLY = "QUARTERLY",
     HALF_YEARLY = "HALF_YEARLY",

@@ -1,8 +1,8 @@
 /**
  * Migration step: seed-subscription-plans.step.ts
  *
- * Seeds the three plans into `subscription_plans`. Upserts on `code`, so re-running
- * refreshes prices and credit counts without duplicating rows.
+ * Seeds the plan catalog into `subscription_plans`. Upserts on `code`, so re-running
+ * adds a newly-listed plan without duplicating or disturbing the existing rows.
  *
  * Credits are stored per bucket rather than as a total that gets halved: an odd total
  * has no well-defined half, and this leaves room to sell an uneven split later without
@@ -17,6 +17,26 @@ import { EPlanCode, ISubscriptionPlan } from "../../../types/subscription.types"
 type PlanSeed = Omit<ISubscriptionPlan, "_id">;
 
 const PLANS: PlanSeed[] = [
+    {
+        code: EPlanCode.LITE,
+        displayName: "Viva Lite",
+        description: "Everything essential, minus 1:1 consultations",
+        amountPaise: 29_900, // ₹299
+        durationDays: 30,
+        // The defining property of this plan. Nothing downstream special-cases it:
+        // `grantForPlan` skips a zero bucket, and both booking flows read
+        // `credits > 0`, so a Lite user simply takes the pay-per-session path.
+        credits: { expert: 0, careManager: 0 },
+        razorpayPlanId: null,
+        isActive: true,
+        sortOrder: 0,
+        translations: {
+            hi: {
+                displayName: "विवा लाइट",
+                description: "सभी ज़रूरी सुविधाएँ, 1:1 परामर्श को छोड़कर",
+            },
+        },
+    },
     {
         code: EPlanCode.MONTHLY,
         displayName: "Monthly",
