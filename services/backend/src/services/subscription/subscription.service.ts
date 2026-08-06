@@ -133,20 +133,20 @@ export class SubscriptionService {
         const user = await UserModel.findById(userId).select("subscription").lean();
         if (!user) throw new SubscriptionError("USER_NOT_FOUND", "User not found", 404);
 
-        const hasAnySubscription = await subscriptionModel.exists({ user_id: userId });
-        if (user.subscription?.hasUsedTrial || hasAnySubscription) {
-            throw new SubscriptionError(
-                "TRIAL_ALREADY_USED",
-                "The free trial has already been used",
-                409,
-            );
-        }
-
         const existing = await this.getCurrent(userId);
         if (existing) {
             throw new SubscriptionError(
                 "SUBSCRIPTION_EXISTS",
                 "An active subscription already exists",
+                409,
+            );
+        }
+
+        const hasAnySubscription = await subscriptionModel.exists({ user_id: userId });
+        if (user.subscription?.hasUsedTrial || hasAnySubscription) {
+            throw new SubscriptionError(
+                "TRIAL_ALREADY_USED",
+                "The free trial has already been used",
                 409,
             );
         }
