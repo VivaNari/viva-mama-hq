@@ -237,6 +237,33 @@ describe("consultationReminders", () => {
         expect(stored!.reminders_sent!.sort()).toEqual([15, 60]);
     });
 
+    /**
+     * Every consultation already in the database predates `reminders_sent`, and the
+     * schema default only applies to new documents. This is why the field needs no
+     * backfill migration: an absent array reads as empty, `$ne` matches a missing field,
+     * and `$addToSet` creates it on first write.
+     */
+    it("handles a document that predates the reminders_sent field", async () => {
+        const user = await makeUser();
+        const expert = await makeExpert();
+        const consultation = await makeConsultation(user._id, expert._id);
+
+        // Strip it the way a pre-migration document would be — the schema default
+        // cannot be avoided at create() time.
+        await consultationModel.collection.updateOne(
+            { _id: consultation._id },
+            { $unset: { reminders_sent: "" } },
+        );
+        const before = await consultationModel.collection.findOne({ _id: consultation._id });
+        expect(before).not.toHaveProperty("reminders_sent");
+
+        const result = await consultationReminders(AT_60_BEFORE);
+
+        expect(result.sent).toBe(1);
+        const stored = await consultationModel.findById(consultation._id).lean();
+        expect(stored!.reminders_sent).toEqual([60]);
+    });
+
     /** Overlapping runs must not double-notify — the $addToSet claim is what decides. */
     it("notifies once when two runs overlap on the same offset", async () => {
         const user = await makeUser();

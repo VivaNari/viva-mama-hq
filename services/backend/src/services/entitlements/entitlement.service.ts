@@ -1,5 +1,6 @@
 import usageCounterModel from "../../models/usage-counter.model";
 import UserModel from "../../models/user.model";
+import subscriptionModel from "../../models/subscription.model";
 import { IUser } from "../../types";
 import {
     ECreditType,
@@ -277,9 +278,10 @@ export class EntitlementService {
         const snapshot = user.subscription as IUserSubscriptionSnapshot | undefined;
         const tier = this.resolveTier({ subscription: snapshot } as IUser, now);
 
-        const [credits, capabilities] = await Promise.all([
+        const [credits, capabilities, hasAnySub] = await Promise.all([
             this.getCreditBalances(userId),
             this.resolveCapabilities(userId, tier, snapshot, now),
+            subscriptionModel.exists({ user_id: userId }),
         ]);
 
         return {
@@ -289,7 +291,7 @@ export class EntitlementService {
             billingMode: snapshot?.billingMode ?? null,
             trialEndAt: snapshot?.trialEndAt ?? null,
             currentPeriodEnd: snapshot?.currentPeriodEnd ?? null,
-            hasUsedTrial: snapshot?.hasUsedTrial ?? false,
+            hasUsedTrial: snapshot?.hasUsedTrial || !!hasAnySub,
             capabilities,
             credits,
         };
