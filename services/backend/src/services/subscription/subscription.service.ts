@@ -373,11 +373,27 @@ export class SubscriptionService {
         }
 
         const now = new Date();
-        const currentPeriodEnd = addDays(now, plan.durationDays);
 
-        // Read before closing: once the trial row is retired we can no longer tell
-        // whether this purchase converted a trial or came from a cold free user.
-        const previousTier = (await this.getCurrent(userId))?.tier ?? null;
+        // Read BEFORE closing — we need the previous row for two things:
+        //  1. The tier, so analytics can record whether this was a trial conversion.
+        //  2. The remaining paid time, so we can roll it forward into the new term.
+        const previous = await this.getCurrent(userId);
+        const previousTier = previous?.tier ?? null;
+
+        // If the user is currently on an active PREMIUM plan with time still remaining,
+        // start counting the new term from their existing end date rather than today.
+        // This means a user who renews 3 days early keeps those 3 days instead of losing
+        // them — the new period simply begins where the old one would have ended.
+        //
+        // Trial days are intentionally NOT rolled over: the trial is free, and carrying
+        // free days into a paid term would be an unintended discount.
+        const isPreviousPremiumActive =
+            previous?.tier === ESubscriptionTier.PREMIUM &&
+            previous?.currentPeriodEnd != null &&
+            previous.currentPeriodEnd > now;
+
+        const baseDate = isPreviousPremiumActive ? previous!.currentPeriodEnd! : now;
+        const currentPeriodEnd = addDays(baseDate, plan.durationDays);
 
         // Buying during a trial ends the trial early rather than stacking a second live
         // row — the partial unique index would reject the insert otherwise.
