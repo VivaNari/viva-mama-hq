@@ -68,6 +68,8 @@ export const messages = {
     BOOKMARK_DELETED_SUCCESS: "Bookmark deleted successfully",
     BOOKMARK_FETCH_SUCCESS: "Bookmark fetched successfully",
     USER_UPDATED_SUCCESS: "User updated successfully",
+    ACCOUNT_DELETED_SUCCESS: "Your account and associated data have been deleted",
+    ACCOUNT_DELETE_FAILED: "Failed to delete the account. Please try again.",
     SUPPORT_CREATED_SUCCESS: "Support created successfully",
     SUPPORT_RESOLVED_SUCCESS: "Support resolved successfully",
     SUPPORT_ID_NOT_PROVIDED: "Support id not provided",

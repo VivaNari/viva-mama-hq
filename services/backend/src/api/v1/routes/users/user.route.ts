@@ -12,6 +12,10 @@ userRouter.get("/user", authMiddleware(), userController.getUserbyAuthToken);
 
 userRouter.put("/user/update-fcm-token", authMiddleware(), userController.updateFCMToken);
 
+// Play's User Data policy requires an in-app account deletion path. Deliberately takes
+// no id — the account deleted is always the one the bearer token authenticates as.
+userRouter.delete("/user/me", authMiddleware("header"), userController.deleteMyAccount);
+
 userRouter.post(
     "/auth/send-otp",
     requestValidator(sentOTPValidator),

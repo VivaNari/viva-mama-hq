@@ -1,6 +1,10 @@
 import { NextFunction, Request, Response } from "express";
 import { Types } from "mongoose";
 import UserService from "../../../../services/users/user.service";
+import {
+    AccountDeletionService,
+    accountDeletionService,
+} from "../../../../services/users/account-deletion.service";
 import { messages } from "../../../../constants/messages";
 import UserModel from "../../../../models/user.model";
 import { IRecommendationHistory } from "../../../../types/recommendation-history.types";
@@ -70,6 +74,38 @@ export default class UserController {
                 statusCode: StatusCodes.OK,
                 success: true,
                 message: messages.FCM_TOKEN_UPDATED_SUCCESS,
+                response: res,
+            });
+        } catch (err) {
+            console.log(err);
+            next(err);
+        }
+    };
+
+    /**
+     * Irreversibly deletes the authenticated user's account and everything derived
+     * from it. Required by Play's User Data policy, which wants an in-app deletion
+     * path as well as the web one linked from the store listing.
+     *
+     * Scoped to `req.user._id` and nothing else — there is deliberately no id
+     * parameter, so this endpoint cannot be pointed at another account.
+     */
+    deleteMyAccount = async (req: Request, res: Response, next: NextFunction) => {
+        try {
+            if (!req.user) {
+                throw new Error(messages.USER_FETCH_FAILED);
+            }
+
+            const report = await accountDeletionService.deleteAccount(req.user._id);
+
+            // The report names the collections cleared and the row counts. It is
+            // returned so the client can log it and so a deletion can be evidenced
+            // later; it contains counts only, never any of the deleted content.
+            sendResponse({
+                data: { deleted: report, retained: AccountDeletionService.RETAINED },
+                statusCode: StatusCodes.OK,
+                success: true,
+                message: messages.ACCOUNT_DELETED_SUCCESS,
                 response: res,
             });
         } catch (err) {
