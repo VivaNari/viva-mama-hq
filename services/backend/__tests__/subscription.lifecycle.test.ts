@@ -17,6 +17,7 @@ import {
     creditService,
     InsufficientCreditsError,
 } from "../src/services/entitlements/credit.service";
+import { ECapability } from "../src/services/entitlements/entitlement.config";
 import { entitlementService } from "../src/services/entitlements/entitlement.service";
 import { __setBillingProviderForTests } from "../src/services/subscription/billing";
 import {
@@ -260,6 +261,158 @@ describe("cancel and expiry", () => {
 
         const fresh = await UserModel.findById(user._id).lean();
         expect(entitlementService.resolveTier(fresh as any)).toBe(ESubscriptionTier.PREMIUM);
+    });
+
+    // The two paths the My Subscription screen depends on. Neither had coverage, and the
+    // app's behaviour is built on both being true.
+    it("refuses to cancel when there is nothing to cancel", async () => {
+        const user = await makeUser();
+
+        // The screen hides its cancel button on a free account, so reaching this means
+        // the client's view of the subscription was stale. It must be an orderly refusal,
+        // not a 500.
+        await expect(subscriptionService.cancel(user._id)).rejects.toMatchObject({
+            code: "NO_ACTIVE_SUBSCRIPTION",
+            statusCode: 404,
+        });
+    });
+
+    it("treats a second cancel as a no-op and does not move the access date", async () => {
+        const user = await makeUser();
+        const checkout = await subscriptionService.createCheckout(user._id, EPlanCode.MONTHLY);
+        await subscriptionService.activatePaid(user._id, {
+            razorpay_order_id: checkout.providerOrderId,
+            razorpay_payment_id: "pay_cancel_twice",
+            razorpay_signature: "sig",
+        });
+
+        const first = await subscriptionService.cancel(user._id);
+        const second = await subscriptionService.cancel(user._id);
+
+        // The app retries a cancel after a network error without knowing whether the
+        // first one landed. A second call must not shorten the access she already has,
+        // nor re-stamp the moment she cancelled.
+        expect(second.status).toBe(ESubscriptionStatus.CANCELLED);
+        expect(second.currentPeriodEnd).toEqual(first.currentPeriodEnd);
+        expect(second.cancelledAt).toEqual(first.cancelledAt);
+        expect(await subscriptionModel.countDocuments({ user_id: user._id })).toBe(1);
+
+        const fresh = await UserModel.findById(user._id).lean();
+        expect(entitlementService.resolveTier(fresh as any)).toBe(ESubscriptionTier.PREMIUM);
+    });
+
+    /**
+     * Cancelling must change what she is *billed*, and nothing about what she can *do*
+     * until the period she paid for runs out. Asserted against the real gates —
+     * getEntitlements, assertCapability, consumeCapability and the credit ledger —
+     * rather than against `resolveTier` alone, because a regression would most likely
+     * arrive as some new check reading `status` instead of the tier.
+     */
+    describe("cancelling does not disturb existing access", () => {
+        const activatePaidPlan = async (userId: any, paymentId: string) => {
+            const checkout = await subscriptionService.createCheckout(userId, EPlanCode.MONTHLY);
+            await subscriptionService.activatePaid(userId, {
+                razorpay_order_id: checkout.providerOrderId,
+                razorpay_payment_id: paymentId,
+                razorpay_signature: "sig",
+            });
+        };
+
+        it("leaves every capability exactly as it was", async () => {
+            const user = await makeUser();
+            await activatePaidPlan(user._id, "pay_caps_before");
+
+            const before = await entitlementService.getEntitlements(user._id);
+            await subscriptionService.cancel(user._id);
+            const after = await entitlementService.getEntitlements(user._id);
+
+            // Whole-object comparison rather than a spot check on one capability: any
+            // future capability is covered automatically, and only `status` is allowed
+            // to differ.
+            expect(after.capabilities).toEqual(before.capabilities);
+            expect(after.tier).toBe(before.tier);
+            expect(after.planCode).toBe(before.planCode);
+            expect(after.currentPeriodEnd).toEqual(before.currentPeriodEnd);
+            expect(after.credits).toEqual(before.credits);
+            expect(after.status).toBe(ESubscriptionStatus.CANCELLED);
+        });
+
+        it("still lets a premium-only feature run, on premium limits", async () => {
+            const user = await makeUser();
+            await activatePaidPlan(user._id, "pay_caps_consume");
+            await subscriptionService.cancel(user._id);
+
+            // The weekly check-in is the capability FREE does not get at all, so it is
+            // the one that proves premium is still in force.
+            await expect(
+                entitlementService.assertCapability(user._id, ECapability.CHECKIN_WEEKLY),
+            ).resolves.toBe(ESubscriptionTier.PREMIUM);
+
+            // Still on the premium allowance, not the free 3-a-day one: the limit stays
+            // null (unlimited), which is also why nothing is metered here.
+            const used = await entitlementService.consumeCapability(
+                user._id,
+                ECapability.AI_CHAT,
+            );
+            expect(used.limit).toBeNull();
+            expect(used.remaining).toBeNull();
+        });
+
+        it("does not touch her consultation credits", async () => {
+            const user = await makeUser();
+            await activatePaidPlan(user._id, "pay_caps_credits");
+
+            const sub = await subscriptionService.cancel(user._id);
+
+            // Granted by the plan, unspent, and still spendable — cancelling is not a
+            // forfeit of what the plan already bought.
+            expect(await creditService.getBalance(user._id, ECreditType.EXPERT)).toBe(1);
+
+            await creditService.consume({
+                userId: user._id,
+                subscriptionId: sub._id,
+                type: ECreditType.EXPERT,
+                consultationId: "5f0000000000000000000042",
+                expiresAt: sub.currentPeriodEnd!,
+            });
+
+            expect(await creditService.getBalance(user._id, ECreditType.EXPERT)).toBe(0);
+        });
+
+        it("drops to FREE once the paid period ends, and not before", async () => {
+            const user = await makeUser();
+            await activatePaidPlan(user._id, "pay_caps_boundary");
+            await subscriptionService.cancel(user._id);
+
+            const fresh = await UserModel.findById(user._id).lean();
+            const periodEnd = fresh!.subscription.currentPeriodEnd!;
+
+            const aMomentBefore = new Date(periodEnd.getTime() - 1000);
+            const aMomentAfter = new Date(periodEnd.getTime() + 1000);
+
+            expect(entitlementService.resolveTier(fresh as any, aMomentBefore)).toBe(
+                ESubscriptionTier.PREMIUM,
+            );
+            // Falls to FREE on the date alone — no cron run involved, so a stalled
+            // lifecycle job can never keep granting access it should not.
+            expect(entitlementService.resolveTier(fresh as any, aMomentAfter)).toBe(
+                ESubscriptionTier.FREE,
+            );
+        });
+
+        it("keeps a cancelled trial on TRIAL until the trial end date", async () => {
+            const user = await makeUser();
+            await subscriptionService.startTrial(user._id);
+
+            const cancelled = await subscriptionService.cancel(user._id);
+            // A trial has no currentPeriodEnd, so the access date has to come from
+            // trialEndAt — the fallback the cancel controller returns as `accessUntil`.
+            expect(cancelled.currentPeriodEnd).toBeNull();
+            expect(cancelled.trialEndAt).not.toBeNull();
+
+            const fresh = await UserModel.findById(user._id).lean();
+            expect(entitlementService.resolveTier(fresh as any)).toBe(ESubscriptionTier.TRIAL);
+        });
     });
 
     it("expires a lapsed trial and drops the user to FREE", async () => {
