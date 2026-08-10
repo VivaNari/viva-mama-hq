@@ -46,6 +46,13 @@ const reportSchema = new Schema<IReport>(
             type: String,
             default: "",
         },
+        // The user turn that produced the reported AI reply. Null for community content,
+        // where the post stands on its own. Kept out of `snapshot` so that field keeps
+        // meaning "the thing being reported" for every target type.
+        contextSnapshot: {
+            type: String,
+            default: null,
+        },
         status: {
             type: String,
             enum: Object.values(EReportStatus),

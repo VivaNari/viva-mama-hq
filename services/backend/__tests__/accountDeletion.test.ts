@@ -18,6 +18,7 @@ import flowResponseModel from "../src/models/flowResponse.model";
 import messageModel from "../src/models/message.model";
 import moodLogModel from "../src/models/mood-log.model";
 import recommendationHistoryModel from "../src/models/recommendation-history.model";
+import reportModel from "../src/models/report.model";
 import subscriptionModel from "../src/models/subscription.model";
 import supportModel from "../src/models/support.model";
 import usageCounterModel from "../src/models/usage-counter.model";
@@ -35,6 +36,7 @@ import {
     ESubscriptionTier,
 } from "../src/types/subscription.types";
 import { EAnalyticsEvent } from "../src/types/analytics.types";
+import { EReportReason, EReportTargetType } from "../src/types/moderation.types";
 import { ConsultationTypeEnum } from "../src/types/consultation.types";
 
 jest.setTimeout(120000);
@@ -203,6 +205,28 @@ describe("AccountDeletionService", () => {
 
         const bystander = await UserModel.findById(bid).select("blockedUsers").lean();
         expect(bystander?.blockedUsers ?? []).toHaveLength(0);
+    });
+
+    // Reports a user filed about Viva AI carry her own conversation text in `snapshot`
+    // and `contextSnapshot`. The coverage guard below detects unswept *collections* by
+    // `ref: "users"`; it cannot notice a new *field* holding personal text inside a
+    // collection that is already swept, so this is asserted directly.
+    it("takes AI reports, and the conversation text inside them, with the account", async () => {
+        const { uid } = await seed();
+
+        await reportModel.create({
+            targetType: EReportTargetType.AI_MESSAGE,
+            targetId: new Types.ObjectId(),
+            targetAuthor: null,
+            reporter: uid,
+            reason: EReportReason.HARMFUL_ADVICE,
+            snapshot: "the reply she flagged",
+            contextSnapshot: "HER OWN HEALTH QUESTION",
+        });
+
+        await service.deleteAccount(uid);
+
+        expect(await reportModel.countDocuments({})).toBe(0);
     });
 
     it("clears inbound referral pointers on the referring account", async () => {

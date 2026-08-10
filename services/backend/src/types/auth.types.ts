@@ -31,6 +31,8 @@ export enum EAuthDenial {
  */
 export enum EAccessDenial {
     DELIVERY_DATE_LOCKED = "DELIVERY_DATE_LOCKED",
+    /** A message id that is not the caller's. Answered as 404, never 403 — see below. */
+    MESSAGE_NOT_YOURS = "MESSAGE_NOT_YOURS",
 }
 
 /** True when a denial code means the caller's identity itself is not established. */

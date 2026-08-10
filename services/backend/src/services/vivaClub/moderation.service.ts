@@ -1,10 +1,13 @@
 import { Model, Types } from "mongoose";
 
+import messageModel from "../../models/message.model";
 import reportModel from "../../models/report.model";
 import UserModel from "../../models/user.model";
 import VivaClubCommentModel from "../../models/vivaClubComment.model";
 import VivaClubPostModel from "../../models/vivaClubPost.model";
+import { MessageRoleEnum, MessageTypeEnum } from "../../types/chat.types";
 import {
+    ACTIONABLE_CONTENT_TYPES,
     AUTO_HIDE_REPORT_THRESHOLD,
     EModerationStatus,
     EReportAction,
@@ -42,11 +45,20 @@ const findContent = async (
 export class ModerationError extends Error {
     constructor(
         message: string,
-        public readonly code: "NOT_FOUND" | "FORBIDDEN" | "UNSUPPORTED",
+        public readonly code: "NOT_FOUND" | "FORBIDDEN" | "UNSUPPORTED" | "RATE_LIMITED",
     ) {
         super(message);
     }
 }
+
+/**
+ * AI reports one user may file per day.
+ *
+ * The unique {targetType, targetId, reporter} index already stops the same message being
+ * reported twice, but nothing stops someone walking their whole history flagging every
+ * reply. A queue a human reads is only useful while a human can keep up with it.
+ */
+export const AI_REPORTS_PER_DAY = 20;
 
 /**
  * Mongo filter for "content a reader is allowed to see".
@@ -90,6 +102,103 @@ export async function invisibleAuthorsFor(userId: unknown): Promise<Types.Object
 }
 
 export class ModerationService {
+    /**
+     * Flag a Viva AI reply.
+     *
+     * Kept apart from `report()` rather than folded into it, because almost none of that
+     * method's reasoning applies here:
+     *
+     *  - **Ownership must be checked, and nothing checks it for free.** `messages.userId`
+     *    is a plain String, not a ref, so the generic path's `target.user` is `undefined`
+     *    and its self-report guard silently passes. Without an explicit check, `snapshot`
+     *    would copy someone else's private health conversation into a collection an
+     *    administrator reads.
+     *  - **The auto-hide threshold is meaningless.** An AI reply is one half of a private
+     *    conversation; no second person can ever report the same message, so counting
+     *    distinct reporters would never reach three and the count would only mislead.
+     *  - **There is no author to record.** `targetAuthor` stays null, which is what makes
+     *    BAN_AUTHOR inapplicable later.
+     *
+     * Every refusal is NOT_FOUND, including "this message is not yours". FORBIDDEN would
+     * confirm the id exists, which is most of what an enumeration attempt wants to learn.
+     */
+    public async reportAiMessage(input: {
+        reporterId: unknown;
+        messageId: string;
+        reason: EReportReason;
+        details?: string | null;
+    }): Promise<{ alreadyReported: boolean }> {
+        const message = await messageModel
+            .findById(input.messageId)
+            .select("userId role type text conversationId createdAt")
+            .lean();
+
+        const isOwnAssistantMessage =
+            message &&
+            String(message.userId) === String(input.reporterId) &&
+            message.role === MessageRoleEnum.ASSITANT &&
+            message.type === MessageTypeEnum.AI;
+
+        if (!isOwnAssistantMessage) {
+            throw new ModerationError("Message not found", "NOT_FOUND");
+        }
+
+        const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+        const recent = await reportModel.countDocuments({
+            reporter: new Types.ObjectId(String(input.reporterId)),
+            targetType: EReportTargetType.AI_MESSAGE,
+            createdAt: { $gte: since },
+        });
+        if (recent >= AI_REPORTS_PER_DAY) {
+            throw new ModerationError(
+                "You have reported a lot of messages today. Please try again tomorrow.",
+                "RATE_LIMITED",
+            );
+        }
+
+        // The question that produced the answer. A reviewer judging "was this reply
+        // harmful?" cannot do it from the reply alone, and tuning the prompt needs the
+        // prompt. The app tells her this is included before she sends it.
+        const precedingUserTurn = await messageModel
+            .findOne({
+                conversationId: message.conversationId,
+                role: MessageRoleEnum.USER,
+                createdAt: { $lt: message.createdAt },
+            })
+            .sort({ createdAt: -1 })
+            .select("text")
+            .lean();
+
+        try {
+            await reportModel.create({
+                targetType: EReportTargetType.AI_MESSAGE,
+                targetId: new Types.ObjectId(input.messageId),
+                targetAuthor: null,
+                reporter: new Types.ObjectId(String(input.reporterId)),
+                reason: input.reason,
+                details: input.details ?? null,
+                snapshot: String(message.text ?? "").slice(0, 2000),
+                contextSnapshot: precedingUserTurn
+                    ? String(precedingUserTurn.text ?? "").slice(0, 2000)
+                    : null,
+            });
+        } catch (error: any) {
+            // Same idempotency shape as community reports: a repeat is what the user
+            // wanted to happen anyway, so telling them it failed would be a lie.
+            if (error?.code === 11000) {
+                return { alreadyReported: true };
+            }
+            throw error;
+        }
+
+        logger.info(
+            { messageId: input.messageId, reason: input.reason },
+            "AI message reported",
+        );
+
+        return { alreadyReported: false };
+    }
+
     /**
      * Record a report and hide the content once enough distinct people have sent one.
      *
@@ -296,6 +405,19 @@ export class ModerationService {
         const report = await reportModel.findById(input.reportId);
         if (!report) {
             throw new ModerationError("Report not found", "NOT_FOUND");
+        }
+
+        // Content actions only mean something where there is shared content to act on.
+        // An AI reply is half of a private conversation: nothing to hide from anyone
+        // else, and no author to ban. Refused rather than ignored — silently succeeding
+        // would tell a reviewer they had removed something that is still there.
+        const changesContent =
+            input.action === EReportAction.REMOVE || input.action === EReportAction.BAN_AUTHOR;
+        if (changesContent && !ACTIONABLE_CONTENT_TYPES.includes(report.targetType)) {
+            throw new ModerationError(
+                `${input.action} does not apply to ${report.targetType}`,
+                "UNSUPPORTED",
+            );
         }
 
         const model = CONTENT_MODELS[report.targetType];
