@@ -95,8 +95,12 @@ export interface IUser {
         onboarded_at: Date | null;
     };
     subscription: IUserSubscriptionSnapshot;
+    /** Viva Club: users this account has blocked. */
+    blockedUsers: Schema.Types.ObjectId[];
+    /** Viva Club: barred from posting and commenting by a reviewer. */
+    communityBanned: boolean;
     consents: {
-        type: "privacy_policy" | "terms_of_use";
+        type: "privacy_policy" | "terms_of_use" | "community_guidelines";
         version: string;
         acceptedAt: Date;
     }[];

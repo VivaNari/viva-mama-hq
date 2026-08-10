@@ -11,6 +11,7 @@ import flowResponseModel from "../../models/flowResponse.model";
 import messageModel from "../../models/message.model";
 import moodLogModel from "../../models/mood-log.model";
 import recommendationHistoryModel from "../../models/recommendation-history.model";
+import reportModel from "../../models/report.model";
 import subscriptionModel from "../../models/subscription.model";
 import supportModel from "../../models/support.model";
 import usageCounterModel from "../../models/usage-counter.model";
@@ -127,12 +128,31 @@ export class AccountDeletionService {
         );
         await record("viva_club_posts", () => VivaClubPostModel.deleteMany({ user: _id }));
 
+        // Reports this user filed. Reports *about* their content are removed separately
+        // below — the content is going, so a queue entry pointing at it would be
+        // unreviewable, and leaving it would keep a copy of the deleted text in
+        // `snapshot` after the account was erased.
+        await record("reports_filed", () => reportModel.deleteMany({ reporter: _id }));
+        await record("reports_about_their_content", () =>
+            reportModel.deleteMany({ targetAuthor: _id }),
+        );
+
         // Likes are an array of user ids embedded on *other people's* posts, so they
         // survive the deletes above and have to be pulled out explicitly.
         const likes = await VivaClubPostModel.updateMany({ likes: _id }, { $pull: { likes: _id } });
         report.viva_club_likes_removed = likes.modifiedCount ?? 0;
 
         // ── Inbound references from other accounts ───────────────────────────────
+        // Blocks are the same shape of problem as likes: an array of user ids embedded
+        // on *other people's* documents. Nothing above touches them, so without this
+        // every account that ever blocked this user keeps their id forever — a stored
+        // reference to a person who asked to be erased, on a row we never delete.
+        const blocks = await UserModel.updateMany(
+            { blockedUsers: _id },
+            { $pull: { blockedUsers: _id } },
+        );
+        report.blocks_removed = blocks.modifiedCount ?? 0;
+
         // A referrer points at this user by ObjectId and by the numeric user_id. Both
         // are cleared, or the referring account keeps a dangling pointer to a person
         // who no longer exists.

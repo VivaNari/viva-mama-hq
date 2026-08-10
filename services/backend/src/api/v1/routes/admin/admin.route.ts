@@ -4,6 +4,7 @@ import requestValidator from "../../../../middlewares/requestValidator.middlewar
 import { AdminController } from "../../controllers/admin/admin.controller";
 import { adminLoginValidator } from "../../validators/admin/admin.validator";
 import { confirmMeetingTimeValidator } from "../../validators/consultations/consultation.validator";
+import { actionReportValidator } from "../../validators/vivaClub/moderation.validator";
 
 /**
  * Mounted at `/api/v1/admin` in app.ts, so every path here is relative to that.
@@ -34,5 +35,17 @@ adminRouter.put(
     adminController.completeConsultation,
 );
 adminRouter.put("/consultations/:id/unhandled", adminAuthMiddleware, adminController.markUnhandled);
+
+// ── Moderation queue ────────────────────────────────────────────────────────────
+// The half of the UGC policy that lives behind the report button: reports have to be
+// reviewable and actionable, or "robust, effective, and ongoing" moderation is a claim
+// with nothing behind it.
+adminRouter.get("/reports", adminAuthMiddleware, adminController.listReports);
+adminRouter.patch(
+    "/reports/:id",
+    adminAuthMiddleware,
+    requestValidator(actionReportValidator),
+    adminController.actionReport,
+);
 
 export default adminRouter;

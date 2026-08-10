@@ -16,6 +16,7 @@ import { resolveLanguage } from "../../../../utils/i18n/localizeFlowDefinition";
 import { localizeRecommendationHistory } from "../../../../utils/i18n/localizeRecommendationHistory";
 import { buildEmergencyAlert } from "../../../../utils/buildEmergencyAlert";
 import { EUserCategory } from "../../../../types/user.types";
+import { EAccessDenial } from "../../../../types/auth.types";
 import { calculatePostpartumState } from "../../../../utils/functions/postpartumWeek";
 import expertModel from "../../../../models/expert.model";
 
@@ -285,7 +286,12 @@ export default class UserController {
             if (deliveryDate) {
                 if (currentUser.user_category === EUserCategory.PP) {
                     sendResponse({
-                        data: null,
+                        // Without a code this 403 is indistinguishable from an expired
+                        // token and the app signs the user out of the whole product for
+                        // trying to edit a locked field. EditProfile strips the field
+                        // before sending, so this is not currently reachable — but that
+                        // is a client-side guard standing in front of a server-side trap.
+                        data: { code: EAccessDenial.DELIVERY_DATE_LOCKED },
                         statusCode: StatusCodes.FORBIDDEN,
                         success: false,
                         message: messages.DELIVERY_DATE_LOCKED,

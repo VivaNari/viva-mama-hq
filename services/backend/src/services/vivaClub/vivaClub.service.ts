@@ -11,11 +11,20 @@ import { ECapability } from "../entitlements/entitlement.config";
 import { entitlementService } from "../entitlements/entitlement.service";
 import { EDenialCode } from "../entitlements/entitlement.errors";
 import { ESubscriptionTier } from "../../types/subscription.types";
+import { invisibleAuthorsFor, visibleContentFilter } from "./moderation.service";
+import { assertMayPost } from "./posting-gate";
 
 /**
  * Reject text over the tier's character cap.
  *
- * Returns a truthy value when the request has been answered, so the caller must stop.
+ * Returns `true` when the request has been answered, so the caller must stop.
+ *
+ * The explicit `true` matters: this used to `return sendResponse(...)`, and
+ * `sendResponse` has no return statement, so the guard always evaluated falsy. The 402
+ * went out and then the handler carried straight on and created the post anyway —
+ * two responses on one request, and the character cap enforced nowhere but the
+ * TextInput's `maxLength`, which is a suggestion.
+ *
  * The denial carries the same 402 shape as every other paywall refusal, including the
  * cap itself — the app renders the counter from this rather than hardcoding a number,
  * so the limit can be tuned without an app release.
@@ -24,8 +33,8 @@ async function assertWithinPostLimit(
     userId: unknown,
     content: string,
     res: Response,
-): Promise<unknown | null> {
-    if (!userId) return null;
+): Promise<boolean> {
+    if (!userId) return false;
 
     const { tier, rule } = await entitlementService.resolveFor(
         userId as string,
@@ -33,9 +42,9 @@ async function assertWithinPostLimit(
     );
 
     const maxChars = rule.maxChars;
-    if (maxChars == null || content.length <= maxChars) return null;
+    if (maxChars == null || content.length <= maxChars) return false;
 
-    return sendResponse({
+    sendResponse({
         response: res,
         statusCode: 402,
         success: false,
@@ -49,7 +58,18 @@ async function assertWithinPostLimit(
             upsell: ESubscriptionTier.PREMIUM,
         },
     });
+    return true;
 }
+
+/**
+ * The author's id as a string, whether `user` is still a raw ObjectId or has already
+ * been replaced by a populated document.
+ */
+const authorId = (doc: { user?: unknown }): string => {
+    const user = doc.user as { _id?: unknown } | null | undefined;
+    if (!user) return "";
+    return String((user as { _id?: unknown })._id ?? user);
+};
 
 export default class VivaClubService extends BaseService<IVivaClubPost> {
     constructor() {
@@ -65,7 +85,15 @@ export default class VivaClubService extends BaseService<IVivaClubPost> {
             const limit = parseInt(req.query.limit as string) || 10;
             const skip = (page - 1) * limit;
 
-            const posts = await VivaClubPostModel.find()
+            // Hidden/removed content and blocked authors are excluded here rather than
+            // in the app, so one rule governs visibility everywhere.
+            const hiddenAuthors = await invisibleAuthorsFor(req.user?._id);
+            const feedFilter = {
+                ...visibleContentFilter(),
+                user: { $nin: hiddenAuthors },
+            };
+
+            const posts = await VivaClubPostModel.find(feedFilter)
                 .sort({ createdAt: -1 })
                 .skip(skip)
                 .limit(limit)
@@ -75,8 +103,13 @@ export default class VivaClubService extends BaseService<IVivaClubPost> {
             // Enhance posts with comment counts and like status
             const enhancedPosts = await Promise.all(
                 posts.map(async (post: any) => {
+                    // Must match what getPostDetails will actually list, blocked authors
+                    // included — otherwise the card promises "3 comments" and the
+                    // detail screen opens showing one.
                     const commentCount = await VivaClubCommentModel.countDocuments({
                         post: post._id,
+                        ...visibleContentFilter(),
+                        user: { $nin: hiddenAuthors },
                     });
                     const isLiked = post.likes.some(
                         (id: any) => id.toString() === req.user?._id.toString(),
@@ -93,11 +126,17 @@ export default class VivaClubService extends BaseService<IVivaClubPost> {
                         commentCount,
                         isLiked,
                         totalLikes: post.likes.length,
+                        // Decided here rather than in the app: the client would have to
+                        // compare a populated author object against its own stored id,
+                        // and the delete endpoint enforces ownership anyway.
+                        isOwn: authorId(post) === String(req.user?._id),
                     };
                 }),
             );
 
-            const totalPosts = await VivaClubPostModel.countDocuments();
+            // Must use the same filter as the query above. An unfiltered count would
+            // overstate totalPages and leave the reader paging into empty screens.
+            const totalPosts = await VivaClubPostModel.countDocuments(feedFilter);
 
             return sendResponse({
                 response: res,
@@ -140,6 +179,11 @@ export default class VivaClubService extends BaseService<IVivaClubPost> {
                 });
             }
 
+            // Guidelines acceptance, community ban and attachments — the UGC policy
+            // requires terms be accepted before content is created, so this runs first.
+            const blocked = await assertMayPost(req.user?._id, res, mediaUrls);
+            if (blocked) return blocked;
+
             // Enforced server-side: `maxLength` on a TextInput is a suggestion, and this
             // is the difference between the free and paid posting experience.
             const capExceeded = await assertWithinPostLimit(req.user?._id, content, res);
@@ -176,7 +220,15 @@ export default class VivaClubService extends BaseService<IVivaClubPost> {
     getPostDetails = async (req: Request, res: Response) => {
         try {
             const { id } = req.params;
-            const post = await VivaClubPostModel.findById(id)
+            const hiddenAuthors = await invisibleAuthorsFor(req.user?._id);
+
+            // A direct link to a hidden or blocked post must 404 rather than render:
+            // otherwise moderation is trivially bypassed by opening the post id.
+            const post = await VivaClubPostModel.findOne({
+                _id: id,
+                ...visibleContentFilter(),
+                user: { $nin: hiddenAuthors },
+            })
                 .populate("user", "onboarding_data.preferred_name profile_picture")
                 .lean();
 
@@ -190,7 +242,13 @@ export default class VivaClubService extends BaseService<IVivaClubPost> {
                 });
             }
 
-            const comments = await VivaClubCommentModel.find({ post: id })
+            // Same two filters again: a visible post can still carry a hidden comment,
+            // or one from someone the reader has blocked.
+            const comments = await VivaClubCommentModel.find({
+                post: id,
+                ...visibleContentFilter(),
+                user: { $nin: hiddenAuthors },
+            })
                 .populate("user", "onboarding_data.preferred_name profile_picture")
                 .sort({ createdAt: 1 })
                 .lean();
@@ -210,6 +268,7 @@ export default class VivaClubService extends BaseService<IVivaClubPost> {
                     comment.user.user_name = comment.user.onboarding_data.preferred_name;
                     delete comment.user.onboarding_data;
                 }
+                comment.isOwn = authorId(comment) === String(req.user?._id);
                 return comment;
             });
 
@@ -224,6 +283,7 @@ export default class VivaClubService extends BaseService<IVivaClubPost> {
                     commentCount: enhancedComments.length,
                     isLiked,
                     totalLikes: post.likes.length,
+                    isOwn: authorId(post) === String(req.user?._id),
                 },
             });
         } catch (error: any) {
@@ -255,10 +315,21 @@ export default class VivaClubService extends BaseService<IVivaClubPost> {
                 });
             }
 
+            const blocked = await assertMayPost(req.user?._id, res);
+            if (blocked) return blocked;
+
             const capExceeded = await assertWithinPostLimit(req.user?._id, content, res);
             if (capExceeded) return capExceeded;
 
-            const post = await VivaClubPostModel.findById(id).populate("user");
+            // Same two filters the read paths use. Without them a post that is hidden
+            // pending review, or whose author has blocked this user, is still writable
+            // by anyone holding its id — moderation you can walk around by replying.
+            const post = await VivaClubPostModel.findOne({
+                _id: id,
+                ...visibleContentFilter(),
+                user: { $nin: await invisibleAuthorsFor(req.user?._id) },
+            }).populate("user");
+
             if (!post) {
                 return sendResponse({
                     response: res,
@@ -323,7 +394,12 @@ export default class VivaClubService extends BaseService<IVivaClubPost> {
             const { id } = req.params;
             const userId = req.user?._id;
 
-            const post = await VivaClubPostModel.findById(id);
+            // Liking is a write too: hidden content and blocked authors are off limits.
+            const post = await VivaClubPostModel.findOne({
+                _id: id,
+                ...visibleContentFilter(),
+                user: { $nin: await invisibleAuthorsFor(userId) },
+            });
             if (!post) {
                 return sendResponse({
                     response: res,

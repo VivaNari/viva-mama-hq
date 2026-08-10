@@ -191,6 +191,20 @@ describe("AccountDeletionService", () => {
         expect(post?.likes ?? []).toHaveLength(0);
     });
 
+    // Blocks are embedded on *other people's* user documents — the same shape as likes,
+    // and the same reason they need pulling explicitly. Added with B4; without it a
+    // deleted account's id survives on every row that ever blocked it.
+    it("pulls the deleted user out of other people's block lists", async () => {
+        const { uid, bid } = await seed();
+
+        await UserModel.updateOne({ _id: bid }, { $addToSet: { blockedUsers: uid } });
+
+        await service.deleteAccount(uid);
+
+        const bystander = await UserModel.findById(bid).select("blockedUsers").lean();
+        expect(bystander?.blockedUsers ?? []).toHaveLength(0);
+    });
+
     it("clears inbound referral pointers on the referring account", async () => {
         const { uid, bid } = await seed();
 
@@ -251,22 +265,45 @@ describe("deletion coverage", () => {
         }
     });
 
+    /**
+     * Detection is by `ref: "users"`, not by field name.
+     *
+     * The first version of this guard matched a list of names — user, userId, user_id —
+     * and silently passed when `reports` arrived keyed on `reporter` and `targetAuthor`.
+     * A collection full of personal data was invisible to the check meant to find it.
+     * A schema cannot point at a user without declaring the ref, so this asks the
+     * question the right way round.
+     */
+    const userRefPaths = (schema: mongoose.Schema): string[] =>
+        Object.entries(schema.paths)
+            .filter(([, p]) => {
+                const opts = (p as { options?: { ref?: string; type?: { ref?: string }[] } })
+                    .options;
+                return opts?.ref === "users" || opts?.type?.[0]?.ref === "users";
+            })
+            .map(([name]) => name);
+
     it("sweeps every registered collection that keys on a user", async () => {
         const SWEPT = new Set([
             "users", "flow_instances", "flow_responses", "consultations",
             "consultation_reviews", "consultation_credits", "usage_counters",
             "subscriptions", "conversations", "messages", "ai_message_bookmarks",
             "mood_logs", "recommendation_histories", "supports", "analytics_events",
-            "viva_club_posts", "viva_club_comments",
+            "viva_club_posts", "viva_club_comments", "reports",
         ]);
         const RETAINED = new Set<string>(AccountDeletionService.RETAINED);
 
         const unhandled: string[] = [];
         for (const name of mongoose.modelNames()) {
             const model = mongoose.model(name);
-            const paths = Object.keys(model.schema.paths);
-            const keysOnUser = paths.some((p) => p === "user_id" || p === "userId" || p === "user");
             const collection = model.collection.name;
+            // `messages` and `conversations` store the user id as a plain String with no
+            // ref, so a ref-only check would miss them. Names still matter; they are just
+            // no longer the only signal.
+            const paths = Object.keys(model.schema.paths);
+            const keysOnUser =
+                userRefPaths(model.schema).length > 0 ||
+                paths.some((p) => p === "user_id" || p === "userId" || p === "user");
             if (keysOnUser && !SWEPT.has(collection) && !RETAINED.has(collection)) {
                 unhandled.push(`${name} (${collection})`);
             }

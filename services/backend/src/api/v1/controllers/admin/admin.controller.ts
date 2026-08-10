@@ -5,9 +5,14 @@ import AdminAuthService from "../../../../services/admin/admin-auth.service";
 import { OutsideSlotConfirmationRequiredError } from "../../../../services/consultations/consultation.errors";
 import { ConsultationService } from "../../../../services/consultations/consultation.service";
 import {
+    ModerationError,
+    moderationService,
+} from "../../../../services/vivaClub/moderation.service";
+import {
     CallbackRequestStatusEnum,
     ConsultationTypeEnum,
 } from "../../../../types/consultation.types";
+import { EReportStatus, EReportTargetType } from "../../../../types/moderation.types";
 import sendResponse from "../../../../utils/commonFunctions/sendResponse";
 
 /**
@@ -80,6 +85,77 @@ export class AdminController {
                 response,
             });
         } catch (err) {
+            return next(err);
+        }
+    };
+
+    /**
+     * The moderation queue. Unknown enum values are dropped rather than rejected, the
+     * same way the consultation listing treats a stale bookmark.
+     */
+    listReports = async (request: Request, response: Response, next: NextFunction) => {
+        try {
+            const { page, limit, status, targetType } = request.query;
+
+            const parsedStatus = Object.values(EReportStatus).includes(status as EReportStatus)
+                ? (status as EReportStatus)
+                : undefined;
+            const parsedTarget = Object.values(EReportTargetType).includes(
+                targetType as EReportTargetType,
+            )
+                ? (targetType as EReportTargetType)
+                : undefined;
+
+            const result = await moderationService.listReports({
+                page: Number(page) || 1,
+                limit: Number(limit) || 10,
+                ...(parsedStatus ? { status: parsedStatus } : {}),
+                ...(parsedTarget ? { targetType: parsedTarget } : {}),
+            });
+
+            return sendResponse({
+                data: result,
+                totalCount: result.pagination.total,
+                statusCode: StatusCodes.OK,
+                success: true,
+                message: "Reports fetched successfully",
+                response,
+            });
+        } catch (err) {
+            return next(err);
+        }
+    };
+
+    /** Remove the content, dismiss the report, or ban the author. */
+    actionReport = async (request: Request, response: Response, next: NextFunction) => {
+        try {
+            const report = await moderationService.actionReport({
+                reportId: String(request.params.id),
+                action: request.body.action,
+                reviewerId: request.user?._id,
+                note: request.body.note,
+            });
+
+            return sendResponse({
+                data: report,
+                statusCode: StatusCodes.OK,
+                success: true,
+                message: "Report actioned",
+                response,
+            });
+        } catch (err) {
+            if (err instanceof ModerationError) {
+                return sendResponse({
+                    data: null,
+                    statusCode:
+                        err.code === "NOT_FOUND"
+                            ? StatusCodes.NOT_FOUND
+                            : StatusCodes.BAD_REQUEST,
+                    success: false,
+                    message: err.message,
+                    response,
+                });
+            }
             return next(err);
         }
     };

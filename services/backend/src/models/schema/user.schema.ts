@@ -253,12 +253,27 @@ const userSchema = new Schema<IUser>(
                 default: false,
             },
         },
+        // Who this user has blocked in Viva Club. Filtering is one-directional in intent
+        // but applied both ways on read: a blocked user must also stop seeing the
+        // blocker, or blocking someone who is harassing you just hides the evidence
+        // from you while leaving them a clear view.
+        blockedUsers: {
+            type: [{ type: Schema.Types.ObjectId, ref: "users" }],
+            default: [],
+        },
+        // Set by a reviewer from the moderation queue. Bars posting and commenting and
+        // nothing else — a banned user keeps their check-ins, consultations and chat,
+        // because those are health services, not a community privilege.
+        communityBanned: {
+            type: Boolean,
+            default: false,
+        },
         consents: {
             type: [
                 {
                     type: {
                         type: String,
-                        enum: ["privacy_policy", "terms_of_use"],
+                        enum: ["privacy_policy", "terms_of_use", "community_guidelines"],
                     },
                     version: String,
                     acceptedAt: {
