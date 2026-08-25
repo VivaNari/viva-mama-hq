@@ -142,8 +142,10 @@ describe("entitlement matrix", () => {
         }
     });
 
-    it("meters AI chat on FREE and leaves it unlimited above", () => {
-        expect(ENTITLEMENTS[ESubscriptionTier.FREE][ECapability.AI_CHAT].limit).toBe(3);
+    // PILOT: FREE is no longer metered. Pinned so that reinstating a cap is a deliberate
+    // edit here rather than something that slips back in unnoticed.
+    it("leaves AI chat unlimited on every tier", () => {
+        expect(ENTITLEMENTS[ESubscriptionTier.FREE][ECapability.AI_CHAT].limit).toBeNull();
         expect(ENTITLEMENTS[ESubscriptionTier.TRIAL][ECapability.AI_CHAT].limit).toBeNull();
         expect(ENTITLEMENTS[ESubscriptionTier.PREMIUM][ECapability.AI_CHAT].limit).toBeNull();
     });

@@ -4,8 +4,9 @@ import { ESubscriptionTier, EPlanCode } from "./subscription.types";
 /**
  * The subscription funnel, as events.
  *
- * The free tier cannot be tuned without this: "3 AI messages a day" is only the right
- * number if you can see how many users hit the wall and how many of them convert.
+ * The free tier cannot be tuned without this: a wall is only in the right place if you
+ * can see how many users hit it and how many of them convert. (AI chat carries no wall
+ * during the pilot, so its denial events go quiet — that is expected, not a regression.)
  *
  * Server-originated events are recorded where they happen, so they cannot be lost to a
  * client that crashed or a user who force-quit. Only the two impression events come

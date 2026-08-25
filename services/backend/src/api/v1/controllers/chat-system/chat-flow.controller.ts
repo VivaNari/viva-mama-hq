@@ -99,7 +99,8 @@ class ChatFlowController {
                 );
                 return sendResponse({
                     // Returned so the app can render "2 of 3 questions left today"
-                    // without a second round trip. `limit: null` means unlimited.
+                    // without a second round trip. `limit: null` means unlimited — which
+                    // is every tier while the pilot's unmetered AI chat is in force.
                     data: { quota },
                     message: messages.ANSWER_SAVED_SUCCESS,
                     success: true,
