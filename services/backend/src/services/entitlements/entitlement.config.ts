@@ -7,7 +7,7 @@ import { ESubscriptionTier, EUsageCounterKey } from "../../types/subscription.ty
  * app renders its limits from here (via GET /subscription/me), and the matrix tests are
  * generated from here so config and tests cannot drift.
  *
- * Tuning the funnel — 2 unlocked products, a 150-char post cap, the AI daily cap —
+ * Tuning the funnel — 3 free AI messages, 2 unlocked products, a 150-char post cap —
  * must never require an app-store release, so no number below may be duplicated in the
  * client.
  */
@@ -67,12 +67,12 @@ const LOCKED = { access: EAccess.LOCKED } as const;
 
 export const ENTITLEMENTS: TEntitlementMatrix = {
     [ESubscriptionTier.FREE]: {
-        // PILOT: AI chat is unlimited on FREE. The daily cap (3 messages, metered by
-        // EUsageCounterKey.AI_MESSAGE on a DAY window) was the top of the funnel, but the
-        // pilot needs every user talking to Viva before it can judge what the paywall is
-        // worth. Restoring it is this rule alone — the app reads the number from
-        // GET /subscription/me, so no release is involved either way.
-        [ECapability.AI_CHAT]: UNLIMITED,
+        [ECapability.AI_CHAT]: {
+            access: EAccess.ALLOWED,
+            limit: 3,
+            window: EQuotaWindow.DAY,
+            quotaKey: EUsageCounterKey.AI_MESSAGE,
+        },
         // The Viva Recovery Score is the core premium loop; giving it away free leaves
         // the paywall with little to sell.
         [ECapability.CHECKIN_WEEKLY]: LOCKED,

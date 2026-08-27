@@ -36,16 +36,42 @@ beforeAll(connectTestDb);
 afterAll(closeTestDb);
 beforeEach(clearTestDb);
 
-describe("AI chat", () => {
-    // PILOT: the FREE daily cap is off, so AI chat is now unlimited at every tier. The
-    // meter itself is not gone — CHECKIN_WEEKLY still exercises it below — and reinstating
-    // the cap is one rule in ENTITLEMENTS.
-    it("is unlimited on every tier", async () => {
-        for (const tier of [
-            ESubscriptionTier.FREE,
-            ESubscriptionTier.TRIAL,
-            ESubscriptionTier.PREMIUM,
-        ]) {
+describe("AI chat quota", () => {
+    it("allows exactly 3 messages a day on FREE, then denies", async () => {
+        const user = await makeUser(ESubscriptionTier.FREE);
+
+        for (let i = 1; i <= 3; i += 1) {
+            const result = await entitlementService.consumeCapability(
+                user._id,
+                ECapability.AI_CHAT,
+            );
+            expect(result.used).toBe(i);
+            expect(result.remaining).toBe(3 - i);
+        }
+
+        await expect(
+            entitlementService.consumeCapability(user._id, ECapability.AI_CHAT),
+        ).rejects.toMatchObject({ code: EDenialCode.QUOTA_EXCEEDED });
+    });
+
+    // A double-tapped send must not yield a 4th free message.
+    it("lets exactly 3 of 10 parallel sends through", async () => {
+        const user = await makeUser(ESubscriptionTier.FREE);
+
+        const results = await Promise.all(
+            Array.from({ length: 10 }, () =>
+                entitlementService
+                    .consumeCapability(user._id, ECapability.AI_CHAT)
+                    .then(() => "ok" as const)
+                    .catch(() => "denied" as const),
+            ),
+        );
+
+        expect(results.filter((r) => r === "ok")).toHaveLength(3);
+    });
+
+    it("does not meter TRIAL or PREMIUM at all", async () => {
+        for (const tier of [ESubscriptionTier.TRIAL, ESubscriptionTier.PREMIUM]) {
             const user = await makeUser(tier);
             for (let i = 0; i < 25; i += 1) {
                 await entitlementService.consumeCapability(user._id, ECapability.AI_CHAT);
@@ -55,86 +81,55 @@ describe("AI chat", () => {
         }
     });
 
-    // An expired trial resolves to FREE without waiting for the cron. It used to be the
-    // moment the 3-a-day wall appeared; now there is nothing to fall back to.
-    it("stays unlimited once a trial lapses", async () => {
+    it("carries the reset time so the app can say when it comes back", async () => {
+        const user = await makeUser(ESubscriptionTier.FREE);
+        for (let i = 0; i < 3; i += 1) {
+            await entitlementService.consumeCapability(user._id, ECapability.AI_CHAT);
+        }
+
+        const error = await entitlementService
+            .consumeCapability(user._id, ECapability.AI_CHAT)
+            .catch((e) => e as EntitlementDeniedError);
+
+        expect(error.payload.resetAt).toBeInstanceOf(Date);
+        expect(error.payload.limit).toBe(3);
+        expect(error.payload.upsell).toBe(ESubscriptionTier.PREMIUM);
+    });
+
+    // An expired trial must behave exactly like FREE, without waiting for the cron.
+    it("meters a lapsed trial as FREE", async () => {
         const user = await makeUser(ESubscriptionTier.TRIAL, {
             trialEndAt: new Date(Date.now() - 86_400_000),
         });
 
-        for (let i = 0; i < 10; i += 1) {
+        for (let i = 0; i < 3; i += 1) {
             await entitlementService.consumeCapability(user._id, ECapability.AI_CHAT);
         }
-        expect(await usageCounterModel.countDocuments({ user_id: user._id })).toBe(0);
-    });
-
-    it("has nothing to refund", async () => {
-        const user = await makeUser(ESubscriptionTier.FREE);
-        await entitlementService.consumeCapability(user._id, ECapability.AI_CHAT);
-        await entitlementService.refundQuota(user._id, ECapability.AI_CHAT);
-
-        expect(await usageCounterModel.countDocuments({ user_id: user._id })).toBe(0);
-    });
-});
-
-// The metering machinery used to be proven through the FREE AI allowance. That allowance
-// is gone, so these ride on the trial's check-in instead — the same code path, and the
-// only quota left that a user can exhaust.
-describe("quota metering", () => {
-    const checkinLimit = () =>
-        ENTITLEMENTS[ESubscriptionTier.TRIAL][ECapability.CHECKIN_WEEKLY].limit!;
-
-    // A double-tapped start must not yield an extra allowance.
-    it("lets exactly the configured number of parallel spends through", async () => {
-        const user = await makeUser(ESubscriptionTier.TRIAL);
-
-        const results = await Promise.all(
-            Array.from({ length: 10 }, () =>
-                entitlementService
-                    .consumeCapability(user._id, ECapability.CHECKIN_WEEKLY)
-                    .then(() => "ok" as const)
-                    .catch(() => "denied" as const),
-            ),
-        );
-
-        expect(results.filter((r) => r === "ok")).toHaveLength(checkinLimit());
-    });
-
-    it("carries the reset time so the app can say when it comes back", async () => {
-        const user = await makeUser(ESubscriptionTier.TRIAL);
-        for (let i = 0; i < checkinLimit(); i += 1) {
-            await entitlementService.consumeCapability(user._id, ECapability.CHECKIN_WEEKLY);
-        }
-
-        const error = await entitlementService
-            .consumeCapability(user._id, ECapability.CHECKIN_WEEKLY)
-            .catch((e) => e as EntitlementDeniedError);
-
-        expect(error.payload.resetAt).toBeInstanceOf(Date);
-        expect(error.payload.limit).toBe(checkinLimit());
-        expect(error.payload.upsell).toBe(ESubscriptionTier.PREMIUM);
+        await expect(
+            entitlementService.consumeCapability(user._id, ECapability.AI_CHAT),
+        ).rejects.toMatchObject({ code: EDenialCode.QUOTA_EXCEEDED });
     });
 
     it("counts each user separately", async () => {
-        const a = await makeUser(ESubscriptionTier.TRIAL);
-        const b = await makeUser(ESubscriptionTier.TRIAL);
+        const a = await makeUser(ESubscriptionTier.FREE);
+        const b = await makeUser(ESubscriptionTier.FREE);
 
-        for (let i = 0; i < checkinLimit(); i += 1) {
-            await entitlementService.consumeCapability(a._id, ECapability.CHECKIN_WEEKLY);
+        for (let i = 0; i < 3; i += 1) {
+            await entitlementService.consumeCapability(a._id, ECapability.AI_CHAT);
         }
 
-        const result = await entitlementService.consumeCapability(b._id, ECapability.CHECKIN_WEEKLY);
+        const result = await entitlementService.consumeCapability(b._id, ECapability.AI_CHAT);
         expect(result.used).toBe(1);
     });
 
     it("refunds a unit when the work did not happen", async () => {
-        const user = await makeUser(ESubscriptionTier.TRIAL);
-        await entitlementService.consumeCapability(user._id, ECapability.CHECKIN_WEEKLY);
-        await entitlementService.refundQuota(user._id, ECapability.CHECKIN_WEEKLY);
+        const user = await makeUser(ESubscriptionTier.FREE);
+        await entitlementService.consumeCapability(user._id, ECapability.AI_CHAT);
+        await entitlementService.refundQuota(user._id, ECapability.AI_CHAT);
 
         const counter = await usageCounterModel.findOne({
             user_id: user._id,
-            key: EUsageCounterKey.CHECKIN_START,
+            key: EUsageCounterKey.AI_MESSAGE,
         });
         expect(counter!.count).toBe(0);
     });
@@ -167,7 +162,7 @@ describe("weekly check-in", () => {
         ).rejects.toMatchObject({ code: EDenialCode.QUOTA_EXCEEDED });
     });
 
-    // PERIOD-scoped, so it must not come back at IST midnight the way a DAY quota does.
+    // PERIOD-scoped, so it must not come back at IST midnight the way the AI-chat quota does.
     it("does not replenish the TRIAL allowance overnight", async () => {
         const limit = ENTITLEMENTS[ESubscriptionTier.TRIAL][ECapability.CHECKIN_WEEKLY].limit!;
         const user = await makeUser(ESubscriptionTier.TRIAL);
