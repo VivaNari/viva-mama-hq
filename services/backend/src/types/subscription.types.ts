@@ -42,6 +42,21 @@ export enum EBillingMode {
 export enum EBillingProvider {
     RAZORPAY_ORDERS = "razorpay_orders",
     RAZORPAY_SUBSCRIPTIONS = "razorpay_subscriptions",
+    /**
+     * No payment rail at all — the row was granted by us (a referral program today,
+     * a support comp tomorrow). Given its own value rather than reusing
+     * `razorpay_orders` so a grant is never mistaken for a checkout that lost its
+     * order id. `getBillingProvider` keys off `billingMode`, not this, so nothing
+     * ever tries to resolve an IBillingProvider for it.
+     */
+    INTERNAL_GRANT = "internal_grant",
+}
+
+/** How a subscription row came to exist. Drives reminders and trial accounting. */
+export enum ESubscriptionGrantSource {
+    PURCHASE = "PURCHASE",
+    TRIAL = "TRIAL",
+    REFERRAL = "REFERRAL",
 }
 
 export enum EPlanCode {
@@ -162,6 +177,13 @@ export interface ISubscription {
      * by SubscriptionService on every transition.
      */
     isCurrent: boolean;
+    /**
+     * Why this row exists. A REFERRAL row was never paid for, so renewal reminders
+     * must skip it — there is nothing to renew and no mandate behind it.
+     */
+    grantSource: ESubscriptionGrantSource;
+    /** Set only on a REFERRAL row: which program granted it. */
+    referral_program_id: Schema.Types.ObjectId | null;
     createdAt?: Date;
     updatedAt?: Date;
 }

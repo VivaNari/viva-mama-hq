@@ -115,6 +115,33 @@ const userSchema = new Schema<IUser>(
             ref: "experts",
             default: null,
         },
+        referred_by_organization_id: {
+            type: Schema.Types.ObjectId,
+            ref: "organizations",
+            default: null,
+        },
+        referral_program_id: {
+            type: Schema.Types.ObjectId,
+            ref: "referral_programs",
+            default: null,
+        },
+        // Per-user narrowings of the tier matrix, copied here from the referral program
+        // at redemption. Denormalized so the entitlement hot path stays one user read —
+        // resolveFor already loads this document, and joining a program on every
+        // capability check would put a second query in front of every gated request.
+        //
+        // Narrowing only: see resolveRule in entitlement.config.ts for why an override
+        // can never widen access.
+        entitlement_overrides: {
+            type: [
+                {
+                    _id: false,
+                    capability: { type: String, required: true },
+                    access: { type: String, required: true },
+                },
+            ],
+            default: [],
+        },
         FCM_token: {
             type: String,
         },

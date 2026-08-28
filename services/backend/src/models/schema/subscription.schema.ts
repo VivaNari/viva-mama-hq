@@ -4,6 +4,7 @@ import {
     EBillingMode,
     EBillingProvider,
     EPlanCode,
+    ESubscriptionGrantSource,
     ESubscriptionStatus,
     ESubscriptionTier,
     ISubscription,
@@ -69,6 +70,19 @@ const subscriptionSchema = new Schema<ISubscription>(
         // 6.0+, and this must not depend on the deployed server version.
         // SubscriptionService keeps it in step with `status` on every transition.
         isCurrent: { type: Boolean, default: true },
+        // Defaults to PURCHASE so every pre-existing row reads correctly without a
+        // backfill — the only rows that are not purchases are the ones written after
+        // this field shipped, and those set it explicitly.
+        grantSource: {
+            type: String,
+            enum: Object.values(ESubscriptionGrantSource),
+            default: ESubscriptionGrantSource.PURCHASE,
+        },
+        referral_program_id: {
+            type: Schema.Types.ObjectId,
+            ref: "referral_programs",
+            default: null,
+        },
     },
     generalSchemaOptions,
 );

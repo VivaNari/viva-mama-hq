@@ -18,6 +18,7 @@ import supportRouter from "./support/support.route";
 import moodLogRouter from "./mood-logs/mood-log.route";
 import becknRouter from "./beckn/beckn.route";
 import subscriptionRouter from "./subscription/subscription.route";
+import referralRouter from "./referral/referral.route";
 import analyticsRouter from "./analytics/analytics.route";
 import webhookRouter from "./webhooks/webhook.route";
 
@@ -42,6 +43,7 @@ router.use(supportRouter);
 router.use(moodLogRouter);
 router.use(becknRouter);
 router.use(subscriptionRouter);
+router.use(referralRouter);
 router.use(analyticsRouter);
 router.use(webhookRouter);
 

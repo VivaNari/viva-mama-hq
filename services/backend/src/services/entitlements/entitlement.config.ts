@@ -159,3 +159,52 @@ export const TRIAL_DURATION_DAYS = 7;
 export function getRule(tier: ESubscriptionTier, capability: ECapability): ICapabilityRule {
     return ENTITLEMENTS[tier][capability];
 }
+
+/**
+ * A per-user suppression of one capability, carried by a referral program and
+ * denormalized onto `user.entitlement_overrides`.
+ *
+ * The matrix above stays the only place a tier's allowance is defined. This is a
+ * second, restrictive dimension on top of it — never a replacement.
+ *
+ * LOCKED is the only thing an override can say, deliberately. A numeric limit was the
+ * obvious next field and it is a trap: an unmetered rule (PREMIUM's `ai.chat` is
+ * `{ ALLOWED, limit: null }` with no `quotaKey`) carries nothing for
+ * `consumeCapability` to count against, so "limit: 5" on one of those would read as
+ * configured, appear in GET /subscription/me, and enforce nothing whatsoever. Whoever
+ * wants per-user limits should give the capability a quota key in the matrix first,
+ * and extend this then.
+ */
+export interface ICapabilityOverride {
+    capability: ECapability;
+    access: EAccess;
+}
+
+/**
+ * The tier's rule for a capability, narrowed by any per-user override.
+ *
+ * THE INVARIANT: an override may only ever take access AWAY. An `ALLOWED` override is
+ * a no-op, never a grant.
+ *
+ * That is not a stylistic choice. Overrides are written from a referral program, which
+ * an admin edits — if they could widen, anyone able to create a program could mint
+ * premium for a user with no subscription row behind it, and none of the tier
+ * accounting, the paywall or the lifecycle cron would ever know. Narrowing-only keeps
+ * the tier matrix the sole grantor of access, so the worst a bad override can do is
+ * give a user less than she is entitled to, which is visible and fixable.
+ */
+export function resolveRule(
+    tier: ESubscriptionTier,
+    capability: ECapability,
+    overrides?: ICapabilityOverride[] | null,
+): ICapabilityRule {
+    const base = getRule(tier, capability);
+    if (!overrides?.length) return base;
+
+    const override = overrides.find((o) => o.capability === capability);
+    if (!override || override.access !== EAccess.LOCKED) return base;
+
+    // Drop limit/window/quotaKey with it: a LOCKED rule that still carried a quota key
+    // would have consumeCapability metering a capability nobody can reach.
+    return { access: EAccess.LOCKED };
+}

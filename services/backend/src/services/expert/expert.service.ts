@@ -27,6 +27,10 @@ export class ExpertService extends BaseService<IExpert> {
                 isActive: true,
             },
             populate: "category",
+            // Never leaves the server. localizeExpert strips it too — this is the
+            // belt to that braces, because a referral code now grants a subscription
+            // and any new caller that forgets to localize must still not leak one.
+            selectedKeys: ["-referralCode"],
         });
 
         const user = await UserModel.findById(userId);

@@ -5,9 +5,11 @@ import subscriptionModel from "../../models/subscription.model";
 import UserModel from "../../models/user.model";
 import {
     EBillingMode,
+    EBillingProvider,
     ECreditType,
     EPaymentOrderPurpose,
     EPlanCode,
+    ESubscriptionGrantSource,
     ESubscriptionStatus,
     ESubscriptionTier,
     ISubscription,
@@ -451,6 +453,107 @@ export class SubscriptionService {
                 // Whether this activation came off the back of a trial is the single
                 // most useful dimension on this event.
                 fromTrial: previousTier === ESubscriptionTier.TRIAL,
+            },
+        });
+
+        return subscription;
+    }
+
+    /**
+     * Grant a subscription with no payment behind it, for a redeemed referral code.
+     *
+     * Deliberately a separate method rather than reaching into `activateFromPaidOrder`:
+     * that one writes to `payment_orders` and assumes a real order exists, so calling it
+     * with a synthetic order would put a fictional payment in the billing ledger. The
+     * row it produces here is honest about its origin — `provider: INTERNAL_GRANT`,
+     * `grantSource: REFERRAL` — so no ops query mistakes it for a checkout that lost
+     * its order id.
+     *
+     * Idempotent: a user who already has live PREMIUM is returned unchanged rather than
+     * granted twice. That is what makes it safe to retry from the redemption flow.
+     */
+    public async grantFromReferral({
+        userId,
+        planCode,
+        programId,
+        now = new Date(),
+    }: {
+        userId: TObjectIdLike;
+        planCode: EPlanCode;
+        programId: TObjectIdLike;
+        now?: Date;
+    }): Promise<ISubscription> {
+        const plan = await subscriptionPlanService.getByCode(planCode);
+        if (!plan) {
+            throw new SubscriptionError(
+                "PLAN_NOT_FOUND",
+                `Plan ${planCode} is not available`,
+                404,
+            );
+        }
+
+        const existing = await this.getCurrent(userId);
+        const hasLivePremium =
+            existing?.tier === ESubscriptionTier.PREMIUM &&
+            existing?.currentPeriodEnd != null &&
+            existing.currentPeriodEnd > now;
+        if (hasLivePremium) return existing as ISubscription;
+
+        const currentPeriodEnd = addDays(now, plan.durationDays);
+
+        // Ends a live trial rather than stacking a second row — the partial unique index
+        // would reject the insert otherwise. Same move as the paid path.
+        await this.closeCurrent(userId, ESubscriptionStatus.EXPIRED);
+
+        const subscription = (await subscriptionModel.create({
+            user_id: userId,
+            planCode: plan.code,
+            tier: ESubscriptionTier.PREMIUM,
+            status: ESubscriptionStatus.ACTIVE,
+            // HARDCODED MANUAL, never env.BILLING_MODE. There is no mandate behind a
+            // grant, and an AUTOPAY-stamped row would be picked up by machinery that
+            // assumes one exists.
+            billingMode: EBillingMode.MANUAL,
+            provider: EBillingProvider.INTERNAL_GRANT,
+            trialStartAt: null,
+            trialEndAt: null,
+            currentPeriodStart: now,
+            currentPeriodEnd,
+            providerOrderId: null,
+            providerSubscriptionId: null,
+            mandateStatus: null,
+            isCurrent: true,
+            grantSource: ESubscriptionGrantSource.REFERRAL,
+            referral_program_id: programId,
+        })) as unknown as ISubscription;
+
+        // The seat was bought at the plan's price, which includes its credits. A deal
+        // that should not include them points at LITE, which exists for exactly that.
+        await creditService.grantForPlan({
+            userId,
+            subscriptionId: subscription._id,
+            credits: plan.credits,
+            expiresAt: currentPeriodEnd,
+        });
+
+        // `is_subscription_completed` MUST be set here: the app skips the plan catalog
+        // for a granted user, so nothing else will ever set it and she would be stuck
+        // in onboarding forever.
+        await this.syncSnapshot(userId, subscription, {
+            "subscription.hasUsedTrial": true,
+            "is_onboarded.is_subscription_completed": true,
+        });
+
+        analyticsService.track({
+            userId,
+            event: EAnalyticsEvent.SUBSCRIPTION_ACTIVATED,
+            tier: ESubscriptionTier.PREMIUM,
+            planCode: plan.code,
+            metadata: {
+                amountPaise: 0,
+                durationDays: plan.durationDays,
+                grantSource: ESubscriptionGrantSource.REFERRAL,
+                referralProgramId: String(programId),
             },
         });
 

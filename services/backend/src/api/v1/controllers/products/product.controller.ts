@@ -14,6 +14,7 @@ import {
     isProductUnlocked,
     redactProduct,
 } from "../../../../services/products/product-access.service";
+import { ECapability } from "../../../../services/entitlements/entitlement.config";
 
 export class ProductController {
     private productService: ProductService;
@@ -44,7 +45,12 @@ export class ProductController {
             });
 
             const lang = resolveLanguage(request.query?.lang as string, user.preferred_language);
-            const tier = entitlementService.resolveTier(user);
+            // resolveFor, not resolveTier: the rule must carry any per-user override, or
+            // a referral program that suppresses products would be ignored here.
+            const { rule } = await entitlementService.resolveFor(
+                user._id,
+                ECapability.PRODUCTS_VIEW,
+            );
 
             response.set({
                 "Cache-Control": "no-store, no-cache, must-revalidate",
@@ -53,7 +59,7 @@ export class ProductController {
             });
 
             sendResponse({
-                data: applyProductEntitlements(localizeProducts(products, lang), tier),
+                data: applyProductEntitlements(localizeProducts(products, lang), rule),
                 statusCode: StatusCodes.OK,
                 success: true,
                 message: messages.PRODUCT_FETCH_SUCCESS,
@@ -119,13 +125,16 @@ export class ProductController {
                 });
             }
 
-            const tier = entitlementService.resolveTier(user);
+            const { rule } = await entitlementService.resolveFor(
+                user._id,
+                ECapability.PRODUCTS_VIEW,
+            );
             const visible = await this.productService.find({
                 filter: this.productFilter(user),
                 sort: { sortOrder: 1, _id: 1 },
             });
 
-            const unlocked = isProductUnlocked(String(product._id), visible, tier);
+            const unlocked = isProductUnlocked(String(product._id), visible, rule);
 
             sendResponse({
                 data: unlocked ? localized : redactProduct(localized),

@@ -39,10 +39,9 @@ userRouter.patch(
 );
 
 userRouter.put("/user/update-user-data", authMiddleware("header"), userController.updateUserData);
-userRouter.post(
-    "/user/map-expert-referral",
-    authMiddleware("header"),
-    userController.mapExpertReferral,
-);
+// POST /user/map-expert-referral was removed. It resolved codes against
+// `experts.referralCode`, which made that field a second source of truth alongside
+// `referral_programs.code` — two codes could exist for one doctor, only one of which
+// carried a plan. POST /referral/redeem replaces it.
 
 export default userRouter;

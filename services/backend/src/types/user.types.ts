@@ -1,6 +1,7 @@
 import { Schema } from "mongoose";
 import { FlowLanguage } from "./chat.types";
 import { IUserSubscriptionSnapshot } from "./subscription.types";
+import { ICapabilityOverride } from "../services/entitlements/entitlement.config";
 
 declare global {
     // eslint-disable-next-line @typescript-eslint/no-namespace
@@ -65,6 +66,10 @@ export interface IUser {
     referred_user_object_id: Schema.Types.ObjectId | null;
     expert_referral_code: string | null;
     referred_by_expert_id: Schema.Types.ObjectId | null;
+    referred_by_organization_id: Schema.Types.ObjectId | null;
+    referral_program_id: Schema.Types.ObjectId | null;
+    /** Per-user narrowings of the tier matrix. Never widens — see `resolveRule`. */
+    entitlement_overrides: ICapabilityOverride[];
     FCM_token: string;
     preferred_language: FlowLanguage;
     current_weekdays: {

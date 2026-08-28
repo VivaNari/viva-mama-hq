@@ -14,8 +14,10 @@ import {
     EAccess,
     EQuotaWindow,
     ENTITLEMENTS,
+    ICapabilityOverride,
     ICapabilityRule,
     getRule,
+    resolveRule,
 } from "./entitlement.config";
 import { creditService } from "./credit.service";
 import { EDenialCode, EntitlementDeniedError } from "./entitlement.errors";
@@ -127,6 +129,10 @@ export class EntitlementService {
 
     /**
      * Resolve a user's tier and the rule for one capability, in a single read.
+     *
+     * The rule comes back already narrowed by the user's overrides, which is why
+     * `assertCapability`, `consumeCapability` and `refundQuota` need no override logic
+     * of their own — all three go through here.
      */
     public async resolveFor(
         userId: TObjectIdLike,
@@ -137,10 +143,13 @@ export class EntitlementService {
         rule: ICapabilityRule;
         snapshot: IUserSubscriptionSnapshot | undefined;
     }> {
-        const user = await UserModel.findById(userId).select("subscription").lean();
+        const user = await UserModel.findById(userId)
+            .select("subscription entitlement_overrides")
+            .lean();
         const snapshot = user?.subscription as IUserSubscriptionSnapshot | undefined;
         const tier = this.resolveTier({ subscription: snapshot } as IUser, now);
-        return { tier, rule: getRule(tier, capability), snapshot };
+        const overrides = user?.entitlement_overrides as ICapabilityOverride[] | undefined;
+        return { tier, rule: resolveRule(tier, capability, overrides), snapshot };
     }
 
     /**
@@ -272,15 +281,18 @@ export class EntitlementService {
         userId: TObjectIdLike,
         now: Date = new Date(),
     ): Promise<IEntitlements> {
-        const user = await UserModel.findById(userId).select("subscription").lean();
+        const user = await UserModel.findById(userId)
+            .select("subscription entitlement_overrides")
+            .lean();
         if (!user) throw new Error("User not found");
 
         const snapshot = user.subscription as IUserSubscriptionSnapshot | undefined;
         const tier = this.resolveTier({ subscription: snapshot } as IUser, now);
+        const overrides = user.entitlement_overrides as ICapabilityOverride[] | undefined;
 
         const [credits, capabilities, hasAnySub] = await Promise.all([
             this.getCreditBalances(userId),
-            this.resolveCapabilities(userId, tier, snapshot, now),
+            this.resolveCapabilities(userId, tier, snapshot, now, overrides),
             subscriptionModel.exists({ user_id: userId }),
         ]);
 
@@ -302,11 +314,12 @@ export class EntitlementService {
         tier: ESubscriptionTier,
         snapshot: IUserSubscriptionSnapshot | undefined,
         now: Date,
+        overrides?: ICapabilityOverride[] | null,
     ): Promise<Record<ECapability, IResolvedCapability>> {
         const resolved = {} as Record<ECapability, IResolvedCapability>;
 
         for (const capability of Object.values(ECapability)) {
-            const rule = getRule(tier, capability);
+            const rule = resolveRule(tier, capability, overrides);
             const entry: IResolvedCapability = { ...rule };
 
             // Only metered capabilities carry usage. A capability with no quotaKey is

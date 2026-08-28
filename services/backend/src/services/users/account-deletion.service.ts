@@ -13,6 +13,7 @@ import moodLogModel from "../../models/mood-log.model";
 import recommendationHistoryModel from "../../models/recommendation-history.model";
 import reportModel from "../../models/report.model";
 import subscriptionModel from "../../models/subscription.model";
+import referralRedemptionModel from "../../models/referral-redemption.model";
 import supportModel from "../../models/support.model";
 import usageCounterModel from "../../models/usage-counter.model";
 import UserModel from "../../models/user.model";
@@ -99,6 +100,16 @@ export class AccountDeletionService {
         );
         await record("usage_counters", () => usageCounterModel.deleteMany({ user_id: _id }));
         await record("subscriptions", () => subscriptionModel.deleteMany({ user_id: _id }));
+        // The ledger row is personal data — it names who redeemed a partner's code — so
+        // it goes with the account.
+        //
+        // The SEAT IS NOT RELEASED, deliberately. It was spent: she held the granted
+        // subscription for as long as she had the account, and the organization got what
+        // it paid for. Giving it back would also make delete-and-re-register a way to
+        // draw an unlimited number of seats from a finite pool.
+        await record("referral_redemptions", () =>
+            referralRedemptionModel.deleteMany({ user_id: _id }),
+        );
 
         // ── Chat ─────────────────────────────────────────────────────────────────
         await record("messages", () => messageModel.deleteMany({ userId: _id }));

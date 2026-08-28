@@ -5,7 +5,7 @@ import { connectTestDb, closeTestDb, clearTestDb } from "./helpers/db";
 import UserModel from "../src/models/user.model";
 import usageCounterModel from "../src/models/usage-counter.model";
 import { entitlementService } from "../src/services/entitlements/entitlement.service";
-import { ECapability, ENTITLEMENTS } from "../src/services/entitlements/entitlement.config";
+import { ECapability, ENTITLEMENTS, getRule } from "../src/services/entitlements/entitlement.config";
 import {
     EDenialCode,
     EntitlementDeniedError,
@@ -330,7 +330,7 @@ describe("product slicing and redaction", () => {
     const catalog = () => ["a", "b", "c", "d"].map(product);
 
     it("unlocks the first two for FREE", async () => {
-        const out = applyProductEntitlements(catalog(), ESubscriptionTier.FREE);
+        const out = applyProductEntitlements(catalog(), getRule(ESubscriptionTier.FREE, ECapability.PRODUCTS_VIEW));
         expect(out.filter((p) => !p.isLocked)).toHaveLength(2);
         expect(out[0]!._id).toBe("a");
         expect(out[1]!._id).toBe("b");
@@ -338,7 +338,7 @@ describe("product slicing and redaction", () => {
 
     // Blurring in the UI while shipping the link is not a paywall.
     it("removes the affiliate link from locked products", async () => {
-        const out = applyProductEntitlements(catalog(), ESubscriptionTier.FREE);
+        const out = applyProductEntitlements(catalog(), getRule(ESubscriptionTier.FREE, ECapability.PRODUCTS_VIEW));
         for (const p of out.filter((x) => x.isLocked)) {
             expect(p.productAffiliateLink).toBeUndefined();
         }
@@ -347,7 +347,7 @@ describe("product slicing and redaction", () => {
 
     it("unlocks everything above FREE", async () => {
         for (const tier of [ESubscriptionTier.TRIAL, ESubscriptionTier.PREMIUM]) {
-            const out = applyProductEntitlements(catalog(), tier);
+            const out = applyProductEntitlements(catalog(), getRule(tier, ECapability.PRODUCTS_VIEW));
             expect(out.every((p) => !p.isLocked)).toBe(true);
             expect(out.every((p) => p.productAffiliateLink)).toBe(true);
         }

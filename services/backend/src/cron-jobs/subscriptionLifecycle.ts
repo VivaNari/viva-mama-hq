@@ -1,7 +1,12 @@
 import subscriptionModel from "../models/subscription.model";
 import UserModel from "../models/user.model";
 import { subscriptionService } from "../services/subscription/subscription.service";
-import { EBillingMode, ESubscriptionStatus, ISubscription } from "../types/subscription.types";
+import {
+    EBillingMode,
+    ESubscriptionGrantSource,
+    ESubscriptionStatus,
+    ISubscription,
+} from "../types/subscription.types";
 import logger from "../utils/logger";
 import { sendPushNotification } from "../utils/sendPushNotification";
 
@@ -113,6 +118,13 @@ async function sendReminderIfDue(subscription: ISubscription, now: Date): Promis
         body = willAutoCharge
             ? "Your subscription starts automatically when the trial ends. Cancel any time before then."
             : "Subscribe to keep your check-ins, unlimited Viva chat and full content library.";
+    } else if (subscription.grantSource === ESubscriptionGrantSource.REFERRAL) {
+        // A granted term has no payment and no mandate behind it, so neither renewal
+        // copy is true — "renews automatically" is plainly false, and "renew" implies
+        // she paid for it once. She still needs telling, though: this is the one
+        // notification that turns a lapsing free term into a decision.
+        title = "Your complimentary access is ending soon";
+        body = "Subscribe to keep your check-ins, consultations and full content library.";
     } else {
         title = "Your subscription is ending soon";
         body = willAutoCharge

@@ -16,7 +16,6 @@ import { migrate as migrateCareManagers } from "./steps/add-hindi-care-managers.
 import { migrate as migrateContents } from "./steps/add-hindi-contents.step";
 import { migrate as migrateSubscriptionModelP0 } from "./steps/subscription-model-p0.step";
 import { migrate as seedSubscriptionPlans } from "./steps/seed-subscription-plans.step";
-import { migrate as addExpertReferralCodes } from "./steps/add-expert-referral-codes.step";
 import { migrate as seedExpertCategories } from "./steps/seed-expert-categories.step";
 import { migrate as migrateExpertCategoryToRef } from "./steps/migrate-expert-category-to-ref.step";
 import { migrate as addExpertEmpanelment } from "./steps/add-expert-empanelment.step";
@@ -25,6 +24,9 @@ import { migrate as addCareManagerRemuneration } from "./steps/add-care-manager-
 import { migrate as migrateConsultationOrderToConsultantRef } from "./steps/migrate-consultation-order-to-consultant-ref.step";
 import { migrate as addNpCategoryToContents } from "./steps/add-np-category-to-contents.step";
 import { migrate as addNpCategoryToProducts } from "./steps/add-np-category-to-products.step";
+import { migrate as dropExpertReferralCodeIndex } from "./steps/drop-expert-referral-code-index.step";
+import { migrate as seedReferralProgramsFromExperts } from "./steps/seed-referral-programs-from-experts.step";
+import { migrate as backfillReferralRedemptions } from "./steps/backfill-referral-redemptions.step";
 
 export interface MigrationStepResult {
     step: string;
@@ -51,7 +53,14 @@ const STEPS: Array<{ name: string; fn: () => Promise<unknown> }> = [
     // field whose type is mid-migration.
     { name: "subscription-model-p0", fn: migrateSubscriptionModelP0 },
     { name: "seed-subscription-plans", fn: seedSubscriptionPlans },
-    { name: "add-expert-referral-codes", fn: addExpertReferralCodes },
+    // add-expert-referral-codes is deliberately NO LONGER REGISTERED. It minted a code
+    // onto every new expert document, which was the right thing when the expert was the
+    // only place a code could live. Codes are now born as `referral_programs` rows
+    // created through the admin API — a deliberate act, since a code carries a plan.
+    // Leaving it registered would keep manufacturing expert codes that no longer mean
+    // anything on their own. The file is kept: it is what produced the codes the seed
+    // step below imports.
+
     // Categories must be seeded before experts can be pointed at them.
     { name: "seed-expert-categories", fn: seedExpertCategories },
     { name: "migrate-expert-category-to-ref", fn: migrateExpertCategoryToRef },
@@ -67,6 +76,16 @@ const STEPS: Array<{ name: string; fn: () => Promise<unknown> }> = [
     // way — but keeping content edits in authoring order stays easier to reason about.
     { name: "add-np-category-to-contents", fn: addNpCategoryToContents },
     { name: "add-np-category-to-products", fn: addNpCategoryToProducts },
+    // Referral programs. Order matters and is not arbitrary:
+    //   1. the unique index on experts.referralCode goes first, since it is what makes
+    //      creating a code-less expert throw;
+    //   2. programs are imported from the codes already on expert documents — a
+    //      one-way promotion, run repeatedly only because there is no migration ledger;
+    //   3. redemptions are backfilled last, because each one looks up the program the
+    //      previous step created.
+    { name: "drop-expert-referral-code-index", fn: dropExpertReferralCodeIndex },
+    { name: "seed-referral-programs-from-experts", fn: seedReferralProgramsFromExperts },
+    { name: "backfill-referral-redemptions", fn: backfillReferralRedemptions },
 ];
 
 export async function runAllMigrations(): Promise<MigrationRunResult> {

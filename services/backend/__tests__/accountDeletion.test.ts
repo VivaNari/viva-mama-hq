@@ -314,6 +314,7 @@ describe("deletion coverage", () => {
             "subscriptions", "conversations", "messages", "ai_message_bookmarks",
             "mood_logs", "recommendation_histories", "supports", "analytics_events",
             "viva_club_posts", "viva_club_comments", "reports",
+            "referral_redemptions",
         ]);
         const RETAINED = new Set<string>(AccountDeletionService.RETAINED);
 
