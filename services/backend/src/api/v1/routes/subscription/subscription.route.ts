@@ -7,6 +7,7 @@ import {
     createCheckoutValidator,
     reconcileCheckoutValidator,
     verifyCheckoutValidator,
+    verifyPlayPurchaseValidator,
 } from "../../validators/subscription/subscription.validator";
 
 const subscriptionRouter = Router();
@@ -57,6 +58,18 @@ subscriptionRouter.post(
     authMiddleware("header"),
     requestValidator(reconcileCheckoutValidator),
     subscriptionController.reconcileCheckout,
+);
+
+// Google Play rail. There is no create step to pair with this: the purchase begins and
+// completes inside Google Play, and the server first hears about it here.
+//
+// Safe to call repeatedly — the client retries after a network failure, and RTDN can
+// report the same purchase independently.
+subscriptionRouter.post(
+    "/subscription/play/verify",
+    authMiddleware("header"),
+    requestValidator(verifyPlayPurchaseValidator),
+    subscriptionController.verifyPlayPurchase,
 );
 
 subscriptionRouter.post(

@@ -28,6 +28,11 @@ const PLANS: PlanSeed[] = [
         // `credits > 0`, so a Lite user simply takes the pay-per-session path.
         credits: { expert: 0, careManager: 0 },
         razorpayPlanId: null,
+        // Left null here and filled by add-play-product-ids.step, which is also what
+        // maps the plans on deployments that already have this catalog. Keeping the
+        // Play ids in one place beats having them in both the seed and that step.
+        playProductId: null,
+        playBasePlanId: null,
         isActive: true,
         sortOrder: 0,
         translations: {
@@ -45,6 +50,11 @@ const PLANS: PlanSeed[] = [
         durationDays: 30,
         credits: { expert: 1, careManager: 1 }, // 2 total
         razorpayPlanId: null,
+        // Left null here and filled by add-play-product-ids.step, which is also what
+        // maps the plans on deployments that already have this catalog. Keeping the
+        // Play ids in one place beats having them in both the seed and that step.
+        playProductId: null,
+        playBasePlanId: null,
         isActive: true,
         sortOrder: 1,
         translations: {},
@@ -57,6 +67,11 @@ const PLANS: PlanSeed[] = [
         durationDays: 90,
         credits: { expert: 3, careManager: 3 }, // 6 total
         razorpayPlanId: null,
+        // Left null here and filled by add-play-product-ids.step, which is also what
+        // maps the plans on deployments that already have this catalog. Keeping the
+        // Play ids in one place beats having them in both the seed and that step.
+        playProductId: null,
+        playBasePlanId: null,
         isActive: true,
         sortOrder: 2,
         translations: {},
@@ -69,6 +84,11 @@ const PLANS: PlanSeed[] = [
         durationDays: 180,
         credits: { expert: 6, careManager: 6 }, // 12 total
         razorpayPlanId: null,
+        // Left null here and filled by add-play-product-ids.step, which is also what
+        // maps the plans on deployments that already have this catalog. Keeping the
+        // Play ids in one place beats having them in both the seed and that step.
+        playProductId: null,
+        playBasePlanId: null,
         isActive: true,
         sortOrder: 3,
         translations: {},

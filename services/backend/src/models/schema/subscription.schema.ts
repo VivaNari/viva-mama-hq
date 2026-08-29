@@ -64,6 +64,9 @@ const subscriptionSchema = new Schema<ISubscription>(
         providerOrderId: { type: String, default: null },
         providerSubscriptionId: { type: String, default: null },
         mandateStatus: { type: String, default: null },
+        // PLAY only. The join key for Real-Time Developer Notifications, which carry a
+        // purchase token and no user id. Indexed below.
+        playPurchaseToken: { type: String, default: null },
         cancelledAt: { type: Date, default: null },
         // Mirrors "status is non-terminal". Exists only so the unique index below can
         // use a plain equality filter: $in inside partialFilterExpression needs Mongo
@@ -98,5 +101,15 @@ subscriptionSchema.index({ user_id: 1, status: 1 });
 subscriptionSchema.index({ status: 1, trialEndAt: 1 });
 subscriptionSchema.index({ status: 1, currentPeriodEnd: 1 });
 subscriptionSchema.index({ providerSubscriptionId: 1 }, { sparse: true });
+// The RTDN lookup path, and the guard against one purchase token ever resolving to two
+// subscriptions — exactly what a replayed verify call would otherwise create.
+//
+// Partial, not sparse. `sparse` skips documents where the field is ABSENT, but the schema
+// default writes an explicit `null`, so every Razorpay row carries the key and they all
+// collide on it. Filtering to string-valued tokens indexes only the rows that have one.
+subscriptionSchema.index(
+    { playPurchaseToken: 1 },
+    { unique: true, partialFilterExpression: { playPurchaseToken: { $type: "string" } } },
+);
 
 export default subscriptionSchema;

@@ -27,6 +27,7 @@ import { migrate as addNpCategoryToProducts } from "./steps/add-np-category-to-p
 import { migrate as dropExpertReferralCodeIndex } from "./steps/drop-expert-referral-code-index.step";
 import { migrate as seedReferralProgramsFromExperts } from "./steps/seed-referral-programs-from-experts.step";
 import { migrate as backfillReferralRedemptions } from "./steps/backfill-referral-redemptions.step";
+import { migrate as addPlayProductIds } from "./steps/add-play-product-ids.step";
 
 export interface MigrationStepResult {
     step: string;
@@ -86,6 +87,8 @@ const STEPS: Array<{ name: string; fn: () => Promise<unknown> }> = [
     { name: "drop-expert-referral-code-index", fn: dropExpertReferralCodeIndex },
     { name: "seed-referral-programs-from-experts", fn: seedReferralProgramsFromExperts },
     { name: "backfill-referral-redemptions", fn: backfillReferralRedemptions },
+    // After seed-subscription-plans: it maps rows that step is responsible for creating.
+    { name: "add-play-product-ids", fn: addPlayProductIds },
 ];
 
 export async function runAllMigrations(): Promise<MigrationRunResult> {

@@ -27,3 +27,17 @@ export const verifyCheckoutValidator = Joi.object({
 export const reconcileCheckoutValidator = Joi.object({
     razorpay_order_id: Joi.string().required(),
 }).unknown(false);
+
+/**
+ * A Play purchase carries no amount, no plan code and no signature — the token is the
+ * whole claim, and Google is the only party who can resolve it. `productId` is sent
+ * alongside because the acknowledge endpoint needs it in its URL; it is NOT trusted for
+ * anything else, since the plan is read from what Google returns for the token.
+ *
+ * The token is opaque and long. Bounded rather than unbounded so a malformed client
+ * cannot post megabytes into a lookup.
+ */
+export const verifyPlayPurchaseValidator = Joi.object({
+    purchaseToken: Joi.string().min(10).max(4096).required(),
+    productId: Joi.string().max(255).required(),
+}).unknown(false);

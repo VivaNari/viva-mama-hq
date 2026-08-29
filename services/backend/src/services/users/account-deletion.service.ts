@@ -20,6 +20,8 @@ import UserModel from "../../models/user.model";
 import VivaClubCommentModel from "../../models/vivaClubComment.model";
 import VivaClubPostModel from "../../models/vivaClubPost.model";
 import logger from "../../utils/logger";
+import { getBillingProvider } from "../subscription/billing";
+import { ISubscription } from "../../types/subscription.types";
 
 /**
  * How many documents were removed, per collection. Returned to the caller and logged,
@@ -99,6 +101,40 @@ export class AccountDeletionService {
             consultationCreditModel.deleteMany({ user_id: _id }),
         );
         await record("usage_counters", () => usageCounterModel.deleteMany({ user_id: _id }));
+
+        // Stop billing BEFORE the rows that say how to stop it are deleted (M10).
+        //
+        // Without this the sweep erases every trace of the subscription while the
+        // mandate at the provider stays live: the card keeps being charged, and the
+        // resulting webhook is dropped as "unknown subscription", so money moves and
+        // nothing records why. Harmless while BILLING_MODE was MANUAL, which has no
+        // mandate at all — a live billing and data-protection bug the moment a
+        // renewing rail exists, which Play now makes true.
+        //
+        // Each cancel resolves the provider from the ROW's billingMode, never the env:
+        // a user can hold a Razorpay row while new subscriptions are sold through Play.
+        const liveSubscriptions = (await subscriptionModel
+            .find({ user_id: _id })
+            .lean()) as unknown as ISubscription[];
+
+        for (const subscription of liveSubscriptions) {
+            try {
+                await getBillingProvider(subscription.billingMode).cancel(subscription);
+            } catch (error) {
+                // Deliberately not fatal. A provider outage must not block a deletion
+                // request the user is entitled to — but it does need to be visible,
+                // because it means a mandate may still be live with no local record.
+                logger.error(
+                    {
+                        err: error,
+                        subscriptionId: String(subscription._id),
+                        billingMode: subscription.billingMode,
+                    },
+                    "Account deletion: provider cancel failed; a live mandate may remain",
+                );
+            }
+        }
+
         await record("subscriptions", () => subscriptionModel.deleteMany({ user_id: _id }));
         // The ledger row is personal data — it names who redeemed a partner's code — so
         // it goes with the account.

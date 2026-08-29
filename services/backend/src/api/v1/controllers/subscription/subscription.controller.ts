@@ -5,6 +5,7 @@ import env from "../../../../config/env";
 import { messages } from "../../../../constants/messages";
 import UserModel from "../../../../models/user.model";
 import { entitlementService } from "../../../../services/entitlements/entitlement.service";
+import { obfuscatedPlayAccountId } from "../../../../services/subscription/billing";
 import { subscriptionPlanService } from "../../../../services/subscription/subscription-plan.service";
 import {
     SubscriptionError,
@@ -41,6 +42,11 @@ export class SubscriptionController {
                     // subscription's own mode is on `entitlements.billingMode`, and the
                     // two can legitimately differ after the env toggle is flipped.
                     billingModeForNewSubscriptions: env.BILLING_MODE,
+                    // Sent to Google as `obfuscatedAccountId` when the app launches a
+                    // Play purchase, and checked again on the way back in. Derived
+                    // server-side so the app never needs the hashing key, and so the two
+                    // sides cannot disagree about how it is computed.
+                    playAccountId: obfuscatedPlayAccountId(request.user._id),
                 },
                 statusCode: StatusCodes.OK,
                 success: true,
@@ -219,6 +225,45 @@ export class SubscriptionController {
                 message: result.activated
                     ? messages.PAYMENT_VERIFIED_SUCCESSFULLY
                     : messages.SUBSCRIPTION_FETCH_SUCCESS,
+                response,
+            });
+        } catch (err) {
+            this.handle(err, response, next);
+        }
+    };
+
+    /**
+     * POST /subscription/play/verify — redeem a Google Play purchase.
+     *
+     * The Play counterpart of checkout/verify, and a separate route because the rails do
+     * not share a shape: no server-created order, no signature, just the opaque purchase
+     * token the client received from Google.
+     *
+     * Returns the same `{ subscription, entitlements }` envelope as checkout/verify so
+     * the app's success path is identical on both rails.
+     */
+    public verifyPlayPurchase = async (
+        request: Request,
+        response: Response,
+        next: NextFunction,
+    ) => {
+        try {
+            if (!request.user) throw new Error(messages.USER_FETCH_FAILED);
+
+            const subscription = await subscriptionService.activateFromPlayPurchase(
+                request.user._id,
+                {
+                    purchaseToken: request.body.purchaseToken,
+                    productId: request.body.productId,
+                },
+            );
+            const entitlements = await entitlementService.getEntitlements(request.user._id);
+
+            sendResponse({
+                data: { subscription, entitlements },
+                statusCode: StatusCodes.OK,
+                success: true,
+                message: messages.PAYMENT_VERIFIED_SUCCESSFULLY,
                 response,
             });
         } catch (err) {

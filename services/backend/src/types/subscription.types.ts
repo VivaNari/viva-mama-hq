@@ -37,11 +37,24 @@ export enum ESubscriptionStatus {
 export enum EBillingMode {
     MANUAL = "MANUAL",
     AUTOPAY = "AUTOPAY",
+    /**
+     * Google Play Billing. Structurally unlike the two Razorpay rails: there is no
+     * server-created order to open a sheet against, and no signature to verify — the
+     * client buys through Play and hands back an opaque purchase token which only
+     * Google can resolve.
+     *
+     * Consequence worth stating once: on this rail **Google owns the billing calendar**.
+     * Free-trial length, grace periods, account hold, pauses and upgrade proration all
+     * move the expiry date, so `currentPeriodEnd` is read from Play and never computed
+     * from `plan.durationDays`. See activateFromPlayPurchase.
+     */
+    PLAY = "PLAY",
 }
 
 export enum EBillingProvider {
     RAZORPAY_ORDERS = "razorpay_orders",
     RAZORPAY_SUBSCRIPTIONS = "razorpay_subscriptions",
+    GOOGLE_PLAY = "google_play",
     /**
      * No payment rail at all — the row was granted by us (a referral program today,
      * a support comp tomorrow). Given its own value rather than reusing
@@ -139,6 +152,18 @@ export interface ISubscriptionPlan {
     credits: IPlanCredits;
     /** AUTOPAY only — the Razorpay plan this maps to. Null under MANUAL. */
     razorpayPlanId: string | null;
+    /**
+     * PLAY only. The Play Console subscription product and the base plan inside it.
+     *
+     * These are the mapping from what Google says was bought back to a plan in this
+     * catalog, so an unrecognised pair must be an error rather than a default — silently
+     * falling back to the cheapest plan on a typo hands a user the wrong tier and the
+     * wrong credits, and nothing downstream would flag it.
+     *
+     * Seeded from PLAY_PRODUCTS (services/subscription/billing/play-products.ts).
+     */
+    playProductId: string | null;
+    playBasePlanId: string | null;
     isActive: boolean;
     sortOrder: number;
     translations?: ISubscriptionPlanTranslations;
@@ -170,6 +195,15 @@ export interface ISubscription {
     providerOrderId: string | null;
     providerSubscriptionId: string | null;
     mandateStatus: string | null;
+    /**
+     * PLAY only. The purchase token Google issued for this subscription.
+     *
+     * Not bookkeeping — it is the join key. A Real-Time Developer Notification carries
+     * only `purchaseToken` and `subscriptionId` and **no user id**, so without this
+     * stored and indexed there is no way to find the row a renewal, cancellation or
+     * refund belongs to. It is also what makes re-verification idempotent.
+     */
+    playPurchaseToken: string | null;
     cancelledAt: Date | null;
     /**
      * Mirrors "status is non-terminal", purely so the one-live-subscription-per-user

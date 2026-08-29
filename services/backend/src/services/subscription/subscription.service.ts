@@ -18,10 +18,21 @@ import {
 } from "../../types/subscription.types";
 import { creditService } from "../entitlements/credit.service";
 import { TRIAL_DURATION_DAYS } from "../entitlements/entitlement.config";
-import { getBillingProvider, ICheckoutPayload, IVerificationInput } from "./billing";
+import {
+    EPlaySubscriptionState,
+    GooglePlayProvider,
+    getBillingProvider,
+    ICheckoutPayload,
+    IVerificationInput,
+    obfuscatedPlayAccountId,
+    planCodeForPlayProduct,
+    playAccountIdMatches,
+    PLAY_ENTITLED_STATES,
+} from "./billing";
 import { subscriptionPlanService } from "./subscription-plan.service";
 import { analyticsService } from "../analytics/analytics.service";
 import { EAnalyticsEvent } from "../../types/analytics.types";
+import logger from "../../utils/logger";
 
 export class SubscriptionError extends Error {
     constructor(
@@ -558,6 +569,220 @@ export class SubscriptionService {
         });
 
         return subscription;
+    }
+
+    /**
+     * Activate from a Google Play purchase.
+     *
+     * The Play counterpart of activateFromPaidOrder, and deliberately a separate method
+     * rather than a branch inside it, because the two rails agree on almost nothing:
+     * there is no server-created order, no signature, no paymentOrder row, and — the
+     * part that matters most — **the period end is not ours to compute**.
+     *
+     * Google owns the billing calendar on this rail. Free-trial length, grace periods,
+     * account hold, pauses and upgrade proration all move the expiry, so
+     * `currentPeriodEnd` is copied from `lineItems[0].expiryTime` and never derived from
+     * `plan.durationDays`. A locally computed date drifts from what the user sees in the
+     * Play app, and when they disagree, Play is right.
+     *
+     * Idempotent on the purchase token: the client retries verification after a network
+     * failure, and RTDN can deliver SUBSCRIPTION_PURCHASED for a purchase the client
+     * already reported.
+     */
+    public async activateFromPlayPurchase(
+        userId: TObjectIdLike,
+        input: { purchaseToken: string; productId: string },
+    ): Promise<ISubscription> {
+        const provider = getBillingProvider(EBillingMode.PLAY) as GooglePlayProvider;
+
+        // Already redeemed? Return it unchanged before doing anything else — this is the
+        // retry path and it must not close and recreate a live subscription.
+        const existing = (await subscriptionModel
+            .findOne({ playPurchaseToken: input.purchaseToken, isCurrent: true })
+            .lean()) as ISubscription | null;
+        if (existing) {
+            if (String(existing.user_id) !== String(userId)) {
+                // Someone is presenting a purchase token that already belongs to another
+                // account. Never a legitimate client state.
+                throw new SubscriptionError(
+                    "PLAY_PURCHASE_ALREADY_CLAIMED",
+                    "This purchase belongs to a different account",
+                    409,
+                );
+            }
+            return existing;
+        }
+
+        const purchase = await provider.getSubscription(input.purchaseToken);
+
+        // PENDING is its own case, not a failure: on UPI a purchase can sit unpaid for
+        // minutes. Saying so lets the app show "waiting for your payment" instead of an
+        // error, and the eventual RTDN completes it.
+        if (purchase.subscriptionState === EPlaySubscriptionState.PENDING) {
+            throw new SubscriptionError(
+                "PLAY_PURCHASE_PENDING",
+                "Payment is still being confirmed by Google Play",
+                409,
+            );
+        }
+
+        if (!PLAY_ENTITLED_STATES.includes(purchase.subscriptionState)) {
+            throw new SubscriptionError(
+                "PLAY_PURCHASE_NOT_ACTIVE",
+                `Purchase is not active (${purchase.subscriptionState})`,
+                400,
+            );
+        }
+
+        // Bind the purchase to the caller. See play-account-id.ts for why the endpoint
+        // being authenticated is not sufficient on its own.
+        const expectedAccountId = obfuscatedPlayAccountId(userId);
+        const claimedAccountId =
+            purchase.externalAccountIdentifiers?.obfuscatedExternalAccountId;
+        if (!playAccountIdMatches(expectedAccountId, claimedAccountId)) {
+            throw new SubscriptionError(
+                "PLAY_ACCOUNT_MISMATCH",
+                "This purchase was not made by this account",
+                403,
+            );
+        }
+
+        const lineItem = purchase.lineItems?.[0];
+        if (!lineItem?.expiryTime) {
+            throw new SubscriptionError(
+                "PLAY_PURCHASE_MALFORMED",
+                "Purchase has no line item or expiry",
+                502,
+            );
+        }
+
+        // An unrecognised product is an error, never a default. Falling back to the
+        // cheapest plan on a mapping typo would grant the wrong tier and the wrong credit
+        // buckets, and nothing downstream would notice.
+        const planCode = planCodeForPlayProduct(lineItem.productId);
+        if (!planCode) {
+            throw new SubscriptionError(
+                "PLAY_PRODUCT_UNMAPPED",
+                `Play product ${lineItem.productId} is not in this catalog`,
+                400,
+            );
+        }
+
+        const plan = await subscriptionPlanService.getByCode(planCode);
+        if (!plan) {
+            throw new SubscriptionError("PLAN_NOT_FOUND", "Plan for this product not found", 404);
+        }
+
+        const now = new Date();
+        const currentPeriodEnd = new Date(lineItem.expiryTime);
+
+        const previous = await this.getCurrent(userId);
+        const previousTier = previous?.tier ?? null;
+
+        // No period roll-forward here, unlike the Razorpay path: Google has already done
+        // its own proration when issuing this purchase, and adding ours on top would pay
+        // the user twice for the same days.
+        await this.closeCurrent(userId, ESubscriptionStatus.EXPIRED);
+
+        const subscription = (await subscriptionModel.create({
+            user_id: userId,
+            planCode: plan.code,
+            tier: ESubscriptionTier.PREMIUM,
+            status: ESubscriptionStatus.ACTIVE,
+            billingMode: EBillingMode.PLAY,
+            provider: provider.name,
+            trialStartAt: null,
+            trialEndAt: null,
+            currentPeriodStart: purchase.startTime ? new Date(purchase.startTime) : now,
+            currentPeriodEnd,
+            providerOrderId: purchase.latestOrderId ?? null,
+            providerSubscriptionId: null,
+            mandateStatus: null,
+            playPurchaseToken: input.purchaseToken,
+            isCurrent: true,
+        })) as unknown as ISubscription;
+
+        await creditService.grantForPlan({
+            userId,
+            subscriptionId: subscription._id,
+            credits: plan.credits,
+            expiresAt: currentPeriodEnd,
+        });
+
+        await this.syncSnapshot(userId, subscription, {
+            "subscription.hasUsedTrial": true,
+            "is_onboarded.is_subscription_completed": true,
+        });
+
+        // ⚠️ Acknowledge LAST, and only once the row is committed. Google automatically
+        // refunds any subscription left unacknowledged for three days, so this must
+        // happen — but acknowledging before the row exists means a crash here leaves
+        // Google believing a purchase was delivered that this system has no record of.
+        //
+        // A failure to acknowledge is deliberately not fatal to the request: the user has
+        // paid and is now entitled, and the RTDN path re-acknowledges. Losing the whole
+        // activation over it would be strictly worse.
+        try {
+            await provider.acknowledge(input.purchaseToken, lineItem.productId);
+        } catch (error) {
+            logger.error(
+                { err: error, userId: String(userId), productId: lineItem.productId },
+                "Play acknowledge failed after activation; purchase auto-refunds in 3 days if this keeps failing",
+            );
+        }
+
+        analyticsService.track({
+            userId,
+            event: EAnalyticsEvent.SUBSCRIPTION_ACTIVATED,
+            tier: ESubscriptionTier.PREMIUM,
+            planCode: plan.code,
+            metadata: {
+                amountPaise: plan.amountPaise,
+                durationDays: plan.durationDays,
+                fromTrial: previousTier === ESubscriptionTier.TRIAL,
+                billingMode: EBillingMode.PLAY,
+                isTestPurchase: Boolean(purchase.testPurchase),
+            },
+        });
+
+        return subscription;
+    }
+
+    /**
+     * Grant a renewed term's consultation credits.
+     *
+     * Only reachable from the Play rail today, because it is the only one that renews
+     * without a fresh purchase: MANUAL has no renewal at all, and AUTOPAY's Razorpay
+     * charge comes back through `activateFromPaidOrder`, which grants on its own.
+     *
+     * Credits are granted per period rather than accumulated indefinitely — the previous
+     * term's unspent credits expire with that term, which is what `expiresAt` on the
+     * ledger already encodes.
+     */
+    public async grantRenewalCredits(
+        subscription: ISubscription,
+        expiresAt: Date,
+    ): Promise<void> {
+        if (!subscription.planCode) return;
+
+        const plan = await subscriptionPlanService.getByCode(subscription.planCode);
+        if (!plan) {
+            // A renewal for a plan that has since been removed from the catalog. The
+            // subscription itself is still valid, so the term is already extended; only
+            // the credit grant is skipped, and loudly.
+            logger.error(
+                { planCode: subscription.planCode, subscriptionId: String(subscription._id) },
+                "Renewal credits skipped: plan not found in catalog",
+            );
+            return;
+        }
+
+        await creditService.grantForPlan({
+            userId: subscription.user_id,
+            subscriptionId: subscription._id,
+            credits: plan.credits,
+            expiresAt,
+        });
     }
 
     /**

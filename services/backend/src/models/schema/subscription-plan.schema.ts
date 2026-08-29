@@ -26,6 +26,11 @@ const subscriptionPlanSchema = new Schema<ISubscriptionPlan>(
             careManager: { type: Number, required: true, min: 0 },
         },
         razorpayPlanId: { type: String, default: null },
+        // PLAY only. Maps a Play Console product + base plan back to this plan. Seeded
+        // from PLAY_PRODUCTS; see services/subscription/billing/play-products.ts for why
+        // the values live in one file.
+        playProductId: { type: String, default: null },
+        playBasePlanId: { type: String, default: null },
         isActive: { type: Boolean, default: true },
         sortOrder: { type: Number, default: 0 },
         // i18n bundles keyed by language code, following the same convention as

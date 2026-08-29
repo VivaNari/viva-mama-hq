@@ -11,12 +11,16 @@ function parseBillingMode(raw: string | undefined): EBillingMode {
     if (!raw) return EBillingMode.MANUAL;
 
     const normalized = raw.trim().toUpperCase();
-    if (normalized === EBillingMode.MANUAL || normalized === EBillingMode.AUTOPAY) {
+    if (
+        normalized === EBillingMode.MANUAL ||
+        normalized === EBillingMode.AUTOPAY ||
+        normalized === EBillingMode.PLAY
+    ) {
         return normalized as EBillingMode;
     }
 
     throw new Error(
-        `Invalid BILLING_MODE "${raw}". Expected ${EBillingMode.MANUAL} or ${EBillingMode.AUTOPAY}.`,
+        `Invalid BILLING_MODE "${raw}". Expected ${EBillingMode.MANUAL}, ${EBillingMode.AUTOPAY} or ${EBillingMode.PLAY}.`,
     );
 }
 
@@ -54,6 +58,21 @@ const env = {
     // app learns the current mode, via GET /subscription/me, so switching needs no client release.
     BILLING_MODE: parseBillingMode(process.env.BILLING_MODE),
     RAZORPAY_WEBHOOK_SECRET: process.env.RAZORPAY_WEBHOOK_SECRET,
+    // Google Play Billing. Full service-account key JSON for the Play Developer API,
+    // injected from Secret Manager exactly like GOOGLE_MEET_SA_KEY_JSON below — never
+    // written to .env, because this identity can read revenue and issue refunds.
+    //
+    // The account also needs, in Play Console -> Users and permissions, app-scoped
+    // "View financial data" + "Manage orders and subscriptions". Without that grant the
+    // key authenticates cleanly and every call returns 403.
+    PLAY_DEVELOPER_SA_KEY_JSON: process.env.PLAY_DEVELOPER_SA_KEY_JSON,
+    // The Android application id, which is part of every Play Developer API path.
+    PLAY_PACKAGE_NAME: process.env.PLAY_PACKAGE_NAME || "com.wellnessemporio.vivamama",
+    // Identity Pub/Sub uses to sign the OIDC token on Play RTDN pushes. Unlike the
+    // Razorpay webhook there is no body signature to fall back on, so this is the only
+    // thing standing between the entitlement-changing RTDN endpoint and the open
+    // internet. Set it to the service account configured on the push subscription.
+    PUBSUB_PUSH_SA_EMAIL: process.env.PUBSUB_PUSH_SA_EMAIL,
     LLM_SERVER_URL: process.env.LLM_SERVER_URL as string,
     LLM_API_KEY: process.env.LLM_API_KEY as string,
     GETGABS_API_KEY: process.env.GETGABS_API_KEY as string,

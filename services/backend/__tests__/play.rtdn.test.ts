@@ -1,0 +1,342 @@
+jest.mock(require.resolve("../src/config/firebase"), () => ({ __esModule: true, default: null }));
+jest.mock(require.resolve("../src/config/redis.config"), () => ({ __esModule: true }));
+jest.mock("razorpay", () =>
+    jest.fn().mockImplementation(() => ({ orders: { create: jest.fn() } })),
+);
+
+import { connectTestDb, closeTestDb, clearTestDb } from "./helpers/db";
+import subscriptionModel from "../src/models/subscription.model";
+import subscriptionPlanModel from "../src/models/subscription-plan.model";
+import webhookEventModel from "../src/models/webhook-event.model";
+import UserModel from "../src/models/user.model";
+import consultationCreditModel from "../src/models/consultation-credit.model";
+import { subscriptionService } from "../src/services/subscription/subscription.service";
+import { entitlementService } from "../src/services/entitlements/entitlement.service";
+import {
+    EPlayNotificationType,
+    playRtdnService,
+} from "../src/services/subscription/play-rtdn.service";
+import {
+    __setBillingProviderForTests,
+    EPlaySubscriptionState,
+    obfuscatedPlayAccountId,
+    PLAY_PRODUCTS,
+} from "../src/services/subscription/billing";
+import {
+    EBillingMode,
+    EBillingProvider,
+    ECreditType,
+    EPlanCode,
+    ESubscriptionStatus,
+    ESubscriptionTier,
+} from "../src/types/subscription.types";
+
+jest.setTimeout(120000);
+
+const PRODUCT = PLAY_PRODUCTS[EPlanCode.MONTHLY].productId;
+const BASE_PLAN = PLAY_PRODUCTS[EPlanCode.MONTHLY].basePlanId;
+const TOKEN = "token_rtdn";
+
+const day = 86_400_000;
+const FIRST_EXPIRY = new Date(Date.now() + 30 * day);
+const RENEWED_EXPIRY = new Date(Date.now() + 60 * day);
+
+let currentAccountId = "";
+/** Mutable so a test can change what Google "currently" reports before dispatching. */
+let playState: Record<string, unknown> = {};
+let playStub: any;
+
+function installStub() {
+    playStub = {
+        mode: EBillingMode.PLAY,
+        name: EBillingProvider.GOOGLE_PLAY,
+        startTrial: jest.fn(async () => ({ providerSubscriptionId: null, mandateStatus: null })),
+        createCheckout: jest.fn(async () => {
+            throw new Error("RAIL_NOT_SUPPORTED");
+        }),
+        verify: jest.fn(async () => {
+            throw new Error("RAIL_NOT_SUPPORTED");
+        }),
+        cancel: jest.fn(async () => undefined),
+        acknowledge: jest.fn(async () => undefined),
+        getSubscription: jest.fn(async () => ({
+            subscriptionState: EPlaySubscriptionState.ACTIVE,
+            startTime: new Date().toISOString(),
+            latestOrderId: "GPA.0000",
+            externalAccountIdentifiers: { obfuscatedExternalAccountId: currentAccountId },
+            lineItems: [
+                {
+                    productId: PRODUCT,
+                    expiryTime: FIRST_EXPIRY.toISOString(),
+                    offerDetails: { basePlanId: BASE_PLAN },
+                },
+            ],
+            ...playState,
+        })),
+    };
+    __setBillingProviderForTests(EBillingMode.PLAY, playStub);
+}
+
+/** Wrap a notification the way Pub/Sub delivers it. */
+function push(
+    notification: Record<string, unknown>,
+    messageId = `msg_${Math.random().toString(36).slice(2)}`,
+) {
+    return {
+        message: {
+            data: Buffer.from(JSON.stringify(notification)).toString("base64"),
+            messageId,
+        },
+    };
+}
+
+function subscriptionNotification(notificationType: number, purchaseToken = TOKEN) {
+    return {
+        version: "1.0",
+        packageName: "com.wellnessemporio.vivamama",
+        eventTimeMillis: String(Date.now()),
+        subscriptionNotification: {
+            version: "1.0",
+            notificationType,
+            purchaseToken,
+            subscriptionId: PRODUCT,
+        },
+    };
+}
+
+async function makeUser() {
+    return UserModel.create({
+        mobile_number: `9${Math.floor(Math.random() * 1_000_000_000)}`,
+        is_onboarded: { is_questionnaire_completed: true, is_subscription_completed: false },
+    });
+}
+
+async function seedPlans() {
+    await subscriptionPlanModel.create([
+        {
+            code: EPlanCode.MONTHLY,
+            displayName: "Monthly",
+            amountPaise: 149_900,
+            durationDays: 30,
+            credits: { expert: 1, careManager: 1 },
+            playProductId: PRODUCT,
+            playBasePlanId: BASE_PLAN,
+        },
+    ]);
+}
+
+/** A user with a live Play subscription on TOKEN. */
+async function makeSubscribedUser() {
+    const user = await makeUser();
+    currentAccountId = obfuscatedPlayAccountId(user._id);
+    await subscriptionService.activateFromPlayPurchase(user._id, {
+        purchaseToken: TOKEN,
+        productId: PRODUCT,
+    });
+    return user;
+}
+
+beforeAll(connectTestDb);
+
+afterAll(async () => {
+    __setBillingProviderForTests(EBillingMode.PLAY, null);
+    await closeTestDb();
+});
+
+beforeEach(async () => {
+    await clearTestDb();
+    await seedPlans();
+    playState = {};
+    installStub();
+});
+
+describe("Play RTDN envelope handling", () => {
+    it("ignores a body that is not a Pub/Sub push", async () => {
+        expect(await playRtdnService.handle({} as any)).toEqual({ outcome: "MALFORMED" });
+    });
+
+    it("acknowledges undecodable data rather than failing", async () => {
+        // A body that cannot be parsed will not become parseable on retry, so it must be
+        // acknowledged. Returning non-2xx would have Pub/Sub redeliver it for days.
+        const result = await playRtdnService.handle({
+            message: { data: "not-base64-json", messageId: "m1" },
+        });
+        expect(result.outcome).toBe("MALFORMED");
+    });
+
+    it("acknowledges Play Console's test notification without a lookup", async () => {
+        const result = await playRtdnService.handle(push({ testNotification: { version: "1.0" } }));
+        expect(result.outcome).toBe("TEST");
+        expect(playStub.getSubscription).not.toHaveBeenCalled();
+    });
+
+    it("is idempotent on the Pub/Sub message id", async () => {
+        // Google redelivers the same message id, and two genuinely distinct renewals look
+        // identical in the payload — same token, product and type. The message id is the
+        // only thing that distinguishes a redelivery from a second event.
+        await makeSubscribedUser();
+        const envelope = push(
+            subscriptionNotification(EPlayNotificationType.RENEWED),
+            "msg_fixed",
+        );
+
+        playState = {
+            lineItems: [{ productId: PRODUCT, expiryTime: RENEWED_EXPIRY.toISOString() }],
+        };
+        installStub();
+
+        expect((await playRtdnService.handle(envelope)).outcome).toBe("PROCESSED");
+        expect((await playRtdnService.handle(envelope)).outcome).toBe("DUPLICATE");
+
+        const credits = await consultationCreditModel
+            .find({ type: ECreditType.EXPERT })
+            .lean();
+        // One grant from the purchase, one from the renewal. Not three.
+        expect(credits).toHaveLength(2);
+    });
+
+    it("records every notification for audit, processed or not", async () => {
+        await makeSubscribedUser();
+        await playRtdnService.handle(
+            push(subscriptionNotification(EPlayNotificationType.CANCELED), "msg_audit"),
+        );
+
+        const event = await webhookEventModel.findOne({ providerEventId: "play:msg_audit" }).lean();
+        expect(event).toBeTruthy();
+        expect(event!.provider).toBe(EBillingProvider.GOOGLE_PLAY);
+        expect(event!.processedAt).toBeTruthy();
+    });
+});
+
+describe("Play RTDN lifecycle", () => {
+    it("extends the term and grants the next period's credits on renewal", async () => {
+        const user = await makeSubscribedUser();
+
+        playState = {
+            lineItems: [{ productId: PRODUCT, expiryTime: RENEWED_EXPIRY.toISOString() }],
+        };
+        installStub();
+
+        await playRtdnService.handle(push(subscriptionNotification(EPlayNotificationType.RENEWED)));
+
+        const row = await subscriptionModel.findOne({ user_id: user._id }).lean();
+        expect(row!.currentPeriodEnd!.toISOString()).toBe(RENEWED_EXPIRY.toISOString());
+        expect(row!.status).toBe(ESubscriptionStatus.ACTIVE);
+
+        const credits = await consultationCreditModel
+            .find({ user_id: user._id, type: ECreditType.EXPERT })
+            .lean();
+        expect(credits).toHaveLength(2);
+        expect(credits[credits.length - 1].balanceAfter).toBe(2);
+    });
+
+    it("never shortens a term when an older renewal arrives late", async () => {
+        // Notifications arrive out of order. Applying a stale one would cut short a term
+        // the user has paid for.
+        const user = await makeSubscribedUser();
+
+        playState = {
+            lineItems: [{ productId: PRODUCT, expiryTime: RENEWED_EXPIRY.toISOString() }],
+        };
+        installStub();
+        await playRtdnService.handle(push(subscriptionNotification(EPlayNotificationType.RENEWED)));
+
+        // Now Google reports the OLD expiry, as a delayed duplicate would.
+        playState = {
+            lineItems: [{ productId: PRODUCT, expiryTime: FIRST_EXPIRY.toISOString() }],
+        };
+        installStub();
+        await playRtdnService.handle(push(subscriptionNotification(EPlayNotificationType.RENEWED)));
+
+        const row = await subscriptionModel.findOne({ user_id: user._id }).lean();
+        expect(row!.currentPeriodEnd!.toISOString()).toBe(RENEWED_EXPIRY.toISOString());
+    });
+
+    it("marks cancelled without touching the access date", async () => {
+        // The promise the whole cancel flow makes: stopping renewal does not revoke the
+        // period already paid for.
+        const user = await makeSubscribedUser();
+
+        await playRtdnService.handle(
+            push(subscriptionNotification(EPlayNotificationType.CANCELED)),
+        );
+
+        const row = await subscriptionModel.findOne({ user_id: user._id }).lean();
+        expect(row!.status).toBe(ESubscriptionStatus.CANCELLED);
+        expect(row!.currentPeriodEnd!.toISOString()).toBe(FIRST_EXPIRY.toISOString());
+
+        const entitlements = await entitlementService.getEntitlements(user._id);
+        expect(entitlements.tier).toBe(ESubscriptionTier.PREMIUM);
+    });
+
+    it("keeps access during a grace period", async () => {
+        const user = await makeSubscribedUser();
+
+        await playRtdnService.handle(
+            push(subscriptionNotification(EPlayNotificationType.IN_GRACE_PERIOD)),
+        );
+
+        const row = await subscriptionModel.findOne({ user_id: user._id }).lean();
+        expect(row!.status).toBe(ESubscriptionStatus.HALTED);
+        expect(row!.currentPeriodEnd!.toISOString()).toBe(FIRST_EXPIRY.toISOString());
+
+        const entitlements = await entitlementService.getEntitlements(user._id);
+        expect(entitlements.tier).toBe(ESubscriptionTier.PREMIUM);
+    });
+
+    it("expires on EXPIRED and drops the user to FREE", async () => {
+        const user = await makeSubscribedUser();
+
+        await playRtdnService.handle(push(subscriptionNotification(EPlayNotificationType.EXPIRED)));
+
+        const row = await subscriptionModel.findOne({ user_id: user._id }).lean();
+        expect(row!.status).toBe(ESubscriptionStatus.EXPIRED);
+        expect(row!.isCurrent).toBe(false);
+
+        const entitlements = await entitlementService.getEntitlements(user._id);
+        expect(entitlements.tier).toBe(ESubscriptionTier.FREE);
+    });
+
+    it("revokes access immediately on a voided purchase, ignoring the paid-to date", async () => {
+        // A refund or chargeback. The money has gone back, so the entitlement goes with
+        // it — waiting for currentPeriodEnd would give away a month for free.
+        const user = await makeSubscribedUser();
+
+        await playRtdnService.handle(
+            push({
+                version: "1.0",
+                packageName: "com.wellnessemporio.vivamama",
+                voidedPurchaseNotification: { purchaseToken: TOKEN, orderId: "GPA.0000" },
+            }),
+        );
+
+        const entitlements = await entitlementService.getEntitlements(user._id);
+        expect(entitlements.tier).toBe(ESubscriptionTier.FREE);
+    });
+
+    it("acknowledges a notification for a purchase token it has no row for", async () => {
+        const result = await playRtdnService.handle(
+            push(subscriptionNotification(EPlayNotificationType.CANCELED, "token_unknown")),
+        );
+        expect(result.outcome).toBe("UNKNOWN_SUBSCRIPTION");
+    });
+
+    it("ignores notification types with no entitlement consequence", async () => {
+        await makeSubscribedUser();
+        const result = await playRtdnService.handle(
+            push(subscriptionNotification(EPlayNotificationType.PRICE_CHANGE_CONFIRMED)),
+        );
+        expect(result.outcome).toBe("IGNORED");
+    });
+
+    it("re-reads state from Google rather than trusting the notification body", async () => {
+        // Notifications arrive out of order and can be redelivered minutes later, so the
+        // body may already be stale. Re-reading is what makes ordering irrelevant.
+        await makeSubscribedUser();
+        playStub.getSubscription.mockClear();
+
+        await playRtdnService.handle(push(subscriptionNotification(EPlayNotificationType.RENEWED)));
+
+        expect(playStub.getSubscription).toHaveBeenCalledWith(TOKEN);
+    });
+});

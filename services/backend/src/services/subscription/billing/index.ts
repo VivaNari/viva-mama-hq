@@ -1,11 +1,15 @@
 import env from "../../../config/env";
 import { EBillingMode } from "../../../types/subscription.types";
 import { IBillingProvider } from "./billing.provider";
+import { GooglePlayProvider } from "./google-play.provider";
 import { RazorpayOrdersProvider } from "./razorpay-orders.provider";
 import { RazorpaySubscriptionsProvider } from "./razorpay-subscriptions.provider";
 
 export * from "./billing.provider";
-export { RazorpayOrdersProvider, RazorpaySubscriptionsProvider };
+export * from "./google-play.provider";
+export * from "./play-account-id";
+export * from "./play-products";
+export { GooglePlayProvider, RazorpayOrdersProvider, RazorpaySubscriptionsProvider };
 
 const providers = new Map<EBillingMode, IBillingProvider>();
 
@@ -28,6 +32,12 @@ export function getBillingProvider(mode: EBillingMode = env.BILLING_MODE): IBill
             break;
         case EBillingMode.AUTOPAY:
             provider = new RazorpaySubscriptionsProvider();
+            break;
+        // Registered even though the app never asks it to create a checkout: the
+        // lifecycle cron and account deletion both resolve a provider from an existing
+        // row's billingMode, and a PLAY row must not make them throw.
+        case EBillingMode.PLAY:
+            provider = new GooglePlayProvider();
             break;
         default:
             throw new Error(`Unknown billing mode: ${mode}`);
