@@ -152,7 +152,16 @@ export class GooglePlayProvider implements IBillingProvider {
 
     private async request<T>(method: "GET" | "POST", url: string, body?: unknown): Promise<T> {
         try {
-            const res = await this.getClient().request<T>({ url, method, data: body ?? {} });
+            // `data` is omitted entirely on GET. Node 20's undici rejects a GET carrying
+            // any body — an empty object counts — with "Request with GET/HEAD method
+            // cannot have body", which surfaces here as PLAY_API_ERROR with no status,
+            // because there is no HTTP response to read one from. POST keeps `?? {}`:
+            // acknowledge and cancel take no payload but do expect a JSON body.
+            const res = await this.getClient().request<T>({
+                url,
+                method,
+                ...(method === "GET" ? {} : { data: body ?? {} }),
+            });
             return res.data;
         } catch (error: any) {
             if (error instanceof PlayApiError) throw error;
