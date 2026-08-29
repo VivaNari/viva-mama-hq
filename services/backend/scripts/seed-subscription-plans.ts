@@ -1,5 +1,5 @@
 /**
- * Seed the three subscription plans (Monthly ₹1,499 / Quarterly ₹2,499 /
+ * Seed the four subscription plans (Lite ₹299 / Monthly ₹999 / Quarterly ₹2,799 /
  * Half-yearly ₹3,999) into `subscription_plans`.
  *
  * Idempotent — upserts on `code`, so re-running is safe and never overwrites a price

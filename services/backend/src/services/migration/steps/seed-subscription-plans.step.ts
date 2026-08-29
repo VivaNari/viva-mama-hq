@@ -9,6 +9,16 @@
  * a schema change. Half the pool is user-chosen expert consultations, half is
  * care-manager (postpartum counsellor) callbacks.
  *
+ * ⚠️ The prices here are insert-only: `$setOnInsert` means a re-run never overwrites a
+ * price edited in the database, which is deliberate but makes this file drift silently.
+ * It did — MONTHLY and QUARTERLY were repriced in production and this file kept the old
+ * numbers for months. Treat the database as the source of truth and correct this file to
+ * match, never the other way round.
+ *
+ * These must also equal the base plan prices in Play Console. The app renders the price
+ * from this catalog while Google charges the Console price, so a mismatch shows the user
+ * one number and bills another — a Play Subscriptions policy violation, not just a bug.
+ *
  * Uses the existing mongoose connection — no connect/disconnect here.
  */
 import subscriptionPlanModel from "../../../models/subscription-plan.model";
@@ -46,7 +56,7 @@ const PLANS: PlanSeed[] = [
         code: EPlanCode.MONTHLY,
         displayName: "Monthly",
         description: "1 month of full access",
-        amountPaise: 149_900, // ₹1,499
+        amountPaise: 99_900, // ₹999
         durationDays: 30,
         credits: { expert: 1, careManager: 1 }, // 2 total
         razorpayPlanId: null,
@@ -63,7 +73,7 @@ const PLANS: PlanSeed[] = [
         code: EPlanCode.QUARTERLY,
         displayName: "3 Months",
         description: "3 months of full access",
-        amountPaise: 249_900, // ₹2,499
+        amountPaise: 279_900, // ₹2,799
         durationDays: 90,
         credits: { expert: 3, careManager: 3 }, // 6 total
         razorpayPlanId: null,
