@@ -67,12 +67,19 @@ const env = {
     // key authenticates cleanly and every call returns 403.
     PLAY_DEVELOPER_SA_KEY_JSON: process.env.PLAY_DEVELOPER_SA_KEY_JSON,
     // The Android application id, which is part of every Play Developer API path.
-    PLAY_PACKAGE_NAME: process.env.PLAY_PACKAGE_NAME || "com.wellnessemporio.vivamama",
+    //
+    // Trimmed because it is interpolated straight into a URL: a value created from a
+    // shell (`echo ... | gcloud secrets create`) carries a trailing newline, which turns
+    // every request into .../applications/com.example%0A/purchases/... and comes back as
+    // an opaque 400. parseBillingMode already trims for the same reason.
+    PLAY_PACKAGE_NAME: (process.env.PLAY_PACKAGE_NAME || "com.wellnessemporio.vivamama").trim(),
     // Identity Pub/Sub uses to sign the OIDC token on Play RTDN pushes. Unlike the
     // Razorpay webhook there is no body signature to fall back on, so this is the only
     // thing standing between the entitlement-changing RTDN endpoint and the open
     // internet. Set it to the service account configured on the push subscription.
-    PUBSUB_PUSH_SA_EMAIL: process.env.PUBSUB_PUSH_SA_EMAIL,
+    // Trimmed for the same reason: the middleware compares it for exact equality against
+    // the token's verified `email` claim, so one stray byte rejects every delivery.
+    PUBSUB_PUSH_SA_EMAIL: process.env.PUBSUB_PUSH_SA_EMAIL?.trim(),
     LLM_SERVER_URL: process.env.LLM_SERVER_URL as string,
     LLM_API_KEY: process.env.LLM_API_KEY as string,
     GETGABS_API_KEY: process.env.GETGABS_API_KEY as string,

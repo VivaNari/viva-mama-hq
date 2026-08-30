@@ -1,11 +1,7 @@
 import { JWT } from "google-auth-library";
 
 import env from "../../../config/env";
-import {
-    EBillingMode,
-    EBillingProvider,
-    ISubscription,
-} from "../../../types/subscription.types";
+import { EBillingMode, EBillingProvider, ISubscription } from "../../../types/subscription.types";
 import { IBillingProvider, ITrialHandle } from "./billing.provider";
 import { PLAY_PRODUCTS } from "./play-products";
 
@@ -115,10 +111,7 @@ export class GooglePlayProvider implements IBillingProvider {
 
         const raw = env.PLAY_DEVELOPER_SA_KEY_JSON;
         if (!raw) {
-            throw new PlayApiError(
-                "PLAY_NOT_CONFIGURED",
-                "PLAY_DEVELOPER_SA_KEY_JSON is not set",
-            );
+            throw new PlayApiError("PLAY_NOT_CONFIGURED", "PLAY_DEVELOPER_SA_KEY_JSON is not set");
         }
 
         let key: { client_email?: string; private_key?: string };

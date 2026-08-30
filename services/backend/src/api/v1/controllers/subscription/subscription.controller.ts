@@ -5,7 +5,7 @@ import env from "../../../../config/env";
 import { messages } from "../../../../constants/messages";
 import UserModel from "../../../../models/user.model";
 import { entitlementService } from "../../../../services/entitlements/entitlement.service";
-import { obfuscatedPlayAccountId } from "../../../../services/subscription/billing";
+import { obfuscatedPlayAccountId, PlayApiError } from "../../../../services/subscription/billing";
 import { subscriptionPlanService } from "../../../../services/subscription/subscription-plan.service";
 import {
     SubscriptionError,
@@ -14,6 +14,7 @@ import {
 import { localizeSubscriptionPlans } from "../../../../utils/i18n/localizeSubscriptionPlan";
 import { resolveLanguage } from "../../../../utils/i18n/localizeFlowDefinition";
 import sendResponse from "../../../../utils/commonFunctions/sendResponse";
+import logger from "../../../../utils/logger";
 
 export class SubscriptionController {
     /**
@@ -98,6 +99,43 @@ export class SubscriptionController {
             });
             return;
         }
+
+        // Play faults arrive as PlayApiError, which is not a SubscriptionError and so
+        // used to fall through to the generic error handler: a bare 500 with the one
+        // field naming the cause discarded. That is how a GET-carrying-a-body bug in the
+        // provider took an hour to identify — the app said "setup failed", the logs said
+        // nothing, and `code` never left the process.
+        //
+        // Logged here rather than left to errorHandler, because handling it means it no
+        // longer reaches that middleware. Unlike SubscriptionError, which is ordinary
+        // business logic ("trial already used"), every one of these is an upstream fault
+        // worth a log line.
+        if (err instanceof PlayApiError) {
+            logger.error(
+                { err, code: err.code, playStatus: err.status },
+                "Play Developer API call failed",
+            );
+
+            // The status reflects what the CLIENT can do about it, not what Google
+            // answered. A 401 from the Play API means OUR service account was rejected;
+            // returning 401 to the app would wrongly tell it the user's session is bad.
+            const statusCode =
+                err.code === "PLAY_PURCHASE_NOT_FOUND"
+                    ? StatusCodes.NOT_FOUND
+                    : err.code === "PLAY_NOT_CONFIGURED"
+                      ? StatusCodes.INTERNAL_SERVER_ERROR
+                      : StatusCodes.BAD_GATEWAY;
+
+            sendResponse({
+                data: { code: err.code },
+                statusCode,
+                success: false,
+                message: err.message,
+                response,
+            });
+            return;
+        }
+
         next(err);
     }
 

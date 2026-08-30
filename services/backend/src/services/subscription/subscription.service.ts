@@ -496,11 +496,7 @@ export class SubscriptionService {
     }): Promise<ISubscription> {
         const plan = await subscriptionPlanService.getByCode(planCode);
         if (!plan) {
-            throw new SubscriptionError(
-                "PLAN_NOT_FOUND",
-                `Plan ${planCode} is not available`,
-                404,
-            );
+            throw new SubscriptionError("PLAN_NOT_FOUND", `Plan ${planCode} is not available`, 404);
         }
 
         const existing = await this.getCurrent(userId);
@@ -637,8 +633,7 @@ export class SubscriptionService {
         // Bind the purchase to the caller. See play-account-id.ts for why the endpoint
         // being authenticated is not sufficient on its own.
         const expectedAccountId = obfuscatedPlayAccountId(userId);
-        const claimedAccountId =
-            purchase.externalAccountIdentifiers?.obfuscatedExternalAccountId;
+        const claimedAccountId = purchase.externalAccountIdentifiers?.obfuscatedExternalAccountId;
         if (!playAccountIdMatches(expectedAccountId, claimedAccountId)) {
             throw new SubscriptionError(
                 "PLAY_ACCOUNT_MISMATCH",
@@ -684,23 +679,52 @@ export class SubscriptionService {
         // the user twice for the same days.
         await this.closeCurrent(userId, ESubscriptionStatus.EXPIRED);
 
-        const subscription = (await subscriptionModel.create({
-            user_id: userId,
-            planCode: plan.code,
-            tier: ESubscriptionTier.PREMIUM,
-            status: ESubscriptionStatus.ACTIVE,
-            billingMode: EBillingMode.PLAY,
-            provider: provider.name,
-            trialStartAt: null,
-            trialEndAt: null,
-            currentPeriodStart: purchase.startTime ? new Date(purchase.startTime) : now,
-            currentPeriodEnd,
-            providerOrderId: purchase.latestOrderId ?? null,
-            providerSubscriptionId: null,
-            mandateStatus: null,
-            playPurchaseToken: input.purchaseToken,
-            isCurrent: true,
-        })) as unknown as ISubscription;
+        let subscription: ISubscription;
+        try {
+            subscription = (await subscriptionModel.create({
+                user_id: userId,
+                planCode: plan.code,
+                tier: ESubscriptionTier.PREMIUM,
+                status: ESubscriptionStatus.ACTIVE,
+                billingMode: EBillingMode.PLAY,
+                provider: provider.name,
+                trialStartAt: null,
+                trialEndAt: null,
+                currentPeriodStart: purchase.startTime ? new Date(purchase.startTime) : now,
+                currentPeriodEnd,
+                providerOrderId: purchase.latestOrderId ?? null,
+                providerSubscriptionId: null,
+                mandateStatus: null,
+                playPurchaseToken: input.purchaseToken,
+                isCurrent: true,
+            })) as unknown as ISubscription;
+        } catch (error) {
+            // One purchase reaches this method several times over: the client's own
+            // purchaseUpdatedListener resolves a verify call, and the launch reconcile
+            // sweep independently posts the same token. The check at the top of this
+            // method catches the sequential case; concurrent callers all read "no row
+            // yet" and all insert, and the unique indexes let exactly one through.
+            //
+            // A duplicate here therefore means a sibling call already did this work —
+            // the user IS subscribed. Re-read and return that row rather than throwing,
+            // or the purchase succeeds while the app shows "failed to complete setup".
+            if ((error as { code?: number }).code !== 11000) throw error;
+
+            const winner = (await subscriptionModel
+                .findOne({ playPurchaseToken: input.purchaseToken, isCurrent: true })
+                .lean()) as ISubscription | null;
+
+            // No winner means the collision was with something else holding the live-row
+            // slot for this user, which is a real conflict rather than a lost race.
+            if (!winner) {
+                throw new SubscriptionError(
+                    "SUBSCRIPTION_CONFLICT",
+                    "Could not activate this purchase; a different subscription is already live",
+                    409,
+                );
+            }
+            return winner;
+        }
 
         await creditService.grantForPlan({
             userId,
@@ -759,10 +783,7 @@ export class SubscriptionService {
      * term's unspent credits expire with that term, which is what `expiresAt` on the
      * ledger already encodes.
      */
-    public async grantRenewalCredits(
-        subscription: ISubscription,
-        expiresAt: Date,
-    ): Promise<void> {
+    public async grantRenewalCredits(subscription: ISubscription, expiresAt: Date): Promise<void> {
         if (!subscription.planCode) return;
 
         const plan = await subscriptionPlanService.getByCode(subscription.planCode);
