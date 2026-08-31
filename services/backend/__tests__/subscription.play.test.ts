@@ -232,6 +232,44 @@ describe("activateFromPlayPurchase", () => {
         expect(credits).toHaveLength(1);
     });
 
+    it("does not expire the winner's row when a concurrent call verifies the same token", async () => {
+        // One purchase reaches verify twice: the client's purchaseUpdatedListener and the
+        // launch reconcile sweep both post the token. Both pass the top guard, and the
+        // slower one used to reach closeCurrent *after* the faster one had inserted —
+        // expiring the row it was about to be handed. The user paid, and their
+        // subscription read "expired" twenty milliseconds after it was created.
+        //
+        // Delaying the second Play lookup pins that interleaving; a plain Promise.all
+        // resolves both closeCurrent calls before either insert and never reproduces it.
+        const user = await makeUser();
+        currentAccountId = obfuscatedPlayAccountId(user._id);
+
+        const payload = await playStub.getSubscription();
+        let calls = 0;
+        playStub.getSubscription.mockImplementation(async () => {
+            if (calls++ > 0) await new Promise(resolve => setTimeout(resolve, 200));
+            return payload as never;
+        });
+
+        const [first, second] = await Promise.all([
+            subscriptionService.activateFromPlayPurchase(user._id, {
+                purchaseToken: "token_race",
+                productId: MONTHLY_PRODUCT,
+            }),
+            subscriptionService.activateFromPlayPurchase(user._id, {
+                purchaseToken: "token_race",
+                productId: MONTHLY_PRODUCT,
+            }),
+        ]);
+
+        expect(String(second._id)).toBe(String(first._id));
+
+        const rows = await subscriptionModel.find({ user_id: user._id }).lean();
+        expect(rows).toHaveLength(1);
+        expect(rows[0].status).toBe(ESubscriptionStatus.ACTIVE);
+        expect(rows[0].isCurrent).toBe(true);
+    });
+
     it("refuses a purchase token already claimed by another account", async () => {
         const alice = await makeUser();
         const bob = await makeUser();

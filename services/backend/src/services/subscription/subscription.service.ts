@@ -109,9 +109,23 @@ export class SubscriptionService {
     }
 
     /** Retire the live row, if any, so a new one can take its place. */
-    private async closeCurrent(userId: TObjectIdLike, status: ESubscriptionStatus): Promise<void> {
+    private async closeCurrent(
+        userId: TObjectIdLike,
+        status: ESubscriptionStatus,
+        options?: { exceptPlayPurchaseToken?: string },
+    ): Promise<void> {
         await subscriptionModel.updateMany(
-            { user_id: userId, isCurrent: true },
+            {
+                user_id: userId,
+                isCurrent: true,
+                // Concurrent callers activating the SAME Play purchase must not close
+                // each other's work. Without this, the loser of the insert race expires
+                // the winner's row on its way past, and the user is left holding a
+                // subscription that reads "expired" milliseconds after it was created.
+                ...(options?.exceptPlayPurchaseToken
+                    ? { playPurchaseToken: { $ne: options.exceptPlayPurchaseToken } }
+                    : {}),
+            },
             { $set: { status, isCurrent: false } },
         );
     }
@@ -677,7 +691,12 @@ export class SubscriptionService {
         // No period roll-forward here, unlike the Razorpay path: Google has already done
         // its own proration when issuing this purchase, and adding ours on top would pay
         // the user twice for the same days.
-        await this.closeCurrent(userId, ESubscriptionStatus.EXPIRED);
+        // Scoped so a sibling call verifying this same token cannot expire the row that
+        // sibling just inserted. Any OTHER live subscription is still closed, which is
+        // the actual job here (an upgrade replacing a cheaper plan).
+        await this.closeCurrent(userId, ESubscriptionStatus.EXPIRED, {
+            exceptPlayPurchaseToken: input.purchaseToken,
+        });
 
         let subscription: ISubscription;
         try {
