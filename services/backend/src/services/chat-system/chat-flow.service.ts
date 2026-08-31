@@ -35,6 +35,7 @@ import {
     DeliveryOutcomeEnum,
     DeliveryTypeEnum,
     EUserCategory,
+    FeedingMethodEnum,
     IUser,
     ParityEnum,
     PastMedicationEnum,
@@ -939,8 +940,13 @@ class ChatFlowService extends BaseService<IFlowDefinition> {
                     const user = (await UserModel.findById(userId)) as IUser;
                     this.flowInstanceService.createNewFlowForUser(user, flowDeninition);
 
+                    // `is_breastfeeding_currently: true` used to be set here. It ran after
+                    // the last question, so it overwrote whatever the "feeding" node had
+                    // just derived — and for everyone else it asserted breastfeeding on no
+                    // evidence at all. Removed rather than defaulted: every reader already
+                    // falls back with `?? true`, so NP and NN users, who are never asked
+                    // the question, behave exactly as before.
                     await UserModel.findByIdAndUpdate(userId, {
-                        is_breastfeeding_currently: true,
                         is_onboarded: {
                             is_questionnaire_completed: true,
                             is_subscription_completed: user?.is_onboarded.is_subscription_completed,
@@ -1118,6 +1124,30 @@ class ChatFlowService extends BaseService<IFlowDefinition> {
                     if (outcome[0]) {
                         user.onboarding_data.delivery_outcome = outcome[0] as DeliveryOutcomeEnum;
                         console.log(`Saved delivery_outcome: ${outcome[0]}`);
+                    }
+                    break;
+
+                case "feeding":
+                    const feeding = this.getSelectedOptionValues(
+                        node,
+                        selectedKeys,
+                        selectedValues,
+                    );
+                    if (feeding[0]) {
+                        user.onboarding_data.feeding_method = feeding[0] as FeedingMethodEnum;
+
+                        // The single reason this question exists. Until now the flag was
+                        // hardcoded true at onboarding completion and only ever corrected
+                        // weeks later by a check-in, so a mother who was not breastfeeding
+                        // was asked lactation questions until she said so twice.
+                        //
+                        // Mixed feeding counts as breastfeeding: those questions still
+                        // apply to her.
+                        user.is_breastfeeding_currently =
+                            feeding[0] !== FeedingMethodEnum.NOT_BREASTFEEDING;
+                        console.log(
+                            `Saved feeding_method: ${feeding[0]} (breastfeeding: ${user.is_breastfeeding_currently})`,
+                        );
                     }
                     break;
 
@@ -1319,6 +1349,9 @@ class ChatFlowService extends BaseService<IFlowDefinition> {
             "pregnancy_conditions",
             "delivery_type",
             "delivery_outcome",
+            // Listed here AND in isFutureDeliveryRalatedNode: together the two lists are
+            // what make "feeding" postpartum-only. This one hides it from NN.
+            "feeding",
             "parity",
         ];
 
@@ -1326,7 +1359,9 @@ class ChatFlowService extends BaseService<IFlowDefinition> {
     }
 
     private isFutureDeliveryRalatedNode = (nodeId: string) => {
-        const futureDeliveryRelatedNodes = ["delivery_type", "delivery_outcome"];
+        // "feeding" is here for NP — there is no baby to feed yet. See
+        // isPregnancyRelatedNode for the other half of the rule.
+        const futureDeliveryRelatedNodes = ["delivery_type", "delivery_outcome", "feeding"];
 
         return futureDeliveryRelatedNodes.includes(nodeId);
     };

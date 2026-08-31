@@ -34,7 +34,11 @@ const WEEKLY_CHECKIN_HI: IFlowTranslationBundle = {
     nodes: {
         intro: {
             indicator: "परिचय",
-            text: "नमस्ते मामा! मैं विवा हूँ, आपकी प्रसवोत्तर देखभाल सहायक। आपकी रिकवरी को ट्रैक करने के लिए मैं कुछ सरल सवाल पूछूँगी। क्या हम शुरू करें?",
+            // "प्रसवकालीन" (perinatal), not "प्रसवोत्तर" (postpartum): the app serves
+            // pregnant users too. Kept in step with rebrand-perinatal-flow-copy — this
+            // bundle is written wholesale on every run-all, so a stale value here would
+            // undo that step's work on the next run.
+            text: "नमस्ते मामा! मैं विवा हूँ, आपकी प्रसवकालीन देखभाल सहायक। आपकी रिकवरी को ट्रैक करने के लिए मैं कुछ सरल सवाल पूछूँगी। क्या हम शुरू करें?",
             options: { yes: "हाँ, चलिए शुरू करते हैं" },
         },
         lochia_bleeding: {
@@ -225,7 +229,9 @@ const ONBOARDING_HI: IFlowTranslationBundle = {
     nodes: {
         intro: {
             indicator: "परिचय",
-            text: "नमस्ते! मैं हूँ Viva, आपकी प्रसवोत्तर देखभाल सहायक। आपकी journey को personalise करने के लिए मैं कुछ सरल सवाल पूछूँगी ताकि समझ सकूँ आप कहाँ हैं। आप जो भी बताएँगी वह पूरी तरह निजी और सुरक्षित रहेगा। शुरू करें?",
+            // See the weekly check-in intro above: "प्रसवकालीन" (perinatal), kept in
+            // step with rebrand-perinatal-flow-copy.
+            text: "नमस्ते! मैं हूँ Viva, आपकी प्रसवकालीन देखभाल सहायक। आपकी journey को personalise करने के लिए मैं कुछ सरल सवाल पूछूँगी ताकि समझ सकूँ आप कहाँ हैं। आप जो भी बताएँगी वह पूरी तरह निजी और सुरक्षित रहेगा। शुरू करें?",
             options: { yes: "हाँ, चलिए शुरू करते हैं" },
         },
         name: {

@@ -28,6 +28,8 @@ import { migrate as dropExpertReferralCodeIndex } from "./steps/drop-expert-refe
 import { migrate as seedReferralProgramsFromExperts } from "./steps/seed-referral-programs-from-experts.step";
 import { migrate as backfillReferralRedemptions } from "./steps/backfill-referral-redemptions.step";
 import { migrate as addPlayProductIds } from "./steps/add-play-product-ids.step";
+import { migrate as addOnboardingFeedingNode } from "./steps/add-onboarding-feeding-node.step";
+import { migrate as rebrandPerinatalFlowCopy } from "./steps/rebrand-perinatal-flow-copy.step";
 
 export interface MigrationStepResult {
     step: string;
@@ -89,6 +91,12 @@ const STEPS: Array<{ name: string; fn: () => Promise<unknown> }> = [
     { name: "backfill-referral-redemptions", fn: backfillReferralRedemptions },
     // After seed-subscription-plans: it maps rows that step is responsible for creating.
     { name: "add-play-product-ids", fn: addPlayProductIds },
+    // After add-hindi-translations: that step overwrites `translations.hi` wholesale, so
+    // running it afterwards would drop the Hindi this one writes for the new node.
+    { name: "add-onboarding-feeding-node", fn: addOnboardingFeedingNode },
+    // Also after add-hindi-translations, for the same reason: that step rewrites
+    // `translations.hi` wholesale, so anything asserting Hindi has to follow it.
+    { name: "rebrand-perinatal-flow-copy", fn: rebrandPerinatalFlowCopy },
 ];
 
 export async function runAllMigrations(): Promise<MigrationRunResult> {

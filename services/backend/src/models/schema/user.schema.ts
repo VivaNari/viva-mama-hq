@@ -206,6 +206,12 @@ const userSchema = new Schema<IUser>(
                 type: String,
                 default: null,
             },
+            // Asked of postpartum mothers only, so null is a normal value here — it
+            // means "never asked", not "no answer". See IUser.onboarding_data.
+            feeding_method: {
+                type: String,
+                default: null,
+            },
             past_medications: {
                 type: [String],
                 default: [],

@@ -91,6 +91,12 @@ export interface IUser {
         pregnancy_conditions: PregnancyConditionEnum[] | [];
         delivery_type: DeliveryTypeEnum | null;
         delivery_outcome: DeliveryOutcomeEnum | null;
+        /**
+         * How she is feeding her baby. Asked only of postpartum mothers, so it stays
+         * null for NP and NN — and for everyone who onboarded before the question
+         * existed. It is what `is_breastfeeding_currently` is derived from.
+         */
+        feeding_method: FeedingMethodEnum | null;
         past_medications: PastMedicationEnum[] | [];
         current_medications: CurrentMedicationEnum[] | [];
         tobacco_use: TobaccoUseEnum | null;
@@ -152,6 +158,19 @@ export enum DeliveryTypeEnum {
 export enum DeliveryOutcomeEnum {
     LIVE_BIRTH = "live_birth",
     STILL_BIRTH = "still_birth",
+}
+
+/**
+ * How the mother is feeding her baby, captured in onboarding.
+ *
+ * MIXED counts as breastfeeding: `is_breastfeeding_currently` is derived as
+ * "anything but NOT_BREASTFEEDING", because the lactation check-in questions and the
+ * score engine are relevant to a mother who is partly breastfeeding.
+ */
+export enum FeedingMethodEnum {
+    ONLY_BREASTMILK = "only_breastmilk",
+    MIXED = "mixed",
+    NOT_BREASTFEEDING = "not_breastfeeding",
 }
 
 export enum PastMedicationEnum {
