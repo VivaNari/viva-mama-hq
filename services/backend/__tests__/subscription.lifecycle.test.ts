@@ -263,6 +263,63 @@ describe("cancel and expiry", () => {
         expect(entitlementService.resolveTier(fresh as any)).toBe(ESubscriptionTier.PREMIUM);
     });
 
+    it("does not drop a user to FREE when an already-closed row expires", async () => {
+        // The Play rail reaches expire() with rows that are not the user's current one:
+        // a plan change issues a new purchase token and Google then expires the old one,
+        // and the RTDN handler looks up by token alone. Blanking the snapshot on that
+        // signal would revoke access the user has paid for, because resolveTier reads
+        // the snapshot and nothing else.
+        const user = await makeUser();
+        const checkout = await subscriptionService.createCheckout(user._id, EPlanCode.MONTHLY);
+        await subscriptionService.activatePaid(user._id, {
+            razorpay_order_id: checkout.providerOrderId,
+            razorpay_payment_id: "pay_superseded",
+            razorpay_signature: "sig",
+        });
+        const superseded = (await subscriptionService.getCurrent(user._id))!;
+
+        // The replacement, exactly as a plan change would leave things: the old row
+        // closed, a newer paid row live.
+        const replacement = await subscriptionService.createCheckout(
+            user._id,
+            EPlanCode.HALF_YEARLY,
+        );
+        await subscriptionService.activatePaid(user._id, {
+            razorpay_order_id: replacement.providerOrderId,
+            razorpay_payment_id: "pay_replacement",
+            razorpay_signature: "sig",
+        });
+        const live = (await subscriptionService.getCurrent(user._id))!;
+        expect(String(live._id)).not.toBe(String(superseded._id));
+
+        await subscriptionService.expire(superseded);
+
+        const fresh = await UserModel.findById(user._id).lean();
+        expect(entitlementService.resolveTier(fresh as any)).toBe(ESubscriptionTier.PREMIUM);
+        expect(String(fresh!.subscription!.subscription_id)).toBe(String(live._id));
+
+        // The live row is untouched; only the superseded one is retired.
+        const stillLive = await subscriptionModel.findById(live._id).lean();
+        expect(stillLive!.isCurrent).toBe(true);
+    });
+
+    it("still drops the user to FREE when the last live row expires", async () => {
+        // The guard above must not turn expire() into a no-op for the ordinary
+        // end-of-term case, which is what the lifecycle job relies on.
+        const user = await makeUser();
+        const checkout = await subscriptionService.createCheckout(user._id, EPlanCode.MONTHLY);
+        await subscriptionService.activatePaid(user._id, {
+            razorpay_order_id: checkout.providerOrderId,
+            razorpay_payment_id: "pay_last",
+            razorpay_signature: "sig",
+        });
+
+        await subscriptionService.expire((await subscriptionService.getCurrent(user._id))!);
+
+        const fresh = await UserModel.findById(user._id).lean();
+        expect(entitlementService.resolveTier(fresh as any)).toBe(ESubscriptionTier.FREE);
+    });
+
     // The two paths the My Subscription screen depends on. Neither had coverage, and the
     // app's behaviour is built on both being true.
     it("refuses to cancel when there is nothing to cancel", async () => {
@@ -350,10 +407,7 @@ describe("cancel and expiry", () => {
 
             // Still on the premium allowance, not the free 3-a-day one: the limit stays
             // null (unlimited), which is also why nothing is metered here.
-            const used = await entitlementService.consumeCapability(
-                user._id,
-                ECapability.AI_CHAT,
-            );
+            const used = await entitlementService.consumeCapability(user._id, ECapability.AI_CHAT);
             expect(used.limit).toBeNull();
             expect(used.remaining).toBeNull();
         });

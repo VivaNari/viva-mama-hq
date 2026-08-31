@@ -710,20 +710,36 @@ export class SubscriptionService {
             // or the purchase succeeds while the app shows "failed to complete setup".
             if ((error as { code?: number }).code !== 11000) throw error;
 
-            const winner = (await subscriptionModel
-                .findOne({ playPurchaseToken: input.purchaseToken, isCurrent: true })
+            // Two different unique indexes can raise 11000 here and they mean opposite
+            // things, so the row that owns the token decides which happened. Looked up
+            // by token alone: filtering on isCurrent would make the second case below
+            // indistinguishable from the third.
+            const owner = (await subscriptionModel
+                .findOne({ playPurchaseToken: input.purchaseToken })
                 .lean()) as ISubscription | null;
 
-            // No winner means the collision was with something else holding the live-row
-            // slot for this user, which is a real conflict rather than a lost race.
-            if (!winner) {
+            // A sibling call won the race and its row is live. Return it — the caller
+            // asked for this purchase to be active and it is.
+            if (owner?.isCurrent) return owner;
+
+            // The token was redeemed before and that subscription has since ended. Not a
+            // conflict with anything, and not something a retry fixes: replaying an old
+            // token cannot resurrect a term Google has already closed.
+            if (owner) {
                 throw new SubscriptionError(
-                    "SUBSCRIPTION_CONFLICT",
-                    "Could not activate this purchase; a different subscription is already live",
+                    "PLAY_PURCHASE_ALREADY_CONSUMED",
+                    "This purchase has already been redeemed and its term has ended",
                     409,
                 );
             }
-            return winner;
+
+            // Nothing owns the token, so the collision was on the one-live-row-per-user
+            // index: a different subscription holds the slot. That is a real conflict.
+            throw new SubscriptionError(
+                "SUBSCRIPTION_CONFLICT",
+                "Could not activate this purchase; a different subscription is already live",
+                409,
+            );
         }
 
         await creditService.grantForPlan({
@@ -846,11 +862,17 @@ export class SubscriptionService {
     }
 
     /**
-     * Retire a subscription whose term has ended and drop the user to FREE.
+     * Retire a subscription whose term has ended.
      *
-     * Called by the lifecycle job. Access control does not depend on it — the
-     * entitlement layer re-derives the tier from dates on every request — so a late run
-     * delays notifications, never correctness.
+     * Called by the lifecycle job and by the Play RTDN handlers for EXPIRED, REVOKED and
+     * voided purchases. A late run delays notifications, never correctness: the
+     * entitlement layer re-derives the tier from the snapshot's dates on every request.
+     *
+     * ⚠️ The row passed in is NOT necessarily the user's current one. On the Play rail a
+     * plan change issues a new purchase token and Google then expires the old one, so an
+     * EXPIRED — or a refund of the previous term — arrives for a row that was closed
+     * while a newer, paid subscription is live. `findByToken` in the RTDN service looks
+     * up by token alone, which is what surfaces those rows here.
      */
     public async expire(subscription: ISubscription, now: Date = new Date()): Promise<void> {
         await subscriptionModel.updateOne(
@@ -867,7 +889,13 @@ export class SubscriptionService {
             });
         }
 
-        await this.syncSnapshot(subscription.user_id, null);
+        // Re-derive rather than blank. `resolveTier` reads this snapshot and nothing
+        // else, so an unconditional clear here would drop a user to FREE on the strength
+        // of an old row expiring — losing access they have paid for, silently, with a
+        // support ticket as their only recourse. getCurrent returns null when nothing is
+        // live, which preserves the ordinary end-of-term behaviour.
+        const live = await this.getCurrent(subscription.user_id);
+        await this.syncSnapshot(subscription.user_id, live);
 
         analyticsService.track({
             userId: subscription.user_id,

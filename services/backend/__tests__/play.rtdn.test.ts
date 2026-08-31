@@ -175,10 +175,7 @@ describe("Play RTDN envelope handling", () => {
         // identical in the payload — same token, product and type. The message id is the
         // only thing that distinguishes a redelivery from a second event.
         await makeSubscribedUser();
-        const envelope = push(
-            subscriptionNotification(EPlayNotificationType.RENEWED),
-            "msg_fixed",
-        );
+        const envelope = push(subscriptionNotification(EPlayNotificationType.RENEWED), "msg_fixed");
 
         playState = {
             lineItems: [{ productId: PRODUCT, expiryTime: RENEWED_EXPIRY.toISOString() }],
@@ -188,9 +185,7 @@ describe("Play RTDN envelope handling", () => {
         expect((await playRtdnService.handle(envelope)).outcome).toBe("PROCESSED");
         expect((await playRtdnService.handle(envelope)).outcome).toBe("DUPLICATE");
 
-        const credits = await consultationCreditModel
-            .find({ type: ECreditType.EXPERT })
-            .lean();
+        const credits = await consultationCreditModel.find({ type: ECreditType.EXPERT }).lean();
         // One grant from the purchase, one from the renewal. Not three.
         expect(credits).toHaveLength(2);
     });
@@ -287,7 +282,62 @@ describe("Play RTDN lifecycle", () => {
     it("expires on EXPIRED and drops the user to FREE", async () => {
         const user = await makeSubscribedUser();
 
+        // Google reports the terminal state alongside the notification. The stub's
+        // default is ACTIVE, which would be a contradiction -- see the stale-EXPIRED
+        // test below, which is the case that contradiction actually describes.
+        playState = { subscriptionState: EPlaySubscriptionState.EXPIRED };
+        installStub();
+
         await playRtdnService.handle(push(subscriptionNotification(EPlayNotificationType.EXPIRED)));
+
+        const row = await subscriptionModel.findOne({ user_id: user._id }).lean();
+        expect(row!.status).toBe(ESubscriptionStatus.EXPIRED);
+        expect(row!.isCurrent).toBe(false);
+
+        const entitlements = await entitlementService.getEntitlements(user._id);
+        expect(entitlements.tier).toBe(ESubscriptionTier.FREE);
+    });
+
+    it("ignores a stale EXPIRED for a purchase Google still reports as entitled", async () => {
+        // A renewal is delivered as two messages -- the old term ending and the new one
+        // beginning -- and they are not ordered. Observed on a license tester: EXPIRED
+        // arrived six seconds BEFORE the RENEWED that revived the row. Reversed, an
+        // unguarded expire revokes a live, paid subscription, and nothing restores it
+        // until the following renewal.
+        const user = await makeSubscribedUser();
+
+        playState = {
+            subscriptionState: EPlaySubscriptionState.ACTIVE,
+            lineItems: [{ productId: PRODUCT, expiryTime: RENEWED_EXPIRY.toISOString() }],
+        };
+        installStub();
+        await playRtdnService.handle(push(subscriptionNotification(EPlayNotificationType.RENEWED)));
+
+        // The late EXPIRED for the term that just ended. Google still says ACTIVE.
+        const { outcome } = await playRtdnService.handle(
+            push(subscriptionNotification(EPlayNotificationType.EXPIRED)),
+        );
+
+        expect(outcome).toBe("IGNORED");
+
+        const row = await subscriptionModel.findOne({ user_id: user._id }).lean();
+        expect(row!.status).toBe(ESubscriptionStatus.ACTIVE);
+        expect(row!.isCurrent).toBe(true);
+        expect(row!.currentPeriodEnd!.toISOString()).toBe(RENEWED_EXPIRY.toISOString());
+
+        const entitlements = await entitlementService.getEntitlements(user._id);
+        expect(entitlements.tier).toBe(ESubscriptionTier.PREMIUM);
+    });
+
+    it("still revokes on REVOKED even while Google reports an entitled state", async () => {
+        // REVOKED is Google taking the entitlement back -- a refund or chargeback -- and
+        // must not inherit the EXPIRED guard, or a refunded user keeps access.
+        const user = await makeSubscribedUser();
+
+        playState = { subscriptionState: EPlaySubscriptionState.ACTIVE };
+        installStub();
+
+        await playRtdnService.handle(push(subscriptionNotification(EPlayNotificationType.REVOKED)));
 
         const row = await subscriptionModel.findOne({ user_id: user._id }).lean();
         expect(row!.status).toBe(ESubscriptionStatus.EXPIRED);
@@ -319,6 +369,54 @@ describe("Play RTDN lifecycle", () => {
             push(subscriptionNotification(EPlayNotificationType.CANCELED, "token_unknown")),
         );
         expect(result.outcome).toBe("UNKNOWN_SUBSCRIPTION");
+    });
+
+    it("recovers a plan change whose client verify never landed, via linkedPurchaseToken", async () => {
+        // Google issues a NEW token on a plan change and points it at the one it
+        // replaced. If the client never reported the new token -- killed app, lost
+        // network -- the purchase is unattributable: the obfuscated account id on it is
+        // an HMAC and cannot be reversed. The predecessor row is the only thread back to
+        // a user, and without following it the user pays and gets nothing.
+        const user = await makeSubscribedUser();
+        const NEW_TOKEN = "token_after_plan_change";
+
+        playState = {
+            subscriptionState: EPlaySubscriptionState.ACTIVE,
+            linkedPurchaseToken: TOKEN,
+            lineItems: [{ productId: PRODUCT, expiryTime: RENEWED_EXPIRY.toISOString() }],
+        };
+        installStub();
+
+        const { outcome } = await playRtdnService.handle(
+            push(subscriptionNotification(EPlayNotificationType.PURCHASED, NEW_TOKEN)),
+        );
+
+        expect(outcome).toBe("PROCESSED");
+
+        const row = await subscriptionModel
+            .findOne({ playPurchaseToken: NEW_TOKEN, isCurrent: true })
+            .lean();
+        expect(row).not.toBeNull();
+        expect(String(row!.user_id)).toBe(String(user._id));
+
+        const entitlements = await entitlementService.getEntitlements(user._id);
+        expect(entitlements.tier).toBe(ESubscriptionTier.PREMIUM);
+    });
+
+    it("does not attribute a linked purchase whose predecessor belongs to nobody", async () => {
+        // The link only nominates a candidate. With no predecessor row there is no user
+        // to attribute to, and guessing is not an option.
+        playState = {
+            subscriptionState: EPlaySubscriptionState.ACTIVE,
+            linkedPurchaseToken: "token_that_was_never_seen",
+        };
+        installStub();
+
+        const { outcome } = await playRtdnService.handle(
+            push(subscriptionNotification(EPlayNotificationType.PURCHASED, "token_orphan")),
+        );
+
+        expect(outcome).toBe("UNKNOWN_SUBSCRIPTION");
     });
 
     it("ignores notification types with no entitlement consequence", async () => {

@@ -210,7 +210,35 @@ export class PlayRtdnService {
                 return "PROCESSED";
 
             case EPlayNotificationType.EXPIRED:
+                // Guarded, unlike REVOKED below. Notifications arrive out of order and
+                // are redelivered minutes later, and a renewal lands as two separate
+                // messages -- the old term ending and the new one beginning. Observed in
+                // testing: EXPIRED arrived six seconds BEFORE the RENEWED that revived
+                // the row. Reversed, an unguarded expire would revoke a live, paid
+                // subscription and nothing would put it back until the next renewal.
+                //
+                // `purchase` was just re-read from Google a few lines above, which is
+                // this file's whole doctrine: the notification is a signal, the API is
+                // the truth. If Google still reports an entitled state, this message
+                // describes a period that has already been superseded.
+                if (this.isEntitled(purchase)) {
+                    logger.info(
+                        {
+                            subscriptionId: String(row._id),
+                            subscriptionState: purchase.subscriptionState,
+                        },
+                        "Play RTDN: stale EXPIRED for a purchase Google still reports as entitled; ignoring",
+                    );
+                    return "IGNORED";
+                }
+                await subscriptionService.expire(row);
+                return "PROCESSED";
+
             case EPlayNotificationType.REVOKED:
+                // Deliberately unguarded. A revocation is Google taking the entitlement
+                // back -- refund, chargeback, or developer action -- and is authoritative
+                // whatever the state field happens to read at this instant. Treating it
+                // like EXPIRED would let a refunded user keep access.
                 await subscriptionService.expire(row);
                 return "PROCESSED";
 
@@ -269,6 +297,39 @@ export class PlayRtdnService {
                 "Play RTDN: unattributable purchase — no obfuscatedExternalAccountId",
             );
             return "UNKNOWN_SUBSCRIPTION";
+        }
+
+        // A plan change issues a NEW purchase token and points it at the one it replaced.
+        // That predecessor is the only thread back to a user id: the obfuscated account
+        // id above is an HMAC and cannot be reversed, so without this a user who changed
+        // plan and whose client-side verify never completed pays and gets nothing, with
+        // no way for this system to work out who they are.
+        //
+        // The token only nominates a candidate. activateFromPlayPurchase re-reads the
+        // purchase from Google and checks its obfuscatedExternalAccountId against the
+        // HMAC of this user id, so a forged or mismatched link is rejected there — this
+        // is a recovery path, not a way around the account binding.
+        const linked = purchase.linkedPurchaseToken;
+        if (linked) {
+            const predecessor = await this.findByToken(linked);
+            if (predecessor) {
+                logger.info(
+                    {
+                        userId: String(predecessor.user_id),
+                        previousSubscriptionId: String(predecessor._id),
+                    },
+                    "Play RTDN: attributing an unreported purchase via its linked predecessor",
+                );
+
+                const productId = purchase.lineItems?.[0]?.productId;
+                if (productId) {
+                    await subscriptionService.activateFromPlayPurchase(predecessor.user_id, {
+                        purchaseToken,
+                        productId,
+                    });
+                    return "PROCESSED";
+                }
+            }
         }
 
         logger.warn(
@@ -343,10 +404,7 @@ export class PlayRtdnService {
      * still recover, so the row stays live and HALTED rather than being expired — an
      * expired row would lose the credits a RECOVERED notification should restore.
      */
-    private async onHeld(
-        row: ISubscription,
-        purchase: IPlaySubscriptionPurchase,
-    ): Promise<void> {
+    private async onHeld(row: ISubscription, purchase: IPlaySubscriptionPurchase): Promise<void> {
         const expiry = purchase.lineItems?.[0]?.expiryTime;
         await subscriptionModel.updateOne(
             { _id: row._id },
@@ -378,9 +436,7 @@ export class PlayRtdnService {
 
     /** Exposed for the state check in tests and for future reconciliation work. */
     public isEntitled(purchase: IPlaySubscriptionPurchase): boolean {
-        return PLAY_ENTITLED_STATES.includes(
-            purchase.subscriptionState as EPlaySubscriptionState,
-        );
+        return PLAY_ENTITLED_STATES.includes(purchase.subscriptionState as EPlaySubscriptionState);
     }
 }
 
