@@ -2,6 +2,7 @@ import expertModel from "../../models/expert.model";
 import UserModel from "../../models/user.model";
 import { IExpert } from "../../types/expert.types";
 import BaseService from "../base.service";
+import { isInPersonOnlyExpert } from "./expert.rules";
 
 export class ExpertService extends BaseService<IExpert> {
     constructor() {
@@ -11,14 +12,20 @@ export class ExpertService extends BaseService<IExpert> {
     /**
      * The active experts a given user is allowed to see.
      *
-     * A user who signed up through an expert's referral code has that expert on
-     * `referred_by_expert_id`. Within that expert's category she only ever sees her
-     * own referrer — we never show her a competing expert in the same speciality.
-     * Every other category stays fully visible.
+     * Two rules apply, in this order:
      *
-     * This is the single source of truth for that rule: the experts list endpoint
-     * and the chatbot's expert suggestions both go through it. The chatbot's Python
-     * pipeline mirrors it when building its prompt directory
+     *  1. In-person-only experts (see isInPersonOnlyExpert) are shown to their own
+     *     referred patients and to nobody else. They charge nothing through the app
+     *     because they see their patients at their own clinic, so listing them to the
+     *     general directory would offer a booking that cannot be completed.
+     *  2. A user who signed up through an expert's referral code has that expert on
+     *     `referred_by_expert_id`. Within that expert's category she only ever sees her
+     *     own referrer — we never show her a competing expert in the same speciality.
+     *     Every other category stays fully visible.
+     *
+     * This is the single source of truth for both: the experts list endpoint, the
+     * single-expert endpoint and the chatbot's expert suggestions all go through it.
+     * The chatbot's Python pipeline mirrors it when building its prompt directory
      * (rag_chatbot/app/mcp/tools/get_experts_tool.py) — keep the two in step.
      */
     public getVisibleExperts = async (userId: string): Promise<IExpert[]> => {
@@ -34,26 +41,51 @@ export class ExpertService extends BaseService<IExpert> {
         });
 
         const user = await UserModel.findById(userId);
-        if (!user?.referred_by_expert_id) {
-            return experts;
+        const referredById = user?.referred_by_expert_id
+            ? String(user.referred_by_expert_id)
+            : null;
+
+        // Rule 1. Applied before the category rule, and to everyone including users with
+        // no referral at all, so an in-person-only doctor is never a stranger's search
+        // result.
+        const visible = experts.filter(
+            (e) => !isInPersonOnlyExpert(e) || String(e._id) === referredById,
+        );
+
+        if (!referredById) {
+            return visible;
         }
 
-        const referredExpert = experts.find(
-            (e) => String(e._id) === String(user.referred_by_expert_id),
-        );
+        const referredExpert = visible.find((e) => String(e._id) === referredById);
 
         // No referring expert in the active list — she was deactivated or removed.
         // Fall back to showing everyone rather than hiding a whole category.
         if (!referredExpert) {
-            return experts;
+            return visible;
         }
 
         const referredCategoryId = this.getCategoryId(referredExpert);
 
-        return experts.filter((e) => {
-            if (String(e._id) === String(user.referred_by_expert_id)) return true;
+        return visible.filter((e) => {
+            if (String(e._id) === referredById) return true;
             return this.getCategoryId(e) !== referredCategoryId;
         });
+    };
+
+    /**
+     * One expert, but only if this user is allowed to see her.
+     *
+     * Goes through getVisibleExperts rather than a direct findById so the detail screen
+     * cannot be used to walk around the list rule: an expert id is guessable, and an
+     * in-person-only doctor's profile would otherwise be readable — and her booking
+     * button tappable — by any patient who is not hers.
+     */
+    public getVisibleExpertById = async (
+        userId: string,
+        expertId: string,
+    ): Promise<IExpert | null> => {
+        const experts = await this.getVisibleExperts(userId);
+        return experts.find((e) => String(e._id) === String(expertId)) ?? null;
     };
 
     /**

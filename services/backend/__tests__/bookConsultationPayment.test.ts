@@ -45,6 +45,7 @@ import expertModel from "../src/models/expert.model";
 import expertCategoryModel from "../src/models/expert-category.model";
 import UserModel from "../src/models/user.model";
 import { EPreferredSlot } from "../src/constants/consultation-slots";
+import { messages } from "../src/constants/messages";
 import { ConsultationTypeEnum } from "../src/types/consultation.types";
 import { EConsultationPaymentMode } from "../src/types/subscription.types";
 
@@ -79,7 +80,7 @@ async function makeUser() {
     });
 }
 
-async function makeExpert() {
+async function makeExpert(overrides: Record<string, unknown> = {}) {
     const category = await expertCategoryModel.create({
         key: "GYNECOLOGIST",
         name: "Gynaecologist",
@@ -93,6 +94,7 @@ async function makeExpert() {
         photograph: "https://example.com/a.jpg",
         remuneration: 800,
         contactWhatsappNumber: "919599691619",
+        ...overrides,
     });
 }
 
@@ -199,6 +201,33 @@ describe("createOrder", () => {
         expect(mockOrdersCreate).toHaveBeenCalledWith(expect.objectContaining({ amount: 80_000 }));
         const order = await bookConsultationOrderModel.findOne({ order_id: "order_cheat" });
         expect(order!.amount).toBe(80_000);
+    });
+
+    /**
+     * A zero fee is a referring doctor who consults at her own clinic, not a mis-seeded
+     * document. Razorpay cannot raise an order for ₹0, so this has to be refused — and
+     * refused by name, so the app can say "meet her in person" rather than repeating the
+     * generic "fee is not set up yet".
+     */
+    it("refuses an in-person-only expert before reaching Razorpay", async () => {
+        const expert = await makeExpert({ remuneration: 0 });
+        const user = await makeUser();
+        const response = fakeResponse();
+
+        await service.createOrder({
+            amount: 0,
+            consultantId: String(expert._id),
+            consultationType: ConsultationTypeEnum.EXPERT,
+            date: futureDate(),
+            preferredSlot: EPreferredSlot.MORNING,
+            userId: String(user._id),
+            response,
+        });
+
+        expect(response.statusCode).toBe(409);
+        expect(response.body?.message).toBe(messages.EXPERT_IN_PERSON_ONLY);
+        expect(mockOrdersCreate).not.toHaveBeenCalled();
+        expect(await bookConsultationOrderModel.countDocuments({})).toBe(0);
     });
 
     it("answers 404 for a consultant that does not exist", async () => {

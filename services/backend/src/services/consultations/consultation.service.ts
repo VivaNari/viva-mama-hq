@@ -13,6 +13,7 @@ import {
 } from "../../types/consultation.types";
 import { sendPushNotification } from "../../utils/sendPushNotification";
 import { ExpertBookingError, OutsideSlotConfirmationRequiredError } from "./consultation.errors";
+import { isInPersonOnlyExpert } from "../expert/expert.rules";
 import BaseService from "../base.service";
 import { CareManagerService } from "../care-manager/care-manager.service";
 import {
@@ -247,6 +248,13 @@ export class ConsultationService extends BaseService<IConsultationRequest> {
         const expertInstance = await expertModel.findById(expertId);
         if (!expertInstance) {
             throw new ExpertBookingError("EXPERT_NOT_FOUND");
+        }
+        // Checked before empanelment: a referring doctor who sees her patients at her own
+        // clinic takes no in-app bookings at all, so spending a credit on her would buy a
+        // session nobody arranged. This holds even if she is flagged empanelled, which is
+        // exactly the combination the empanelment check alone would let through.
+        if (isInPersonOnlyExpert(expertInstance)) {
+            throw new ExpertBookingError("EXPERT_IN_PERSON_ONLY");
         }
         if (!expertInstance.is_empanelled_expert) {
             throw new ExpertBookingError("EXPERT_NOT_EMPANELLED");

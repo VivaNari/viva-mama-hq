@@ -36,6 +36,8 @@ export const messages = {
     EXPERT_FETCH_FAILED: "Failed to fetch expert!",
     EXPERT_NOT_EMPANELLED:
         "This expert sets their own consultation fee, so plan credits cannot be used. Book them pay-per-session instead.",
+    EXPERT_IN_PERSON_ONLY:
+        "This doctor consults in person and does not take bookings through the app. Please meet them at their clinic.",
     CONSULTANT_NOT_FOUND: "Consultant not found!",
     CONSULTANT_FEE_UNAVAILABLE:
         "This consultant's fee is not set up yet. Please try another, or contact support.",

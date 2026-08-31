@@ -65,14 +65,27 @@ export class ExpertController {
             throw new Error(messages.EXPERT_FETCH_FAILED);
         }
         try {
-            const expert: IExpert = (await this.expertService.findById({
-                _id: request.params.id as string,
-                populate: "category",
-            })) as IExpert;
+            // Scoped, not a raw findById: an expert hidden from this user's list must
+            // not be reachable by id either. See ExpertService.getVisibleExpertById.
+            const expert = await this.expertService.getVisibleExpertById(
+                String(request.user._id),
+                request.params.id as string,
+            );
             const user = await UserModel.findById(request.user._id);
             const lang = resolveLanguage(request.query?.lang as string, user?.preferred_language);
+
+            if (!expert) {
+                return sendResponse({
+                    data: {},
+                    statusCode: StatusCodes.NOT_FOUND,
+                    success: false,
+                    message: messages.EXPERT_NOT_FOUND,
+                    response,
+                });
+            }
+
             sendResponse({
-                data: expert ? localizeExpert(expert, lang) : expert,
+                data: localizeExpert(expert, lang),
                 statusCode: StatusCodes.OK,
                 success: true,
                 message: messages.EXPERT_FETCH_SUCCESS,

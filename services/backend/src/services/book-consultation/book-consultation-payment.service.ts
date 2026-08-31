@@ -18,6 +18,7 @@ import { ConsultationTypeEnum } from "../../types/consultation.types";
 import sendResponse from "../../utils/commonFunctions/sendResponse";
 import BaseService from "../base.service";
 import { ConsultationService } from "../consultations/consultation.service";
+import { isInPersonOnlyExpert } from "../expert/expert.rules";
 import { EConsultationPaymentMode } from "../../types/subscription.types";
 
 class BookConsultationPaymentService extends BaseService<IBookConsultationOrder> {
@@ -77,6 +78,23 @@ class BookConsultationPaymentService extends BaseService<IBookConsultationOrder>
                     statusCode: StatusCodes.NOT_FOUND,
                     success: false,
                     message: messages.CONSULTANT_NOT_FOUND,
+                    response,
+                });
+            }
+
+            // An expert on a zero fee is not a mis-seeded document — she is a referring
+            // doctor who consults at her own clinic, and the app never offers a booking
+            // for her. Named here so the client gets "meet her in person" instead of the
+            // "fee is not set up yet" that the generic guard below would report.
+            if (
+                consultationType !== ConsultationTypeEnum.CARE_MANAGER &&
+                isInPersonOnlyExpert(consultant)
+            ) {
+                return sendResponse({
+                    data: {},
+                    statusCode: StatusCodes.CONFLICT,
+                    success: false,
+                    message: messages.EXPERT_IN_PERSON_ONLY,
                     response,
                 });
             }

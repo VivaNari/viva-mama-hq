@@ -34,14 +34,23 @@ export class OutsideSlotConfirmationRequiredError extends Error {
 export class ExpertBookingError extends Error {
     public readonly statusCode: number;
 
-    constructor(public readonly code: "EXPERT_NOT_FOUND" | "EXPERT_NOT_EMPANELLED") {
-        super(
-            code === "EXPERT_NOT_FOUND"
-                ? messages.EXPERT_FETCH_FAILED
-                : messages.EXPERT_NOT_EMPANELLED,
-        );
+    constructor(
+        public readonly code:
+            | "EXPERT_NOT_FOUND"
+            | "EXPERT_NOT_EMPANELLED"
+            | "EXPERT_IN_PERSON_ONLY",
+    ) {
+        super(EXPERT_BOOKING_ERROR_MESSAGES[code]);
         this.statusCode =
             code === "EXPERT_NOT_FOUND" ? StatusCodes.NOT_FOUND : StatusCodes.CONFLICT;
         this.name = "ExpertBookingError";
     }
 }
+
+const EXPERT_BOOKING_ERROR_MESSAGES = {
+    EXPERT_NOT_FOUND: messages.EXPERT_FETCH_FAILED,
+    EXPERT_NOT_EMPANELLED: messages.EXPERT_NOT_EMPANELLED,
+    // A 409 rather than a 404: the expert is real and the patient may well be hers —
+    // the booking route is what does not exist.
+    EXPERT_IN_PERSON_ONLY: messages.EXPERT_IN_PERSON_ONLY,
+} as const;

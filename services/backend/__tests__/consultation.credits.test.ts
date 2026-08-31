@@ -275,6 +275,24 @@ describe("empanelment", () => {
         expect(await creditService.getBalance(user._id, ECreditType.EXPERT)).toBe(0);
     });
 
+    /**
+     * A referring doctor on a zero fee sees her patients at her own clinic and takes no
+     * in-app bookings at all. Flagged empanelled here deliberately: that is the one
+     * combination the empanelment check alone lets through, and a credit spent on her
+     * would buy a session the app never arranges.
+     */
+    it("refuses an in-person-only expert even when she is empanelled", async () => {
+        const { user } = await premiumUser();
+        const inPerson = await makeExpert({ remuneration: 0, is_empanelled_expert: true });
+
+        await expect(
+            service.bookExpertWithCredit(String(user._id), String(inPerson._id), new Date()),
+        ).rejects.toMatchObject({ code: "EXPERT_IN_PERSON_ONLY", statusCode: 409 });
+
+        expect(await creditService.getBalances(user._id)).toEqual({ expert: 1, careManager: 1 });
+        expect(await consultationModel.countDocuments({ userId: user._id })).toBe(0);
+    });
+
     it("defaults a newly created expert to off-panel", async () => {
         const created = await expertModel.create({
             name: "Dr. Unset",
