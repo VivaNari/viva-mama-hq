@@ -1343,6 +1343,16 @@ class ChatFlowService extends BaseService<IFlowDefinition> {
         return null;
     }
 
+    /**
+     * NOTE: this engine is NOT the one the app's onboarding runs through. The app starts
+     * and answers both onboarding and the weekly check-in via POST /chat/checkin/*, which
+     * is weekly-checkin-v1/flow.service.ts — and that one gates on node `indicator`
+     * against NP_WOMEN_INDICATORS / NN_WOMEN_INDICATORS in constants/chat.ts.
+     *
+     * The two express the same rules in different currencies (id here, indicator there).
+     * Adding a category-scoped question means editing BOTH; editing only this one has no
+     * effect on what a user actually sees.
+     */
     private isPregnancyRelatedNode(nodeId: string): boolean {
         const pregnancyRelatedNodes = [
             "conception",

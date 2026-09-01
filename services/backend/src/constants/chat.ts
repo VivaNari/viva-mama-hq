@@ -30,12 +30,28 @@ export const ELIMINATION_INDICATORS = [
 
 export const BREASTFEEDING_DEPENDENT_INDICATORS = ["Lactation Status", "Supplement Adherence"];
 
-export const NP_WOMEN_INDICATORS = ["Delivery Type", "Delivery Outcome"];
+/**
+ * Indicators to HIDE from each category — the names read the other way round, but
+ * FlowService.isNodeValidForNPWomen/isNodeValidForNNWomen answer `isEligible: !isNPWomen`,
+ * so a node listed here is skipped for that category and shown to everyone else.
+ *
+ * This is the live gate for the app's onboarding as well as the weekly check-in: both run
+ * through POST /chat/checkin/{start,answer}. ChatFlowService.isPregnancyRelatedNode and
+ * isFutureDeliveryRalatedNode express the same rules by node `id` for the websocket path —
+ * keep the two in step.
+ */
+export const NP_WOMEN_INDICATORS = [
+    "Delivery Type",
+    "Delivery Outcome",
+    // No baby to feed yet.
+    "Feeding Method",
+];
 export const NN_WOMEN_INDICATORS = [
     "Conception Method",
     "Pregnancy Conditions",
     "Delivery Type",
     "Delivery Outcome",
+    "Feeding Method",
     "Social Support",
     "Parity",
 ];
