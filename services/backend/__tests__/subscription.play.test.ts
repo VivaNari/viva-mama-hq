@@ -15,8 +15,10 @@ import {
     __setBillingProviderForTests,
     EPlaySubscriptionState,
     obfuscatedPlayAccountId,
+    PLAY_ACKNOWLEDGED,
     PLAY_PRODUCTS,
 } from "../src/services/subscription/billing";
+import { creditService } from "../src/services/entitlements/credit.service";
 import {
     EBillingMode,
     EBillingProvider,
@@ -230,6 +232,95 @@ describe("activateFromPlayPurchase", () => {
             .find({ user_id: user._id, type: ECreditType.EXPERT })
             .lean();
         expect(credits).toHaveLength(1);
+    });
+
+    it("acknowledges again on a re-verify when Google still reports it unacknowledged", async () => {
+        // Regression. Acknowledgement lived past an early return that a re-verify never
+        // reached, so a single transient Play failure was permanent — and Google
+        // auto-refunds an unacknowledged subscription after three days. The client
+        // re-reports precisely the purchases Play still lists as unacknowledged, so every
+        // retry arrived at the one path that could not act on it: the user paid, kept
+        // access for three days, then lost it with nothing in this system to explain why.
+        const user = await makeUser();
+        currentAccountId = obfuscatedPlayAccountId(user._id);
+
+        installStub({ acknowledgementState: "ACKNOWLEDGEMENT_STATE_PENDING" });
+        playStub.acknowledge.mockRejectedValueOnce(new Error("network"));
+
+        await subscriptionService.activateFromPlayPurchase(user._id, {
+            purchaseToken: "token_ack_retry",
+            productId: MONTHLY_PRODUCT,
+        });
+        expect(playStub.acknowledge).toHaveBeenCalledTimes(1);
+
+        // The sweep re-reports it on the next foreground, and this time it must land.
+        await subscriptionService.activateFromPlayPurchase(user._id, {
+            purchaseToken: "token_ack_retry",
+            productId: MONTHLY_PRODUCT,
+        });
+        expect(playStub.acknowledge).toHaveBeenCalledTimes(2);
+    });
+
+    it("stops acknowledging once Google reports the purchase acknowledged", async () => {
+        // What terminates the retry above. Without it the client would re-report and the
+        // server would re-acknowledge on every foreground, forever.
+        const user = await makeUser();
+        currentAccountId = obfuscatedPlayAccountId(user._id);
+
+        installStub({ acknowledgementState: "ACKNOWLEDGEMENT_STATE_PENDING" });
+        await subscriptionService.activateFromPlayPurchase(user._id, {
+            purchaseToken: "token_ack_done",
+            productId: MONTHLY_PRODUCT,
+        });
+        expect(playStub.acknowledge).toHaveBeenCalledTimes(1);
+
+        // Google now reports it acknowledged. A fresh stub, so the count starts at zero.
+        installStub({ acknowledgementState: PLAY_ACKNOWLEDGED });
+        await subscriptionService.activateFromPlayPurchase(user._id, {
+            purchaseToken: "token_ack_done",
+            productId: MONTHLY_PRODUCT,
+        });
+        expect(playStub.acknowledge).not.toHaveBeenCalled();
+    });
+
+    it("expires the previous plan's credits when a new purchase replaces it", async () => {
+        // closeCurrent retires the ROW; the credit ledger is separate and nothing else
+        // zeroes it, so an upgrade used to hand the user the new plan's allowance stacked
+        // on whatever the old plan left unspent. Same accumulation as the renewal path,
+        // reached through a different door.
+        const quarterlyProduct = PLAY_PRODUCTS[EPlanCode.QUARTERLY].productId;
+        await subscriptionPlanModel.create({
+            code: EPlanCode.QUARTERLY,
+            displayName: "Quarterly",
+            amountPaise: 279_900,
+            durationDays: 90,
+            credits: { expert: 3, careManager: 3 },
+            playProductId: quarterlyProduct,
+            playBasePlanId: PLAY_PRODUCTS[EPlanCode.QUARTERLY].basePlanId,
+        });
+
+        const user = await makeUser();
+        currentAccountId = obfuscatedPlayAccountId(user._id);
+
+        await subscriptionService.activateFromPlayPurchase(user._id, {
+            purchaseToken: "token_monthly",
+            productId: MONTHLY_PRODUCT,
+        });
+        expect(await creditService.getBalance(user._id, ECreditType.EXPERT)).toBe(1);
+
+        installStub({
+            lineItems: [
+                { productId: quarterlyProduct, expiryTime: PLAY_EXPIRY.toISOString() },
+            ],
+        });
+        await subscriptionService.activateFromPlayPurchase(user._id, {
+            purchaseToken: "token_quarterly",
+            productId: quarterlyProduct,
+        });
+
+        // The quarterly allowance, not the quarterly allowance plus the unspent monthly one.
+        expect(await creditService.getBalance(user._id, ECreditType.EXPERT)).toBe(3);
+        expect(await creditService.getBalance(user._id, ECreditType.CARE_MANAGER)).toBe(3);
     });
 
     it("does not expire the winner's row when a concurrent call verifies the same token", async () => {

@@ -8,6 +8,15 @@ import { PLAY_PRODUCTS } from "./play-products";
 const ANDROID_PUBLISHER_SCOPE = "https://www.googleapis.com/auth/androidpublisher";
 const API_ROOT = "https://androidpublisher.googleapis.com/androidpublisher/v3/applications";
 
+/**
+ * `SubscriptionPurchaseV2.acknowledgementState` once Google has recorded delivery.
+ *
+ * Compared against rather than assumed: acknowledgement is the one Play call whose
+ * omission costs money, so the decision to skip it must rest on what Google reports,
+ * never on what this system believes it did earlier.
+ */
+export const PLAY_ACKNOWLEDGED = "ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED";
+
 /** Plan code -> Play product id. Used by the cancel path, which needs the product in the URL. */
 const PLAY_PRODUCT_ID_BY_PLAN: Record<string, string> = Object.fromEntries(
     Object.entries(PLAY_PRODUCTS).map(([code, p]) => [code, p.productId]),

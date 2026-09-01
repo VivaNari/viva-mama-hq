@@ -372,6 +372,11 @@ export class PlayRtdnService {
             },
         );
 
+        // Before the credits, deliberately: `resolveTier` reads the snapshot, so this is
+        // what actually extends the user's access. A credit grant that throws must not
+        // leave a paid, renewed subscriber locked out.
+        await subscriptionService.refreshSnapshot(row.user_id);
+
         await subscriptionService.grantRenewalCredits(row, currentPeriodEnd);
     }
 
@@ -397,6 +402,8 @@ export class PlayRtdnService {
                 },
             },
         );
+
+        await subscriptionService.refreshSnapshot(row.user_id);
     }
 
     /**
@@ -415,10 +422,13 @@ export class PlayRtdnService {
                 },
             },
         );
+
+        await subscriptionService.refreshSnapshot(row.user_id);
     }
 
     private async setStatus(row: ISubscription, status: ESubscriptionStatus): Promise<void> {
         await subscriptionModel.updateOne({ _id: row._id }, { $set: { status } });
+        await subscriptionService.refreshSnapshot(row.user_id);
     }
 
     /** Refund or chargeback: revoke now, regardless of the period end. */

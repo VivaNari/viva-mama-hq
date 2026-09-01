@@ -23,10 +23,12 @@ import {
     GooglePlayProvider,
     getBillingProvider,
     ICheckoutPayload,
+    IPlaySubscriptionPurchase,
     IVerificationInput,
     obfuscatedPlayAccountId,
     planCodeForPlayProduct,
     playAccountIdMatches,
+    PLAY_ACKNOWLEDGED,
     PLAY_ENTITLED_STATES,
 } from "./billing";
 import { subscriptionPlanService } from "./subscription-plan.service";
@@ -106,6 +108,69 @@ export class SubscriptionService {
               };
 
         await UserModel.findByIdAndUpdate(userId, { $set: { ...snapshot, ...extra } });
+    }
+
+    /**
+     * Re-derive `user.subscription` from whatever row is live for this user right now.
+     *
+     * For callers that write a row directly instead of going through one of the
+     * transitions above — the Play RTDN handlers, which apply Google's view of a
+     * subscription to an existing row. `resolveTier` reads the snapshot and nothing
+     * else, so a row updated without this is invisible to access control: a renewal
+     * extends `currentPeriodEnd` on the row while the snapshot keeps the previous
+     * term's date, and the user drops to FREE at the end of their first period while
+     * Google keeps charging them.
+     *
+     * Re-reads rather than taking the caller's row, for the same reason `expire` does:
+     * on the Play rail a notification can arrive for a row that is no longer current
+     * (a plan change issues a new purchase token and Google then expires the old one),
+     * and the snapshot must describe the live subscription, not the one the
+     * notification happened to name.
+     */
+    public async refreshSnapshot(userId: TObjectIdLike): Promise<void> {
+        const live = await this.getCurrent(userId);
+        await this.syncSnapshot(userId, live);
+    }
+
+    /**
+     * Tell Google the purchase was delivered, unless Google already knows.
+     *
+     * ⚠️ An unacknowledged subscription is auto-refunded and revoked after three days.
+     * The user pays, gets access, and loses it seventy-two hours later with no event in
+     * this system to explain why — the most expensive failure in the integration, and a
+     * silent one.
+     *
+     * This runs on EVERY path that returns an activated purchase, not just the one that
+     * inserts the row. A single transient Play API failure used to be permanent: the
+     * activation logged the error and moved on, and no later call retried, because the
+     * only acknowledge lived past an early return that a re-verify never reached. The
+     * client re-reports precisely the purchases Play still lists as unacknowledged, so
+     * every retry arrived at the one path that could not act on it.
+     *
+     * Skipping when Google reports ACKNOWLEDGED is what stops that retry loop: the
+     * client keeps re-reporting until acknowledgement sticks, and stops once it does.
+     *
+     * Failure stays non-fatal. The user has paid and is entitled; losing the activation
+     * over a bookkeeping call would be strictly worse, and the next sweep tries again.
+     */
+    private async ensureAcknowledged(
+        provider: GooglePlayProvider,
+        purchaseToken: string,
+        purchase: IPlaySubscriptionPurchase,
+    ): Promise<void> {
+        if (purchase.acknowledgementState === PLAY_ACKNOWLEDGED) return;
+
+        const productId = purchase.lineItems?.[0]?.productId;
+        if (!productId) return;
+
+        try {
+            await provider.acknowledge(purchaseToken, productId);
+        } catch (error) {
+            logger.error(
+                { err: error, productId },
+                "Play acknowledge failed; purchase auto-refunds in 3 days if every retry keeps failing",
+            );
+        }
     }
 
     /** Retire the live row, if any, so a new one can take its place. */
@@ -620,6 +685,19 @@ export class SubscriptionService {
                     409,
                 );
             }
+
+            // The entitlement is already granted, but acknowledgement may not have
+            // landed — the client only re-reports purchases Play still lists as
+            // unacknowledged, so arriving here is itself evidence that it did not. Costs
+            // one Play read on a path that stops firing as soon as it succeeds.
+            const acknowledged = await provider.getSubscription(input.purchaseToken);
+            await this.ensureAcknowledged(provider, input.purchaseToken, acknowledged);
+
+            // Re-derive the snapshot too: verify is the recovery endpoint, so it should
+            // converge a user whose snapshot drifted rather than returning early on the
+            // strength of a row that reads fine.
+            await this.refreshSnapshot(userId);
+
             return existing;
         }
 
@@ -738,8 +816,13 @@ export class SubscriptionService {
                 .lean()) as ISubscription | null;
 
             // A sibling call won the race and its row is live. Return it — the caller
-            // asked for this purchase to be active and it is.
-            if (owner?.isCurrent) return owner;
+            // asked for this purchase to be active and it is. Acknowledge on the way
+            // out: the winner may still be mid-flight, and two acknowledges of the same
+            // token are harmless where zero is a refund.
+            if (owner?.isCurrent) {
+                await this.ensureAcknowledged(provider, input.purchaseToken, purchase);
+                return owner;
+            }
 
             // The token was redeemed before and that subscription has since ended. Not a
             // conflict with anything, and not something a retry fixes: replaying an old
@@ -761,6 +844,26 @@ export class SubscriptionService {
             );
         }
 
+        // Close out the plan being replaced before granting the new one's allowance.
+        // `closeCurrent` above only retires the ROW; the credit ledger is separate and
+        // nothing else zeroes it, so an upgrade would otherwise hand the user the new
+        // plan's credits stacked on whatever the old plan left unspent — the same
+        // accumulation the renewal path had, reached through a different door.
+        //
+        // Guarded on the token because the row being replaced has to be a genuinely
+        // different subscription: expiring on a re-verify of the SAME purchase would
+        // destroy the allowance that purchase had just been granted.
+        if (previous && previous.playPurchaseToken !== input.purchaseToken) {
+            for (const type of [ECreditType.EXPERT, ECreditType.CARE_MANAGER]) {
+                await creditService.expireBucket({
+                    userId,
+                    subscriptionId: previous._id,
+                    type,
+                    expiresAt: now,
+                });
+            }
+        }
+
         await creditService.grantForPlan({
             userId,
             subscriptionId: subscription._id,
@@ -773,22 +876,15 @@ export class SubscriptionService {
             "is_onboarded.is_subscription_completed": true,
         });
 
-        // ⚠️ Acknowledge LAST, and only once the row is committed. Google automatically
-        // refunds any subscription left unacknowledged for three days, so this must
-        // happen — but acknowledging before the row exists means a crash here leaves
-        // Google believing a purchase was delivered that this system has no record of.
+        // ⚠️ Acknowledge LAST, and only once the row is committed. Acknowledging before
+        // the row exists means a crash here leaves Google believing a purchase was
+        // delivered that this system has no record of.
         //
-        // A failure to acknowledge is deliberately not fatal to the request: the user has
-        // paid and is now entitled, and the RTDN path re-acknowledges. Losing the whole
-        // activation over it would be strictly worse.
-        try {
-            await provider.acknowledge(input.purchaseToken, lineItem.productId);
-        } catch (error) {
-            logger.error(
-                { err: error, userId: String(userId), productId: lineItem.productId },
-                "Play acknowledge failed after activation; purchase auto-refunds in 3 days if this keeps failing",
-            );
-        }
+        // Retried by the client sweep rather than by RTDN, which never acknowledges: a
+        // failure here leaves the purchase unacknowledged, Play keeps listing it as
+        // such, and the next foreground re-verifies and reaches the early-return path
+        // above, which acknowledges.
+        await this.ensureAcknowledged(provider, input.purchaseToken, purchase);
 
         analyticsService.track({
             userId,
@@ -808,15 +904,23 @@ export class SubscriptionService {
     }
 
     /**
-     * Grant a renewed term's consultation credits.
+     * Close out the old term's credits and grant the renewed term's.
      *
      * Only reachable from the Play rail today, because it is the only one that renews
      * without a fresh purchase: MANUAL has no renewal at all, and AUTOPAY's Razorpay
      * charge comes back through `activateFromPaidOrder`, which grants on its own.
      *
-     * Credits are granted per period rather than accumulated indefinitely — the previous
-     * term's unspent credits expire with that term, which is what `expiresAt` on the
-     * ledger already encodes.
+     * Credits are per period, not cumulative: an allowance of one expert consultation a
+     * month means one a month, not twelve banked and spent at once. That distinction is
+     * money — every consultation carries a real fulfilment cost — so it cannot rest on
+     * the `expiresAt` stamped on each grant. Nothing reads that field: `getBalance`
+     * returns the newest ledger row's running `balanceAfter` and never filters on dates,
+     * so an unspent credit stays spendable until something explicitly zeroes it. This is
+     * that something.
+     *
+     * Expiring before granting keeps the user whole. The two writes are adjacent, so the
+     * balance goes 1 -> 0 -> 1 rather than ever resting at 0, and the ledger records both
+     * halves: an EXPIRE stamped with the term that ended, then a GRANT for the new one.
      */
     public async grantRenewalCredits(subscription: ISubscription, expiresAt: Date): Promise<void> {
         if (!subscription.planCode) return;
@@ -831,6 +935,20 @@ export class SubscriptionService {
                 "Renewal credits skipped: plan not found in catalog",
             );
             return;
+        }
+
+        // The caller passes the row as it was BEFORE the renewal was applied, so this is
+        // the outgoing term's end — a truer stamp for the EXPIRE row than "now", which on
+        // a late-arriving notification can be hours past the boundary it belongs to.
+        const outgoingTermEnd = subscription.currentPeriodEnd ?? new Date();
+
+        for (const type of [ECreditType.EXPERT, ECreditType.CARE_MANAGER]) {
+            await creditService.expireBucket({
+                userId: subscription.user_id,
+                subscriptionId: subscription._id,
+                type,
+                expiresAt: outgoingTermEnd,
+            });
         }
 
         await creditService.grantForPlan({

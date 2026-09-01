@@ -12,6 +12,7 @@ import UserModel from "../src/models/user.model";
 import consultationCreditModel from "../src/models/consultation-credit.model";
 import { subscriptionService } from "../src/services/subscription/subscription.service";
 import { entitlementService } from "../src/services/entitlements/entitlement.service";
+import { creditService } from "../src/services/entitlements/credit.service";
 import {
     EPlayNotificationType,
     playRtdnService,
@@ -25,6 +26,7 @@ import {
 import {
     EBillingMode,
     EBillingProvider,
+    ECreditReason,
     ECreditType,
     EPlanCode,
     ESubscriptionStatus,
@@ -40,6 +42,7 @@ const TOKEN = "token_rtdn";
 const day = 86_400_000;
 const FIRST_EXPIRY = new Date(Date.now() + 30 * day);
 const RENEWED_EXPIRY = new Date(Date.now() + 60 * day);
+const THIRD_EXPIRY = new Date(Date.now() + 90 * day);
 
 let currentAccountId = "";
 /** Mutable so a test can change what Google "currently" reports before dispatching. */
@@ -185,9 +188,18 @@ describe("Play RTDN envelope handling", () => {
         expect((await playRtdnService.handle(envelope)).outcome).toBe("PROCESSED");
         expect((await playRtdnService.handle(envelope)).outcome).toBe("DUPLICATE");
 
-        const credits = await consultationCreditModel.find({ type: ECreditType.EXPERT }).lean();
-        // One grant from the purchase, one from the renewal. Not three.
-        expect(credits).toHaveLength(2);
+        const credits = await consultationCreditModel
+            .find({ type: ECreditType.EXPERT })
+            .sort({ seq: 1 })
+            .lean();
+        // The purchase grant, then the renewal's expire-and-grant pair. The redelivery
+        // adds nothing: a second renewal would show as another pair.
+        expect(credits.map((c) => c.reason)).toEqual([
+            ECreditReason.GRANT,
+            ECreditReason.EXPIRE,
+            ECreditReason.GRANT,
+        ]);
+        expect(credits[credits.length - 1].balanceAfter).toBe(1);
     });
 
     it("records every notification for audit, processed or not", async () => {
@@ -218,11 +230,106 @@ describe("Play RTDN lifecycle", () => {
         expect(row!.currentPeriodEnd!.toISOString()).toBe(RENEWED_EXPIRY.toISOString());
         expect(row!.status).toBe(ESubscriptionStatus.ACTIVE);
 
+        // Per period, not cumulative. The outgoing term's unspent credit is expired on
+        // the way in, so the balance returns to the plan's allowance instead of stacking
+        // — one expert consultation a month means one a month, not twelve banked and
+        // spent at once. Expire and grant are adjacent, so the user is never at zero.
         const credits = await consultationCreditModel
             .find({ user_id: user._id, type: ECreditType.EXPERT })
+            .sort({ seq: 1 })
             .lean();
-        expect(credits).toHaveLength(2);
-        expect(credits[credits.length - 1].balanceAfter).toBe(2);
+        expect(credits.map((c) => [c.reason, c.delta, c.balanceAfter])).toEqual([
+            [ECreditReason.GRANT, 1, 1],
+            [ECreditReason.EXPIRE, -1, 0],
+            [ECreditReason.GRANT, 1, 1],
+        ]);
+    });
+
+    it("does not let unspent credits accumulate across renewals", async () => {
+        // The failure this prevents: a subscriber who never books banks a credit every
+        // period and redeems the lot at once. Consultations carry a real fulfilment cost,
+        // so the allowance has to be per period. Observed accumulating 1 -> 7 across seven
+        // renewals on an accelerated licence-tester subscription.
+        const user = await makeSubscribedUser();
+
+        for (const expiry of [RENEWED_EXPIRY, THIRD_EXPIRY]) {
+            playState = { lineItems: [{ productId: PRODUCT, expiryTime: expiry.toISOString() }] };
+            installStub();
+            await playRtdnService.handle(
+                push(subscriptionNotification(EPlayNotificationType.RENEWED)),
+            );
+        }
+
+        // Three terms paid for, one term's allowance in hand.
+        expect(await creditService.getBalance(user._id, ECreditType.EXPERT)).toBe(1);
+        expect(await creditService.getBalance(user._id, ECreditType.CARE_MANAGER)).toBe(1);
+    });
+
+    it("grants a full allowance on renewal even when the previous term was spent", async () => {
+        // The other direction: expiring a bucket that is already at zero must be a no-op,
+        // not an EXPIRE row that drives the balance negative or suppresses the grant.
+        const user = await makeSubscribedUser();
+
+        await creditService.consume({
+            userId: user._id,
+            subscriptionId: (await subscriptionModel.findOne({ user_id: user._id }).lean())!._id,
+            type: ECreditType.EXPERT,
+            expiresAt: FIRST_EXPIRY,
+        });
+        expect(await creditService.getBalance(user._id, ECreditType.EXPERT)).toBe(0);
+
+        playState = {
+            lineItems: [{ productId: PRODUCT, expiryTime: RENEWED_EXPIRY.toISOString() }],
+        };
+        installStub();
+        await playRtdnService.handle(push(subscriptionNotification(EPlayNotificationType.RENEWED)));
+
+        expect(await creditService.getBalance(user._id, ECreditType.EXPERT)).toBe(1);
+    });
+
+    it("advances the user snapshot on renewal, so access survives the first period end", async () => {
+        // Regression. onRenewed wrote the subscriptions row directly and never refreshed
+        // the denormalized user.subscription snapshot, which `resolveTier` reads and
+        // nothing else. The row said ACTIVE with a term running 60 days out while the
+        // snapshot still carried the 30-day date, so the user dropped to FREE at the end
+        // of their FIRST period while Google went on charging them -- the exact failure
+        // RTDN exists to prevent. Caught in production on an accelerated licence-tester
+        // subscription, where one period is five minutes.
+        const user = await makeSubscribedUser();
+
+        playState = {
+            lineItems: [{ productId: PRODUCT, expiryTime: RENEWED_EXPIRY.toISOString() }],
+        };
+        installStub();
+
+        await playRtdnService.handle(push(subscriptionNotification(EPlayNotificationType.RENEWED)));
+
+        const refreshed = await UserModel.findById(user._id).lean();
+        expect(refreshed!.subscription!.currentPeriodEnd!.toISOString()).toBe(
+            RENEWED_EXPIRY.toISOString(),
+        );
+
+        // Past the original term, inside the renewed one: where the bug used to bite.
+        const afterFirstTerm = new Date(FIRST_EXPIRY.getTime() + day);
+        expect(entitlementService.resolveTier(refreshed as any, afterFirstTerm)).toBe(
+            ESubscriptionTier.PREMIUM,
+        );
+    });
+
+    it("mirrors a cancellation onto the user snapshot", async () => {
+        // Same class of bug as the renewal case: the row is the record, but the snapshot
+        // is what every read goes through, so a status the snapshot never learns about
+        // is a status the app never shows.
+        const user = await makeSubscribedUser();
+
+        await playRtdnService.handle(
+            push(subscriptionNotification(EPlayNotificationType.CANCELED)),
+        );
+
+        const refreshed = await UserModel.findById(user._id).lean();
+        expect(refreshed!.subscription!.status).toBe(ESubscriptionStatus.CANCELLED);
+        // Still entitled: cancelling stops renewal, it does not revoke the paid term.
+        expect(refreshed!.subscription!.tier).toBe(ESubscriptionTier.PREMIUM);
     });
 
     it("never shortens a term when an older renewal arrives late", async () => {
