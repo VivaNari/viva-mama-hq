@@ -189,7 +189,7 @@ export default class UserController {
                 throw new Error(messages.USER_FETCH_FAILED);
             }
 
-            const alertId = request.params.id;
+            const alertId = request.params.id as string;
             if (!alertId || !Types.ObjectId.isValid(alertId)) {
                 return sendResponse({
                     data: null,

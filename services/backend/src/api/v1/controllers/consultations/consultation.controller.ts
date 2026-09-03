@@ -157,7 +157,7 @@ export class ConsultationController {
         next: NextFunction,
     ) => {
         try {
-            const { consultationId } = request.params;
+            const consultationId = request.params.consultationId as string;
 
             if (!request.user) {
                 throw new Error(messages.USER_FETCH_FAILED);

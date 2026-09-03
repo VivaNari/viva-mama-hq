@@ -209,7 +209,7 @@ export class AdminController {
      */
     confirmMeetingTime = async (request: Request, response: Response, next: NextFunction) => {
         try {
-            const { id } = request.params;
+            const id = request.params.id as string;
             const { confirmedAt, acknowledgeOutsideSlot } = request.body;
 
             if (!id) {
@@ -261,7 +261,7 @@ export class AdminController {
 
     completeConsultation = async (request: Request, response: Response, next: NextFunction) => {
         try {
-            const { id } = request.params;
+            const id = request.params.id as string;
 
             if (!id) {
                 throw new Error(messages.CONSULTATION_ID_NOT_PROVIDED);
@@ -294,7 +294,7 @@ export class AdminController {
     /** Marks the booking UNHANDLED and refunds the credit if one was spent. */
     markUnhandled = async (request: Request, response: Response, next: NextFunction) => {
         try {
-            const { id } = request.params;
+            const id = request.params.id as string;
 
             if (!id) {
                 throw new Error(messages.CONSULTATION_ID_NOT_PROVIDED);

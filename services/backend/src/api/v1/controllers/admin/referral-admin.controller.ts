@@ -15,7 +15,7 @@ import { EReferralOwnerType, EReferralRedemptionStatus } from "../../../../types
  */
 export class ReferralAdminController {
     private requireId(request: Request): string {
-        const id = request.params.id;
+        const id = request.params.id as string;
         if (!id || !isValidObjectId(id)) {
             throw new ReferralError("INVALID_ID", "That id is not valid", 400);
         }
