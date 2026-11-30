@@ -1,3 +1,5 @@
+import contentModel from "../../models/content.model";
+import { IUser } from "../../types";
 import { EContentGroup, IContent } from "../../types/content.types";
 import { ESubscriptionTier } from "../../types/subscription.types";
 import { EAccess, ECapability, getRule } from "../entitlements/entitlement.config";
@@ -91,4 +93,42 @@ export function applyContentEntitlements(
 
         return redactContent(content);
     });
+}
+
+/** The articles this user's stage and week make visible (before entitlements). */
+export function visibleContentFilter(user: IUser) {
+    return {
+        // `category` is an array now; an equality match on a scalar still works —
+        // Mongo matches any document whose array contains the value.
+        category: user.user_category,
+        validWeekStart: { $lte: user.current_weekdays?.weeks },
+        validWeekEnd: { $gte: user.current_weekdays?.weeks },
+    };
+}
+
+/**
+ * The visible articles in the order the free slice is taken. The content list, the
+ * single-article check and chat suggestions all use this, so they always agree on which
+ * article is the free one.
+ */
+export async function findVisibleContents(
+    user: IUser,
+    options: { populate?: string[] } = {},
+): Promise<IContent[]> {
+    let query = contentModel
+        .find(visibleContentFilter(user))
+        // contentGroup first: 'GLOBAL_HEALTH' (G) sorts before 'WEEKLY_RECOVERY' (W)
+        // alphabetically, so videos always appear at the top. sortOrder governs
+        // ordering within each group. _id is the tiebreaker for determinism.
+        .sort({ contentGroup: 1, sortOrder: 1, _id: 1 });
+    for (const path of options.populate ?? []) query = query.populate(path);
+    const contents = (await query) as IContent[];
+    // Mongo sorts nulls first; move unclassified (null contentGroup) items to the end.
+    // Array.prototype.sort is stable, so relative order is kept.
+    contents.sort((a, b) => {
+        if (!a.contentGroup && b.contentGroup) return 1;
+        if (a.contentGroup && !b.contentGroup) return -1;
+        return 0;
+    });
+    return contents;
 }

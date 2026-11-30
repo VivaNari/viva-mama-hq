@@ -107,6 +107,7 @@ export interface IMessage {
         optionKey: string;
     } | null;
     suggestedExperts?: ISuggestedExpert[];
+    suggestedContents?: ISuggestedContent[];
     pendingLogs?: IPendingLog[];
     createdAt: Date;
     updatedAt: Date;
@@ -120,6 +121,19 @@ export interface ISuggestedExpert {
     expertId: Schema.Types.ObjectId | string;
     name: string;
     speciality?: string;
+}
+
+/**
+ * An article or video the AI suggested under its answer, already checked against what
+ * this user may be shown. `locked` is her entitlement when the answer was given: the
+ * app shows a lock badge and opens the paywall instead of the article.
+ */
+export interface ISuggestedContent {
+    contentId: Schema.Types.ObjectId | string;
+    title: string;
+    featuredImage?: string;
+    locked: boolean;
+    hasVideo: boolean;
 }
 
 /**
@@ -391,6 +405,8 @@ export type AILLMResponse = {
     nodeType?: FlowNodeType;
     /** Drives the "Connect" button in the chat bubble. Empty means no button. */
     suggestedExperts?: ISuggestedExpert[];
+    /** Article/video cards under the answer (max 2, max 1 locked). Empty means none. */
+    suggestedContents?: ISuggestedContent[];
     /** Drives the "Save this log?" card in the chat bubble. Empty means no card. */
     pendingLogs?: IPendingLog[];
     /**

@@ -11,6 +11,7 @@ import { resolveLanguage } from "../../../../utils/i18n/localizeFlowDefinition";
 import { entitlementService } from "../../../../services/entitlements/entitlement.service";
 import {
     applyContentEntitlements,
+    findVisibleContents,
     redactContent,
 } from "../../../../services/contents/content-access.service";
 
@@ -20,39 +21,13 @@ export class ContentController {
         this.contentService = new ContentService();
     }
 
-    /** The articles visible to this user, in the order the free slice is taken. */
-    private contentFilter(user: IUser) {
-        return {
-            // `category` is an array now; an equality match on a scalar still works —
-            // Mongo matches any document whose array contains the value.
-            category: user.user_category,
-            validWeekStart: { $lte: user.current_weekdays.weeks },
-            validWeekEnd: { $gte: user.current_weekdays.weeks },
-        };
-    }
-
     public getContents = async (request: Request, response: Response, next: NextFunction) => {
         if (!request.user) {
             throw new Error(messages.USER_FETCH_FAILED);
         }
         const user = (await UserModel.findById(request.user._id)) as IUser;
         try {
-            const contents: IContent[] = await this.contentService.find({
-                filter: this.contentFilter(user),
-                // contentGroup first: 'GLOBAL_HEALTH' (G) sorts before 'WEEKLY_RECOVERY' (W)
-                // alphabetically, so videos always appear at the top. sortOrder governs
-                // ordering within each group. _id is the tiebreaker for determinism.
-                // Note: Mongo sorts nulls first (top of list). We fix this in JS below.
-                sort: { contentGroup: 1, sortOrder: 1, _id: 1 },
-            });
-
-            // Move unclassified (null contentGroup) items to the end of the list.
-            // Node's Array.prototype.sort is stable, so relative order is maintained.
-            contents.sort((a, b) => {
-                if (!a.contentGroup && b.contentGroup) return 1;
-                if (a.contentGroup && !b.contentGroup) return -1;
-                return 0;
-            });
+            const contents = await findVisibleContents(user);
 
             const lang = resolveLanguage(request.query?.lang as string, user.preferred_language);
             const tier = entitlementService.resolveTier(user);
@@ -136,15 +111,7 @@ export class ContentController {
             }
 
             const tier = entitlementService.resolveTier(user);
-            const visible = await this.contentService.find({
-                filter: this.contentFilter(user),
-                sort: { contentGroup: 1, sortOrder: 1, _id: 1 },
-            });
-            visible.sort((a, b) => {
-                if (!a.contentGroup && b.contentGroup) return 1;
-                if (a.contentGroup && !b.contentGroup) return -1;
-                return 0;
-            });
+            const visible = await findVisibleContents(user);
             const gated = applyContentEntitlements(localizeContents(visible, lang), tier);
             const match = gated.find((item) => String(item._id) === String(content._id));
 

@@ -50,6 +50,18 @@ export interface ISuggestedExpert {
   speciality?: string;
 }
 
+/**
+ * An article or video Viva suggested under her answer, already checked by the server.
+ * `locked`: show a lock badge and open the paywall instead of the article.
+ */
+export interface ISuggestedContent {
+  contentId: string;
+  title: string;
+  featuredImage?: string;
+  locked: boolean;
+  hasVideo: boolean;
+}
+
 export interface IAiMessage {
   type: "ai";
   id: string;
@@ -65,6 +77,8 @@ export interface IAiMessage {
   conversationId?: string;
   /** Drives the "Connect" button under the bubble. Empty or absent means no button. */
   suggestedExperts?: ISuggestedExpert[];
+  /** Article/video cards under the bubble (max 2). Empty or absent means none. */
+  suggestedContents?: ISuggestedContent[];
   /** Logs Viva read from her message, waiting for Yes / No. Absent means no card. */
   pendingLogs?: IPendingLog[];
   /** The clientMessageId of the turn this answers. */
@@ -159,6 +173,7 @@ export interface ISSEMessageData {
   sessionId?: string;
   conversationId?: string;
   suggestedExperts?: ISuggestedExpert[];
+  suggestedContents?: ISuggestedContent[];
   pendingLogs?: IPendingLog[];
   /** She answered an earlier card by typing yes/no: its items as they now stand. */
   updatedPendingLogs?: { messageId: string; pendingLogs: IPendingLog[] };

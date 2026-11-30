@@ -143,6 +143,7 @@ export const useChatSession = ({
             sessionId: data.sessionId || "",
             conversationId: data.conversationId || "",
             suggestedExperts: data.suggestedExperts || [],
+            suggestedContents: data.suggestedContents || [],
             pendingLogs: data.pendingLogs || [],
             replyTo: data.replyTo ?? null,
           };

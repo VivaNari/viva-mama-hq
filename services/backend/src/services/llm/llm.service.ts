@@ -3,6 +3,7 @@ import { EUserCategory, IUser } from "../../types";
 import env from "../../config/env";
 import logger, { createModuleLogger } from "../../utils/logger";
 import type { TChatbotAttachmentRef } from "../chat-system/chat-attachment.service";
+import type { TAllowedContent } from "../contents/content-suggestion.service";
 
 const log = createModuleLogger(logger, "llm-client");
 
@@ -108,6 +109,11 @@ const SPEECH_TEXT_TIMEOUT_MS = 35_000;
 /** Longer than the chatbot's video attempt (120 s) plus its text fallback (45 s). */
 const CONTENT_DRAFT_TIMEOUT_MS = 180_000;
 
+/** One content embeds in about a second; a full reindex of ~100 in well under a minute. */
+const CONTENT_REINDEX_TIMEOUT_MS = 120_000;
+
+export type TContentReindexResult = { embedded: number; removed: number; approved: number };
+
 class LLMService {
     private axiosInstance: AxiosInstance;
 
@@ -126,9 +132,14 @@ class LLMService {
         message: string,
         sessionId: string,
         model: string,
-        options: { attachments?: TChatbotAttachmentRef[]; lang?: string | null } = {},
+        options: {
+            attachments?: TChatbotAttachmentRef[];
+            lang?: string | null;
+            allowedContents?: TAllowedContent[];
+        } = {},
     ): Promise<Record<string, unknown>> => {
         const attachments = options.attachments ?? [];
+        const allowedContents = options.allowedContents ?? [];
         const payload = {
             user_id: user._id.toString(),
             query: message || null,
@@ -136,6 +147,7 @@ class LLMService {
             model,
             ...(options.lang ? { lang: options.lang } : {}),
             ...(attachments.length ? { attachments } : {}),
+            ...(allowedContents.length ? { allowed_contents: allowedContents } : {}),
         };
         // Metadata only. What she asks a maternal-health assistant, and what it reads
         // off her reports, does not belong in logs.
@@ -147,6 +159,7 @@ class LLMService {
                 userId: payload.user_id,
                 sessionId,
                 attachments: attachments.length,
+                allowedContents: allowedContents.length,
                 intent: data.intent,
                 requestId: data.request_id,
                 latencyMs: Date.now() - startedAt,
@@ -218,6 +231,19 @@ class LLMService {
     };
 
     /** Draft a content item's search profile from its text and videos. */
+    /**
+     * Bring the chatbot's content vectors in line with this content's profile: embedded
+     * when approved, removed otherwise. Without an id, every approved profile.
+     */
+    reindexContentVectors = async (contentId?: string): Promise<TContentReindexResult> => {
+        const { data } = await this.axiosInstance.post(
+            "/v1/contents/reindex",
+            contentId ? { content_id: contentId } : {},
+            { timeout: CONTENT_REINDEX_TIMEOUT_MS },
+        );
+        return data as TContentReindexResult;
+    };
+
     draftContentProfile = async (payload: TContentDraftPayload): Promise<TContentDraftResult> => {
         const startedAt = Date.now();
         const { data } = await this.axiosInstance.post("/v1/contents/draft", payload, {

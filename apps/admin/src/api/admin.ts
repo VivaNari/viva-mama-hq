@@ -317,6 +317,7 @@ export type ContentProfileDetail = {
         revision: number;
         videoChecked: boolean;
         approvedAt: string | null;
+        approvedBy: string | null;
       })
     | null;
 };

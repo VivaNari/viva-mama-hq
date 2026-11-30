@@ -55,6 +55,14 @@ from app.chains.followup import (
     strip_offer_line,
 )
 from app.chains.router import route_intent
+from app.contents.suggest import (
+    CardPlan,
+    extract_picks,
+    plan_cards,
+    prompt_block,
+    skip_reason,
+    to_response,
+)
 from app.escalation.policy import (
     extract_affirmative_recovery_answers,
     format_escalation_banner,
@@ -377,6 +385,10 @@ class ChatResponse:
     # server validates them and shows a confirm card; nothing is saved until she
     # taps Yes.
     proposed_logs: List[Dict[str, Any]] = field(default_factory=list)
+    # Content cards for this answer, as {id, locked, exact, score}: at most two, at
+    # most one locked, always from the allowed list the core server sent. The core
+    # server checks them against that list again before the app shows a card.
+    suggested_contents: List[Dict[str, Any]] = field(default_factory=list)
 
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary for JSON serialization"""
@@ -1301,6 +1313,67 @@ async def fetch_content_context(query: str, request_id: str) -> str:
 # ============================================
 
 
+@dataclass
+class ContentCardSearch:
+    plan: CardPlan
+    searched: bool = False
+    elapsed_ms: float = 0.0
+
+
+async def plan_content_cards(
+    query_text: str,
+    allowed_contents: List[Dict[str, Any]],
+    *,
+    expert_mode: bool,
+    lactmed: bool,
+    safe_text: str,
+    request_id: str,
+) -> ContentCardSearch:
+    """
+    Search the allowed contents for cards to offer this turn.
+
+    shadow: search and log, but offer nothing. live: offer the candidates. A failure
+    costs the cards, never the answer.
+    """
+    start = time.time()
+    mode = settings.content_suggestions_mode
+    allowed = {str(c.get("id")): bool(c.get("locked")) for c in allowed_contents if c.get("id")}
+    level, _ = scan_for_red_flags(safe_text)
+    reason = skip_reason(
+        query_text,
+        mode=mode,
+        allowed_count=len(allowed),
+        expert_mode=expert_mode,
+        lactmed=lactmed,
+        red_flag_level=level,
+    )
+    if reason:
+        if mode != "off":
+            logger.info(f"[{request_id}] Content cards skipped: {reason}")
+        return ContentCardSearch(CardPlan())
+    try:
+        from app.contents.search import get_content_index
+
+        embeddings = get_shared_retriever().get_embeddings()
+        loop = asyncio.get_event_loop()
+        found = await loop.run_in_executor(
+            None,
+            lambda: get_content_index().search(query_text, allowed, embeddings.embed_query),
+        )
+    except Exception as e:
+        logger.warning(f"[{request_id}] Content search failed: {type(e).__name__}: {e}")
+        return ContentCardSearch(CardPlan(), elapsed_ms=(time.time() - start) * 1000)
+
+    elapsed = (time.time() - start) * 1000
+    if mode == "shadow":
+        logger.info(
+            f"[{request_id}] Content cards (shadow): "
+            + str([(c.content_id, round(c.score, 3), c.exact) for c in found])
+        )
+        return ContentCardSearch(CardPlan(), searched=False, elapsed_ms=elapsed)
+    return ContentCardSearch(plan_cards(found), searched=True, elapsed_ms=elapsed)
+
+
 def _contains_devanagari(text: str) -> bool:
     """True if the text contains any Devanagari (Hindi script) character."""
     return any("ऀ" <= ch <= "ॿ" for ch in text)
@@ -1347,6 +1420,7 @@ def build_prompt(
     content_context: str = "",
     expert_request: bool = False,
     document_context: str = "",
+    content_cards: str = "",
 ) -> str:
     """
     Build final prompt with size validation.
@@ -1552,7 +1626,9 @@ def build_prompt(
         'NOT cover ("Would you like to know more about <X>?"), in the user\'s language, followed '
         "by a final line [[FOLLOWUP: <X in short English>]]. Skip both in the STEP 4 fallback and "
         "in emergencies.\n\n"
-        "⚠️ LANGUAGE & SCRIPT — THIS IS MANDATORY, DO THIS BEFORE WRITING ANYTHING:\n"
+        # Optional cards the model may tag; empty unless content suggestions are live.
+        + content_cards
+        + "⚠️ LANGUAGE & SCRIPT — THIS IS MANDATORY, DO THIS BEFORE WRITING ANYTHING:\n"
         + build_script_directive(user_query)
         + "  • Mirror this script in your ENTIRE response — bullet points, "
         "headings, product lines and expert referrals included.\n"
@@ -1586,6 +1662,7 @@ async def chat_once(
     model: Optional[str] = None,
     attachments: Optional[List[Any]] = None,
     lang: Optional[str] = None,
+    allowed_contents: Optional[List[Dict[str, Any]]] = None,
 ) -> ChatResponse:
     """
     Process a single chat message with full production features.
@@ -2161,6 +2238,17 @@ async def chat_once(
 
         logger.info(f"[{request_id}] Grounding gate: PASSED — proceeding to main LLM generation")
 
+    # ---------------- Content cards (search) ----------------
+    card_plan = await plan_content_cards(
+        query_text,
+        allowed_contents or [],
+        expert_mode=expert_mode,
+        lactmed=lactmed_drug is not None,
+        safe_text=safe_text,
+        request_id=request_id,
+    )
+    timings["content_search"] = card_plan.elapsed_ms
+
     # ============================================================
     # BUILD ENRICHED PROMPT
     # ============================================================
@@ -2189,6 +2277,7 @@ async def chat_once(
         content_context,
         expert_request=expert_mode,
         document_context=document_context,
+        content_cards=prompt_block(card_plan.plan),
     )
 
     # ============================================================
@@ -2196,6 +2285,7 @@ async def chat_once(
     # ============================================================
 
     llm_start = time.time()
+    llm_ok = False
 
     try:
         # Get LLM from production client (has metrics, error handling, etc.)
@@ -2214,6 +2304,8 @@ async def chat_once(
         draft_answer = _strip_thinking(
             llm_response.content if hasattr(llm_response, "content") else str(llm_response)
         )
+        # A real answer to attach cards to; the blocked-output fallback below is not.
+        llm_ok = bool(draft_answer.strip())
 
         # A blank response usually means a Vertex safety filter blocked the
         # output (even with BLOCK_ONLY_HIGH). Never return an empty answer to a
@@ -2239,6 +2331,13 @@ async def chat_once(
             "Please try again in a moment. If the issue persists, please contact support."
         )
         service_level = ServiceLevel.MINIMAL
+
+    # ---------------- Content cards (the model's pick) ----------------
+    # Always strip [[SUGGEST]] tags, even when no cards were offered, so a stray tag
+    # never reaches her. A failed or blocked answer gets no cards.
+    draft_answer, card_picks = extract_picks(draft_answer, card_plan.plan)
+    if not llm_ok:
+        card_picks = []
 
     # ---------------- Follow-up Offer ----------------
     # The model ends with "Would you like to know more about X?" plus a machine
@@ -2320,6 +2419,19 @@ async def chat_once(
     if severity == "HIGH" and offered_topic:
         draft_answer = strip_offer_line(draft_answer)
         offered_topic = None
+    # Nor show reading cards. Her profile or check-in can raise this to HIGH even when
+    # her message alone did not stop the search.
+    if severity == "HIGH":
+        card_picks = []
+    suggested_contents = to_response(card_picks)
+    if card_plan.searched:
+        # Ids and scores only: what she asked stays out of the logs.
+        logger.info(
+            f"[{request_id}] Content cards: mode={settings.content_suggestions_mode} "
+            f"offered={[c.content_id for c in card_plan.plan.options.values()]} "
+            f"exact={[c.content_id for c in card_plan.plan.exact]} "
+            f"picked={[c['id'] for c in suggested_contents]}"
+        )
 
     # Last line of defence: no post-processing step may hand the user an empty reply.
     if not draft_answer.strip():
@@ -2406,6 +2518,7 @@ async def chat_once(
         final_prompt=final_prompt,
         suggested_experts=suggested_experts,
         proposed_logs=log_outcome.proposals,
+        suggested_contents=suggested_contents,
     )
 
 

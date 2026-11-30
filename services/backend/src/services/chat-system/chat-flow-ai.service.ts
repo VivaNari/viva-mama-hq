@@ -10,15 +10,18 @@ import {
     AIErrorEvent,
     AIGreetingMessage,
     AILLMResponse,
+    FlowLanguage,
     FlowNodeEnum,
     FlowType,
     IFlowDefinition,
     IMessage,
+    ISuggestedContent,
     ISuggestedExpert,
     MessageRoleEnum,
     MessageTypeEnum,
 } from "../../types/chat.types";
 import { getAIGreetingMessage } from "../../utils/commonFunctions/chatbot";
+import { resolveLanguage } from "../../utils/i18n/localizeFlowDefinition";
 import { getUuid } from "../../utils/commonFunctions/uuid";
 import logger, { createModuleLogger } from "../../utils/logger";
 import BaseService from "../base.service";
@@ -32,6 +35,11 @@ import ChatLogProposalService, {
 } from "../mother-log/chat-log-proposal.service";
 import MessageService from "../message/message.service";
 import UserService from "../users/user.service";
+import {
+    allowedSuggestionContents,
+    resolveSuggestedContents,
+    TAllowedContent,
+} from "../contents/content-suggestion.service";
 import { chatAttachmentService } from "./chat-attachment.service";
 import sseBus from "./sse-bus.service";
 
@@ -79,6 +87,36 @@ class ChatFlowAIService extends BaseService<IFlowDefinition> {
         this.llmService = new LLMService();
         this.expertService = new ExpertService();
         this.chatLogProposalService = new ChatLogProposalService();
+    }
+
+    /**
+     * The contents the chatbot may suggest to this user. A failure here costs the
+     * suggestions, never the answer.
+     */
+    private async allowedContents(user: IUser): Promise<TAllowedContent[]> {
+        try {
+            return await allowedSuggestionContents(user);
+        } catch (err) {
+            log.warn(
+                { userId: String(user._id), reason: (err as Error).message },
+                "Allowed contents unavailable; asking without suggestions",
+            );
+            return [];
+        }
+    }
+
+    /** Content cards for this answer. A failure here costs the cards, never the answer. */
+    private async suggestedContents(
+        raw: unknown,
+        allowed: TAllowedContent[],
+        lang: FlowLanguage,
+    ): Promise<ISuggestedContent[]> {
+        try {
+            return await resolveSuggestedContents(raw, allowed, lang);
+        } catch (err) {
+            log.warn({ reason: (err as Error).message }, "Content cards dropped");
+            return [];
+        }
     }
 
     /**
@@ -361,6 +399,7 @@ class ChatFlowAIService extends BaseService<IFlowDefinition> {
                 response: {},
                 nodeType: FlowNodeEnum.QUESTION_FREE_TEXT,
                 suggestedExperts: reply.suggestedExperts ?? [],
+                suggestedContents: reply.suggestedContents ?? [],
                 pendingLogs: reply.pendingLogs ?? [],
                 replyTo: clientMessageId,
                 attachment: reply.attachmentVerdict
@@ -477,6 +516,9 @@ class ChatFlowAIService extends BaseService<IFlowDefinition> {
                 }
             }
 
+            const answerLang = toChatbotLang(turn.lang ?? userInstance.preferred_language);
+            // Computed once: sent to the chatbot, then used to check what it picked.
+            const allowedContents = await this.allowedContents(userInstance);
             const llmResponse = await this.llmService.sendUserQuery(
                 userInstance,
                 text,
@@ -484,7 +526,8 @@ class ChatFlowAIService extends BaseService<IFlowDefinition> {
                 model,
                 {
                     attachments: attachments.map((a) => chatAttachmentService.toChatbotRef(a)),
-                    lang: toChatbotLang(turn.lang ?? userInstance.preferred_language),
+                    lang: answerLang,
+                    allowedContents,
                 },
             );
 
@@ -515,6 +558,12 @@ class ChatFlowAIService extends BaseService<IFlowDefinition> {
                     ? await this.refundTurn(userId, userMessageId)
                     : null;
 
+            const suggestedContents = await this.suggestedContents(
+                llmResponse.suggested_contents,
+                allowedContents,
+                // Card titles in the language she is answered in.
+                resolveLanguage(answerLang),
+            );
             const suggestedExperts = await this.resolveSuggestedExperts(
                 userId,
                 llmResponse.suggested_experts,
@@ -544,6 +593,7 @@ class ChatFlowAIService extends BaseService<IFlowDefinition> {
                 ai: null,
                 guided: null,
                 suggestedExperts,
+                suggestedContents,
                 pendingLogs,
                 replyTo: clientMessageId,
                 sessionId,
@@ -569,6 +619,7 @@ class ChatFlowAIService extends BaseService<IFlowDefinition> {
                 },
                 nodeType: FlowNodeEnum.QUESTION_FREE_TEXT,
                 suggestedExperts,
+                suggestedContents,
                 pendingLogs,
                 replyTo: clientMessageId,
                 attachment: attachmentVerdict

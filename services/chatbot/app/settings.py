@@ -257,6 +257,38 @@ class Settings(BaseSettings):
     content_draft_video_timeout_s: float = Field(default=120.0, gt=0)
     content_draft_text_timeout_s: float = Field(default=45.0, gt=0)
 
+    # Content suggestions: vector search over approved content search profiles.
+    content_suggestions_mode: Literal["off", "shadow", "live"] = Field(
+        default="off",
+        description=(
+            "off: no content search in chat. shadow: search runs and candidates are "
+            "logged (ids and scores only), nothing reaches the prompt or the reply. "
+            "live: the top candidates go to the model, which may pick up to two cards."
+        ),
+    )
+    content_suggest_threshold: float = Field(
+        default=0.50,
+        ge=0.0,
+        le=1.0,
+        description=(
+            "Minimum cosine similarity (true cosine, bge-m3 unit vectors) between the "
+            "query and a content's best-matching text for it to be a candidate. "
+            "Only drops the clearly unrelated: related and unrelated questions overlap "
+            "in score, so the model's pick decides. 0.50 after the real-model eval on "
+            "2026-11-27: 8 of 10 misses scored 0.50-0.55, and the model rejected "
+            "unrelated candidates reliably."
+        ),
+    )
+    content_suggest_top_k: int = Field(default=3, gt=0, le=10)
+    content_vectors_refresh_s: float = Field(
+        default=30.0,
+        ge=0.0,
+        description=(
+            "How often search checks content_vectors for changes made by another "
+            "instance. 0 checks on every search."
+        ),
+    )
+
     # ============================================
     # API Authentication
     # ============================================

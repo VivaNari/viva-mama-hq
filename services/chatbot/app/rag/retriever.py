@@ -316,6 +316,10 @@ class RAGRetriever:
 
         return self._embeddings
 
+    def get_embeddings(self) -> HuggingFaceEmbeddings:
+        """The loaded embeddings model, shared so other searches do not load a second copy."""
+        return self._get_embeddings()
+
     # -------------------------------
     # Document Processing (Issue #13)
     # -------------------------------

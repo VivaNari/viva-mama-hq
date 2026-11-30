@@ -23,10 +23,12 @@ jest.mock(require.resolve("../src/utils/sendPushNotification"), () => ({
     sendPushNotification: jest.fn().mockResolvedValue(undefined),
 }));
 const mockDraft = jest.fn();
+const mockReindex = jest.fn();
 jest.mock(require.resolve("../src/services/llm/llm.service"), () => ({
     __esModule: true,
     default: jest.fn().mockImplementation(() => ({
         draftContentProfile: (...args: unknown[]) => mockDraft(...args),
+        reindexContentVectors: (...args: unknown[]) => mockReindex(...args),
     })),
 }));
 
@@ -65,10 +67,12 @@ describe("content search profiles", () => {
     afterEach(async () => {
         await clearTestDb();
         mockDraft.mockReset();
+        mockReindex.mockReset();
     });
 
     beforeEach(async () => {
         mockDraft.mockResolvedValue(DRAFT);
+        mockReindex.mockResolvedValue({ embedded: 1, removed: 0, approved: 1 });
         await userModel.create({
             email: "a@vivamama.app",
             password: await bcrypt.hash("correct-horse", 4),
@@ -157,6 +161,22 @@ describe("content search profiles", () => {
         expect(approved.status).toBe(200);
         expect(approved.body.data.state).toBe("APPROVED");
         expect((await profileModel.findOne())!.approvedBy).toBeTruthy();
+        expect(approved.body.data.profile.approvedAt).toBeTruthy();
+        expect(approved.body.data.profile.approvedBy).toEqual(expect.stringContaining("@"));
+    });
+
+    it("updates the chatbot's vectors after generate, save and approve", async () => {
+        const drafted = await generate();
+        await approve(drafted.body.data);
+        expect(mockReindex).toHaveBeenCalledTimes(2);
+        expect(mockReindex).toHaveBeenLastCalledWith(contentId);
+    });
+
+    it("still approves when the chatbot cannot update its vectors", async () => {
+        mockReindex.mockRejectedValue(new Error("connect ECONNREFUSED"));
+        const approved = await approve((await generate()).body.data);
+        expect(approved.status).toBe(200);
+        expect(approved.body.data.state).toBe("APPROVED");
     });
 
     it("withdraws approval when the content is edited straight in the database", async () => {

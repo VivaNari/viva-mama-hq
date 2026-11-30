@@ -371,6 +371,7 @@ const ChatWithVivaAI: React.FC = () => {
                     sessionId: reply.sessionId || '',
                     conversationId: reply.conversationId || '',
                     suggestedExperts: reply.suggestedExperts || [],
+                    suggestedContents: reply.suggestedContents || [],
                     pendingLogs: reply.pendingLogs || [],
                     replyTo: id,
                 });

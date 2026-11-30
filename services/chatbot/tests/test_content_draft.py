@@ -100,6 +100,60 @@ class Drafting(unittest.TestCase):
         self.assertEqual([q.timestamp for q in p.example_questions], ["1:20", None])
         self.assertEqual(p.suitable_for, ["PP"])
 
+    def test_hindi_keywords_merge_both_scripts(self):
+        p = draft.clean_profile(
+            profile(
+                keywords_hi=["टांके", "tanke", "दर्द", "टांके"],
+                keywords_hinglish=["doodh kam aana", "दूध", "Tanke"],
+            ),
+            with_video=False,
+        )
+        # Sorted by script whichever field it came in, Devanagari first, deduplicated.
+        self.assertEqual(p.keywords_hi, ["टांके", "दर्द", "दूध", "tanke", "doodh kam aana"])
+        self.assertEqual(p.keywords_hinglish, [])
+
+    def test_each_script_keeps_its_share(self):
+        p = draft.clean_profile(
+            profile(
+                keywords_hi=[f"शब्द{i}" for i in range(20)],
+                keywords_hinglish=[f"shabd{i}" for i in range(20)],
+            ),
+            with_video=False,
+        )
+        dev = [k for k in p.keywords_hi if not k.startswith("shabd")]
+        self.assertEqual(len(dev), draft.MAX_DEVANAGARI_KEYWORDS)
+        self.assertEqual(len(p.keywords_hi) - len(dev), draft.MAX_ROMAN_KEYWORDS)
+
+    def test_drops_questions_in_the_wrong_language(self):
+        def q(text, language):
+            return ExampleQuestion(text=text, language=language, timestamp=None)
+
+        kept = draft.clean_profile(
+            profile(
+                example_questions=[
+                    q("Nipple mein dard kyun hota hai?", "hinglish"),
+                    q("Baby ka latch kaise check karein?", "hinglish"),
+                    q("How to prevent nipple pain?", "hinglish"),  # English, wrong label
+                    q("Can you help me with the main pain?", "hinglish"),  # "me"/"main" are English
+                    q("निप्पल में दर्द क्यों होता है?", "hinglish"),  # Devanagari is "hi"
+                    q("निप्पल में दर्द क्यों होता है?", "hi"),
+                    q("Nipple dard kyun hota hai?", "hi"),  # Roman script is not "hi"
+                    q("Why do my nipples hurt?", "en"),
+                    q("स्तनपान में दर्द?", "en"),
+                ]
+            ),
+            with_video=False,
+        ).example_questions
+        self.assertEqual(
+            [(x.language, x.text) for x in kept],
+            [
+                ("hinglish", "Nipple mein dard kyun hota hai?"),
+                ("hinglish", "Baby ka latch kaise check karein?"),
+                ("hi", "निप्पल में दर्द क्यों होता है?"),
+                ("en", "Why do my nipples hurt?"),
+            ],
+        )
+
     def test_text_attempt_never_carries_the_video(self):
         r = req(video_urls=[VIDEO])
         kinds = lambda m: [p["type"] for p in m.content]  # noqa: E731

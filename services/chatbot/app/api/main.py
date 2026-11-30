@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import secrets
@@ -10,7 +11,17 @@ from typing import Any, Dict, List, Literal, Optional
 from app.attachments.schemas import AttachmentRef
 from app.chains.chat_pipeline_mcp import chat_once, chat_once_name_detector
 from app.contents.draft import DraftError, draft_content
-from app.contents.schemas import ContentDraftRequest, ContentDraftResponse
+from app.contents.index import reindex as reindex_contents
+from app.contents.schemas import (
+    AllowedContent,
+    ContentDraftRequest,
+    ContentDraftResponse,
+    ContentReindexRequest,
+    ContentReindexResponse,
+    ContentSearchRequest,
+    ContentSearchResponse,
+)
+from app.contents.search import get_content_index
 from app.memory.redis_memory import RedisSessionMemory
 from app.records.analyze_record import analyze_record
 from app.records.health_summary import SummaryError, build_health_summary
@@ -80,6 +91,9 @@ class ChatRequest(BaseModel):
         max_length=3,
         description="Files stored by the core API: up to 3 images, or 1 PDF",
     )
+    # Contents this user may be suggested (approved, unchanged, her stage, with lock
+    # state), computed by the core API. Never suggest anything outside this list.
+    allowed_contents: List[AllowedContent] = Field(default_factory=list, max_length=500)
 
     @model_validator(mode="after")
     def _query_or_attachments(self) -> "ChatRequest":
@@ -106,6 +120,10 @@ class ChatResponse(BaseModel):
     # re-validates these against the user's visible expert list before the app
     # renders a "Connect" button from them.
     suggested_experts: List[Dict[str, Any]] = []
+    # Content cards, as {id, locked, exact, score}: at most two, at most one locked,
+    # only from `allowed_contents`. The core server re-checks them before the app
+    # shows a card.
+    suggested_contents: List[Dict[str, Any]] = []
     # Logs read from her message ("today my bp is 118/80"), as
     # {logType, fields, mode?, medicineRef?}. The core server validates them and
     # asks her to confirm before anything is saved.
@@ -343,6 +361,7 @@ async def chat_endpoint(req: ChatRequest, request: Request, ok: bool = Depends(r
             model=settings.llm_model,
             attachments=req.attachments or None,
             lang=req.lang,
+            allowed_contents=[c.model_dump() for c in req.allowed_contents],
         )
 
         elapsed = time.time() - start
@@ -362,6 +381,7 @@ async def chat_endpoint(req: ChatRequest, request: Request, ok: bool = Depends(r
             rag_best_score=result.rag_best_score,
             products=getattr(result, "products", []),
             suggested_experts=getattr(result, "suggested_experts", []),
+            suggested_contents=getattr(result, "suggested_contents", []),
             proposed_logs=getattr(result, "proposed_logs", []),
             escalation_banner=result.escalation_banner or None,
             latency_seconds=round(elapsed, 3),
@@ -547,3 +567,54 @@ async def contents_draft_endpoint(
     except Exception as e:
         logger.error(f"[{request_id}] Content draft error: {type(e).__name__}", exc_info=True)
         raise HTTPException(status_code=500, detail="An error occurred processing your request.")
+
+
+def _embeddings():
+    from app.rag.retriever import get_shared_retriever
+
+    return get_shared_retriever().get_embeddings()
+
+
+@app.post("/v1/contents/reindex", response_model=ContentReindexResponse, tags=["contents"])
+@limiter.limit("60/minute")
+async def contents_reindex_endpoint(
+    req: ContentReindexRequest, request: Request, ok: bool = Depends(require_api_key)
+):
+    """Embed approved profiles into content_vectors; remove vectors of unapproved ones."""
+    request_id = str(uuid.uuid4())
+    index = get_content_index()
+    loop = asyncio.get_running_loop()
+    try:
+        embeddings = await loop.run_in_executor(None, _embeddings)
+        counts = await loop.run_in_executor(
+            None, lambda: reindex_contents(index.store, embeddings.embed_documents, req.content_id)
+        )
+        await loop.run_in_executor(None, lambda: index.refresh(force=True))
+    except Exception as e:
+        logger.error(f"[{request_id}] Content reindex error: {type(e).__name__}", exc_info=True)
+        raise HTTPException(status_code=500, detail="REINDEX_FAILED")
+    logger.info(f"[{request_id}] Content reindex: content={req.content_id or 'all'} {counts}")
+    return ContentReindexResponse(**counts)
+
+
+@app.post("/v1/contents/search", response_model=ContentSearchResponse, tags=["contents"])
+@limiter.limit("120/minute")
+async def contents_search_endpoint(
+    req: ContentSearchRequest, request: Request, ok: bool = Depends(require_api_key)
+):
+    """Candidates for a query among the allowed contents. For testing and threshold tuning."""
+    index = get_content_index()
+    loop = asyncio.get_running_loop()
+    allowed = {c.id: c.locked for c in req.allowed_contents}
+    try:
+        embeddings = await loop.run_in_executor(None, _embeddings)
+        found = await loop.run_in_executor(
+            None,
+            lambda: index.search(
+                req.query, allowed, embeddings.embed_query, req.top_k, req.threshold
+            ),
+        )
+    except Exception as e:
+        logger.error(f"Content search error: {type(e).__name__}", exc_info=True)
+        raise HTTPException(status_code=500, detail="SEARCH_FAILED")
+    return ContentSearchResponse(candidates=[c.to_dict() for c in found], indexed=index.size)

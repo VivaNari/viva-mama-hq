@@ -89,6 +89,22 @@ const messageSchema: Schema<IMessage> = new Schema<IMessage>(
             ],
             default: [],
         },
+        // Articles/videos the AI suggested under this answer, already checked against
+        // her allowed list. Stored so a reopened chat shows the same cards and so
+        // suggestion-to-read conversion stays queryable.
+        suggestedContents: {
+            type: [
+                {
+                    _id: false,
+                    contentId: { type: Schema.Types.ObjectId, ref: "contents" },
+                    title: String,
+                    featuredImage: String,
+                    locked: { type: Boolean, default: false },
+                    hasVideo: { type: Boolean, default: false },
+                },
+            ],
+            default: [],
+        },
         // Logs Viva read out of her message, validated and waiting for her Yes. Kept
         // on the message so the confirm card survives an app restart and so the
         // record shows what she agreed to. See IPendingLog.

@@ -195,6 +195,12 @@ export function ContentProfileDialog({ contentId, onClose, onChanged }: Props) {
     <Dialog open={!!contentId} onClose={handleClose} fullWidth maxWidth="lg">
       <DialogTitle sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
         <Box sx={{ flexGrow: 1 }}>{content?.title ?? 'Content'}</Box>
+        {detail?.state === 'APPROVED' && detail.profile?.approvedAt && (
+          <Typography variant="caption" color="text.secondary">
+            {detail.profile.approvedBy ? `by ${detail.profile.approvedBy} · ` : ''}
+            {new Date(detail.profile.approvedAt).toLocaleString()}
+          </Typography>
+        )}
         {state && <Label color={state.color}>{state.text}</Label>}
       </DialogTitle>
 

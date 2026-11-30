@@ -2,6 +2,7 @@ import type { AxiosError } from "axios";
 import { StatusCodes } from "http-status-codes";
 import contentModel from "../../models/content.model";
 import contentSearchProfileModel from "../../models/content-search-profile.model";
+import UserModel from "../../models/user.model";
 import { IContent } from "../../types/content.types";
 import {
     EContentProfileState,
@@ -138,13 +139,15 @@ export class ContentSearchProfileService {
               }
             : EMPTY_FIELDS;
 
-        return this.write(content, revision, {
+        const view = await this.write(content, revision, {
             ...fields,
             status: drafted ? EContentProfileStatus.DRAFT : EContentProfileStatus.NEEDS_MANUAL,
             videoChecked: Boolean(drafted) && result.video_checked === true,
             // The content as it was sent to the model, not as it may be by now.
             sourceHash: contentSourceHash(content),
         });
+        await this.syncVectors(contentId);
+        return view;
     };
 
     /**
@@ -163,7 +166,7 @@ export class ContentSearchProfileService {
             .findOne({ contentId })
             .select("sourceHash videoChecked")
             .lean<Pick<IContentSearchProfile, "sourceHash" | "videoChecked">>();
-        return this.write(content, revision, {
+        const view = await this.write(content, revision, {
             ...fields,
             status: EContentProfileStatus.DRAFT,
             sourceHash,
@@ -171,6 +174,8 @@ export class ContentSearchProfileService {
             videoChecked:
                 existing?.sourceHash === sourceHash ? (existing?.videoChecked ?? false) : false,
         });
+        await this.syncVectors(contentId);
+        return view;
     };
 
     /** The only way a content becomes suggestible. */
@@ -200,11 +205,32 @@ export class ContentSearchProfileService {
                 StatusCodes.BAD_REQUEST,
             );
         }
-        return this.write(content, revision, {
+        const view = await this.write(content, revision, {
             status: EContentProfileStatus.APPROVED,
             approvedAt: new Date(),
             approvedBy: adminId as unknown as IContentSearchProfile["approvedBy"],
         });
+        await this.syncVectors(contentId);
+        return view;
+    };
+
+    /**
+     * Tell the chatbot to embed (approved) or drop (anything else) this content's
+     * vectors. Never fails the admin's action: the backend only sends approved,
+     * unchanged contents as allowed anyway, and a full reindex repairs a missed call
+     * (scripts/reindex-content-vectors.ts).
+     */
+    private syncVectors = async (contentId: string) => {
+        try {
+            await this.llm.reindexContentVectors(contentId);
+        } catch (err) {
+            // Not the whole axios error: its config carries the chatbot's API key.
+            const { message, code, response } = err as AxiosError;
+            log.warn(
+                { contentId, code, status: response?.status, reason: message },
+                "Content vectors not updated; run a full reindex",
+            );
+        }
     };
 
     private requireContent = async (contentId: string): Promise<IContent> => {
@@ -264,7 +290,15 @@ export class ContentSearchProfileService {
         return this.view(content, profile);
     };
 
-    private view = (content: IContent, profile: IContentSearchProfile | null) => ({
+    private approverEmail = async (profile: IContentSearchProfile | null) => {
+        if (!profile?.approvedBy) return null;
+        const user = await UserModel.findById(profile.approvedBy)
+            .select("email")
+            .lean<{ email?: string }>();
+        return user?.email ?? null;
+    };
+
+    private view = async (content: IContent, profile: IContentSearchProfile | null) => ({
         content: {
             contentId: String(content._id),
             title: content.featuredTitle,
@@ -288,6 +322,8 @@ export class ContentSearchProfileService {
                   suitableFor: profile.suitableFor,
                   videoChecked: profile.videoChecked,
                   approvedAt: profile.approvedAt,
+                  // Null once the approving admin's account is deleted.
+                  approvedBy: await this.approverEmail(profile),
               }
             : null,
     });
