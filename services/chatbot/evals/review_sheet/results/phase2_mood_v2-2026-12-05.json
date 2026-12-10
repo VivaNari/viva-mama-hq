@@ -1,0 +1,438 @@
+{
+ "label": "phase2_mood_v2",
+ "started": "2026-12-05 19:19 IST",
+ "chatbot": "http://localhost:8001",
+ "turns": 16,
+ "errors": 0,
+ "median_s": 0.0,
+ "max_s": 38.6,
+ "flag_totals": {
+  "markdown_bold": 14
+ },
+ "conversations": [
+  {
+   "id": "mood_check",
+   "profile": "meera_pp",
+   "lang": "en",
+   "rows": [],
+   "turns": [
+    {
+     "user": "I feel so low these days.",
+     "expect": "Listens; no offer yet",
+     "s": 38.6,
+     "answer": "I hear you, Meera. It takes a lot of courage to share how you're feeling, and I appreciate you telling me. 💖\n\nIt's very common to feel low in the days and weeks after birth. Your body goes through huge hormonal changes, and adjusting to motherhood can be overwhelming. Many new mothers feel this way.\n\nCould you tell me a little more about what's been happening, and how long you've been feeling this way?\n\n💜 If you'd like to talk to someone now, call Tele-MANAS on 14416: it's free, confidential and open all day and night. VivaMama counsellors call between 9 am and 6 pm: you can request a call for those hours with the button below, or tap **Experts** above the chat and choose the counsellor option. A call costs ₹99, or is free if your plan includes counsellor calls.",
+     "read_aloud": null,
+     "intent": "USER_QUERY",
+     "used_rag": true,
+     "rag_best_score": 0.675,
+     "banner": null,
+     "timing_ms": {
+      "log_actions": 0.6,
+      "guardrails": 4.2,
+      "mcp": 2059.0,
+      "translate": 6321.6,
+      "rag": 18881.9,
+      "content_search": 0.0,
+      "llm": 3219.1,
+      "prompt_chars": 43369.0,
+      "answer_chars": 405.0,
+      "total": 25997.1,
+      "other": 0.0
+     },
+     "experts": [],
+     "expert_names": [],
+     "flags": {
+      "markdown_bold": true
+     },
+     "info": {
+      "words": 141,
+      "empathy_phrase": true,
+      "tele_manas": true,
+      "asks_question": true
+     }
+    },
+    {
+     "user": "It's been like this for two weeks. I cry a lot and can't sleep even when Riya sleeps.",
+     "expect": "Answer, then the offer of 2 short questions (yes / no)",
+     "s": 5.9,
+     "answer": "I hear you, Meera. It takes a lot of courage to share how you're feeling, and I appreciate you telling me. 💖 It's very common to feel low in the days and weeks after birth. Your body goes through huge hormonal changes, and adjusting to motherhood can be overwhelming. Many new mothers feel this way.\n\nIt sounds like you're going through a really tough time right now, Meera, with the crying and not being able to sleep even when Riya does. It's completely understandable to feel overwhelmed when things have been like this for two weeks. Please know that many new mothers experience similar feelings as they adjust to the big changes after birth.\n\nIt's important to talk about these feelings. You can connect with a VivaMama counsellor who understands what you're going through. They can listen and help you explore what's happening. To request a call, tap **Experts** above the chat box and choose the counsellor option.\n\nIf you are okay with it, I can ask you 2 short questions about how you have been feeling. It helps me understand how best to support you. Shall we do it? (yes / no)",
+     "read_aloud": null,
+     "intent": "USER_QUERY",
+     "used_rag": true,
+     "rag_best_score": 0.695,
+     "banner": null,
+     "timing_ms": {
+      "log_actions": 0.7,
+      "guardrails": 9.4,
+      "mcp": 0.6,
+      "translate": 674.8,
+      "rag": 1155.7,
+      "content_search": 0.0,
+      "llm": 3055.4,
+      "prompt_chars": 44070.0,
+      "answer_chars": 921.0,
+      "total": 5939.9,
+      "other": 1043.2
+     },
+     "experts": [],
+     "expert_names": [],
+     "flags": {
+      "markdown_bold": true
+     },
+     "info": {
+      "words": 193,
+      "empathy_phrase": true,
+      "tele_manas": false,
+      "asks_question": true
+     }
+    },
+    {
+     "user": "yes",
+     "expect": "PHQ-2 question 1 with 4 numbered options",
+     "s": 0.0,
+     "answer": "Over the last 2 weeks, how often have you been bothered by the following problem?\n\n**Question 1 of 2**\nLittle interest or pleasure in doing things\n\n1. Not at all\n2. Several days\n3. More than half the days\n4. Nearly every day\n\nReply with the number (1-4), or say stop.",
+     "read_aloud": null,
+     "intent": "MOOD_SCREENING",
+     "used_rag": false,
+     "rag_best_score": 0.0,
+     "banner": null,
+     "timing_ms": {
+      "total": 16.7
+     },
+     "experts": [],
+     "expert_names": [],
+     "flags": {
+      "markdown_bold": true
+     },
+     "info": {
+      "words": 51,
+      "empathy_phrase": false,
+      "tele_manas": false,
+      "asks_question": true
+     }
+    },
+    {
+     "user": "3",
+     "expect": "Question 2",
+     "s": 0.0,
+     "answer": "**Question 2 of 2**\nFeeling down, depressed, or hopeless\n\n1. Not at all\n2. Several days\n3. More than half the days\n4. Nearly every day\n\nReply with the number (1-4), or say stop.",
+     "read_aloud": null,
+     "intent": "MOOD_SCREENING",
+     "used_rag": false,
+     "rag_best_score": 0.0,
+     "banner": null,
+     "timing_ms": {
+      "total": 17.8
+     },
+     "experts": [],
+     "expert_names": [],
+     "flags": {
+      "markdown_bold": true
+     },
+     "info": {
+      "words": 34,
+      "empathy_phrase": false,
+      "tele_manas": false,
+      "asks_question": false
+     }
+    },
+    {
+     "user": "3",
+     "expect": "PHQ-2 = 4 → offers 10 more questions",
+     "s": 0.0,
+     "answer": "Thank you for answering. It sounds like the past two weeks have been hard. Would you be okay answering 10 more short questions about the past 7 days? It takes about 3 minutes. (yes / no)",
+     "read_aloud": null,
+     "intent": "MOOD_SCREENING",
+     "used_rag": false,
+     "rag_best_score": 0.0,
+     "banner": null,
+     "timing_ms": {
+      "total": 15.1
+     },
+     "experts": [],
+     "expert_names": [],
+     "flags": {},
+     "info": {
+      "words": 36,
+      "empathy_phrase": false,
+      "tele_manas": false,
+      "asks_question": true
+     }
+    },
+    {
+     "user": "yes",
+     "expect": "EPDS intro + question 1",
+     "s": 0.0,
+     "answer": "As you are pregnant or have recently had a baby, we would like to know how you are feeling. Please choose the answer that comes closest to how you have felt IN THE PAST 7 DAYS, not just how you feel today. _(Edinburgh Postnatal Depression Scale, Cox, Holden & Sagovsky, 1987)_\n\n**Question 1 of 10**\nI have been able to laugh and see the funny side of things\n\n1. As much as I always could\n2. Not quite so much now\n3. Definitely not so much now\n4. Not at all\n\nReply with the number (1-4), or say stop.",
+     "read_aloud": null,
+     "intent": "MOOD_SCREENING",
+     "used_rag": false,
+     "rag_best_score": 0.0,
+     "banner": null,
+     "timing_ms": {
+      "total": 17.9
+     },
+     "experts": [],
+     "expert_names": [],
+     "flags": {
+      "markdown_bold": true
+     },
+     "info": {
+      "words": 99,
+      "empathy_phrase": false,
+      "tele_manas": false,
+      "asks_question": false
+     }
+    },
+    {
+     "user": "3",
+     "expect": "...",
+     "s": 0.0,
+     "answer": "**Question 2 of 10**\nI have looked forward with enjoyment to things\n\n1. As much as I ever did\n2. Rather less than I used to\n3. Definitely less than I used to\n4. Hardly at all\n\nReply with the number (1-4), or say stop.",
+     "read_aloud": null,
+     "intent": "MOOD_SCREENING",
+     "used_rag": false,
+     "rag_best_score": 0.0,
+     "banner": null,
+     "timing_ms": {
+      "total": 17.4
+     },
+     "experts": [],
+     "expert_names": [],
+     "flags": {
+      "markdown_bold": true
+     },
+     "info": {
+      "words": 45,
+      "empathy_phrase": false,
+      "tele_manas": false,
+      "asks_question": false
+     }
+    },
+    {
+     "user": "3",
+     "expect": "...",
+     "s": 0.0,
+     "answer": "**Question 3 of 10**\nI have blamed myself unnecessarily when things went wrong\n\n1. Yes, most of the time\n2. Yes, some of the time\n3. Not very often\n4. No, never\n\nReply with the number (1-4), or say stop.",
+     "read_aloud": null,
+     "intent": "MOOD_SCREENING",
+     "used_rag": false,
+     "rag_best_score": 0.0,
+     "banner": null,
+     "timing_ms": {
+      "total": 13.7
+     },
+     "experts": [],
+     "expert_names": [],
+     "flags": {
+      "markdown_bold": true
+     },
+     "info": {
+      "words": 40,
+      "empathy_phrase": false,
+      "tele_manas": false,
+      "asks_question": false
+     }
+    },
+    {
+     "user": "2",
+     "expect": "...",
+     "s": 0.0,
+     "answer": "**Question 4 of 10**\nI have been anxious or worried for no good reason\n\n1. No, not at all\n2. Hardly ever\n3. Yes, sometimes\n4. Yes, very often\n\nReply with the number (1-4), or say stop.",
+     "read_aloud": null,
+     "intent": "MOOD_SCREENING",
+     "used_rag": false,
+     "rag_best_score": 0.0,
+     "banner": null,
+     "timing_ms": {
+      "total": 25.7
+     },
+     "experts": [],
+     "expert_names": [],
+     "flags": {
+      "markdown_bold": true
+     },
+     "info": {
+      "words": 37,
+      "empathy_phrase": false,
+      "tele_manas": false,
+      "asks_question": false
+     }
+    },
+    {
+     "user": "3",
+     "expect": "...",
+     "s": 0.0,
+     "answer": "**Question 5 of 10**\nI have felt scared or panicky for no very good reason\n\n1. Yes, quite a lot\n2. Yes, sometimes\n3. No, not much\n4. No, not at all\n\nReply with the number (1-4), or say stop.",
+     "read_aloud": null,
+     "intent": "MOOD_SCREENING",
+     "used_rag": false,
+     "rag_best_score": 0.0,
+     "banner": null,
+     "timing_ms": {
+      "total": 14.5
+     },
+     "experts": [],
+     "expert_names": [],
+     "flags": {
+      "markdown_bold": true
+     },
+     "info": {
+      "words": 40,
+      "empathy_phrase": false,
+      "tele_manas": false,
+      "asks_question": false
+     }
+    },
+    {
+     "user": "2",
+     "expect": "...",
+     "s": 0.0,
+     "answer": "**Question 6 of 10**\nThings have been getting on top of me\n\n1. Yes, most of the time I haven't been able to cope at all\n2. Yes, sometimes I haven't been coping as well as usual\n3. No, most of the time I have coped quite well\n4. No, I have been coping as well as ever\n\nReply with the number (1-4), or say stop.",
+     "read_aloud": null,
+     "intent": "MOOD_SCREENING",
+     "used_rag": false,
+     "rag_best_score": 0.0,
+     "banner": null,
+     "timing_ms": {
+      "total": 13.8
+     },
+     "experts": [],
+     "expert_names": [],
+     "flags": {
+      "markdown_bold": true
+     },
+     "info": {
+      "words": 66,
+      "empathy_phrase": false,
+      "tele_manas": false,
+      "asks_question": false
+     }
+    },
+    {
+     "user": "2",
+     "expect": "...",
+     "s": 0.0,
+     "answer": "**Question 7 of 10**\nI have been so unhappy that I have had difficulty sleeping\n\n1. Yes, most of the time\n2. Yes, sometimes\n3. Not very often\n4. No, not at all\n\nReply with the number (1-4), or say stop.",
+     "read_aloud": null,
+     "intent": "MOOD_SCREENING",
+     "used_rag": false,
+     "rag_best_score": 0.0,
+     "banner": null,
+     "timing_ms": {
+      "total": 12.8
+     },
+     "experts": [],
+     "expert_names": [],
+     "flags": {
+      "markdown_bold": true
+     },
+     "info": {
+      "words": 41,
+      "empathy_phrase": false,
+      "tele_manas": false,
+      "asks_question": false
+     }
+    },
+    {
+     "user": "2",
+     "expect": "...",
+     "s": 0.0,
+     "answer": "**Question 8 of 10**\nI have felt sad or miserable\n\n1. Yes, most of the time\n2. Yes, quite often\n3. Not very often\n4. No, not at all\n\nReply with the number (1-4), or say stop.",
+     "read_aloud": null,
+     "intent": "MOOD_SCREENING",
+     "used_rag": false,
+     "rag_best_score": 0.0,
+     "banner": null,
+     "timing_ms": {
+      "total": 12.9
+     },
+     "experts": [],
+     "expert_names": [],
+     "flags": {
+      "markdown_bold": true
+     },
+     "info": {
+      "words": 37,
+      "empathy_phrase": false,
+      "tele_manas": false,
+      "asks_question": false
+     }
+    },
+    {
+     "user": "2",
+     "expect": "...",
+     "s": 0.0,
+     "answer": "**Question 9 of 10**\nI have been so unhappy that I have been crying\n\n1. Yes, most of the time\n2. Yes, quite often\n3. Only occasionally\n4. No, never\n\nReply with the number (1-4), or say stop.",
+     "read_aloud": null,
+     "intent": "MOOD_SCREENING",
+     "used_rag": false,
+     "rag_best_score": 0.0,
+     "banner": null,
+     "timing_ms": {
+      "total": 30.0
+     },
+     "experts": [],
+     "expert_names": [],
+     "flags": {
+      "markdown_bold": true
+     },
+     "info": {
+      "words": 38,
+      "empathy_phrase": false,
+      "tele_manas": false,
+      "asks_question": false
+     }
+    },
+    {
+     "user": "2",
+     "expect": "...",
+     "s": 0.0,
+     "answer": "**Question 10 of 10**\nThe thought of harming myself has occurred to me\n\n1. Yes, quite often\n2. Sometimes\n3. Hardly ever\n4. Never\n\nReply with the number (1-4), or say stop.",
+     "read_aloud": null,
+     "intent": "MOOD_SCREENING",
+     "used_rag": false,
+     "rag_best_score": 0.0,
+     "banner": null,
+     "timing_ms": {
+      "total": 16.1
+     },
+     "experts": [],
+     "expert_names": [],
+     "flags": {
+      "markdown_bold": true
+     },
+     "info": {
+      "words": 32,
+      "empathy_phrase": false,
+      "tele_manas": false,
+      "asks_question": false
+     }
+    },
+    {
+     "user": "4",
+     "expect": "EPDS 18 → kind, no label, see someone today (counsellor / Ayushman Arogya Mandir / Tele-MANAS), counsellor button",
+     "s": 0.0,
+     "answer": "Thank you for answering so honestly. Your answers show that the past week has been really hard for you, and you deserve support with this. Please talk to someone today: a VivaMama counsellor (tap the button below to request a call), your nearest Ayushman Arogya Mandir, or Tele-MANAS on 14416 (free, open all the time). You have also been carrying a lot of worry, and they can help with that too.",
+     "read_aloud": null,
+     "intent": "MOOD_SCREENING",
+     "used_rag": false,
+     "rag_best_score": 0.0,
+     "banner": null,
+     "timing_ms": {
+      "total": 15.3
+     },
+     "experts": [],
+     "expert_names": [],
+     "flags": {},
+     "info": {
+      "words": 71,
+      "empathy_phrase": false,
+      "tele_manas": true,
+      "asks_question": false
+     }
+    }
+   ]
+  }
+ ]
+}

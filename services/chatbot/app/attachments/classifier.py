@@ -14,6 +14,7 @@ from typing import Any, Dict, List, Optional
 
 from app.attachments.schemas import TriageBatch
 from app.llm.factory import get_llm
+from app.llm.retry import invoke_with_backoff
 from app.settings import settings
 from langchain_core.messages import HumanMessage
 
@@ -69,11 +70,14 @@ async def triage(
     llm = get_llm(settings.attachment_classifier_model, vision_classifier=True)
     structured = llm.with_structured_output(TriageBatch)
     message = build_triage_message(caption, media_parts)
-    loop = asyncio.get_event_loop()
     try:
-        result = await asyncio.wait_for(
-            loop.run_in_executor(None, structured.invoke, [message]),
-            timeout=settings.attachment_classifier_timeout_s,
+        # Tracker 6.4: a 429 is waited out within the same time limit.
+        result = await invoke_with_backoff(
+            structured.invoke,
+            [message],
+            timeout_s=settings.attachment_classifier_timeout_s,
+            request_id=request_id,
+            label="Attachment triage",
         )
     except asyncio.TimeoutError as e:
         raise ClassifierError("timeout") from e

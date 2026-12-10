@@ -144,6 +144,18 @@ class MedicineAsWritten(BaseModel):
     legible: bool = True
 
 
+# Clinician Rules A10: findings printed on a report that need a doctor today. Code turns
+# them into the banner (app.attachments.report_rules); the model only says they are printed.
+ReportFlag = Literal[
+    "marked_abnormal",
+    "marked_unclear",
+    "low_fluid",
+    "high_fluid",
+    "low_lying_placenta",
+    "growth_lag",
+]
+
+
 class AnalysisOutput(BaseModel):
     out_of_scope: bool = Field(
         ...,
@@ -158,6 +170,26 @@ class AnalysisOutput(BaseModel):
     document_title: str = ""
     report_date: Optional[str] = None
     summary: str = ""
+    doctor_impression: Optional[str] = Field(
+        None,
+        description=(
+            "The impression, conclusion, opinion or advice line written by the doctor or "
+            "sonologist, copied word for word as printed, in its printed language. Empty if "
+            "the report has none."
+        ),
+    )
+    report_flags: List[ReportFlag] = Field(
+        default_factory=list,
+        description=(
+            "Only what the report itself prints: marked_abnormal = the doctor's text calls "
+            "a finding abnormal or asks for review/correlation (not a lab value merely "
+            "flagged H or L); marked_unclear = inconclusive, suboptimal or to be repeated; "
+            "low_fluid = oligohydramnios / low liquor / low AFI; high_fluid = "
+            "polyhydramnios / increased liquor; low_lying_placenta = low-lying placenta or "
+            "placenta praevia; growth_lag = growth restriction, FGR/IUGR, small for dates, "
+            "or growth behind the weeks as noted by the doctor."
+        ),
+    )
     findings: List[Finding] = Field(default_factory=list)
     narrative_points: List[str] = Field(default_factory=list)
     medicines_as_written: List[MedicineAsWritten] = Field(default_factory=list)

@@ -29,6 +29,7 @@ from app.mcp.tools.get_user_profile_tool import (
     STAGE_PREGNANCY,
     calculate_postpartum_days,
     format_profile_for_prompt,
+    pregnancy_week_plausible,
     resolve_stage,
 )
 
@@ -173,6 +174,79 @@ class NotPregnantFraming(unittest.TestCase):
         text = format_profile_for_prompt(profile)
         self.assertIn("not currently pregnant", text)
         self.assertNotIn("week 0", text)
+
+
+class ImplausibleOrUnknownStage(unittest.TestCase):
+    """Client review row 4: Viva told a pregnant user she was "0 weeks pregnant"."""
+
+    def test_week_zero_is_never_stated(self):
+        text = format_profile_for_prompt(pregnant_profile(week=0, days=0))
+        self.assertIn("PREGNANT", text)
+        self.assertIn("NOT known reliably", text)
+        self.assertIn("ask her how many weeks pregnant", text)
+        self.assertNotIn("week 0 of pregnancy", text)
+        self.assertNotIn("0 weeks and 0 days", text)
+
+    def test_weeks_one_and_two_are_implausible_too(self):
+        for week in (1, 2, 43):
+            with self.subTest(week=week):
+                self.assertIn(
+                    "NOT known reliably", format_profile_for_prompt(pregnant_profile(week=week))
+                )
+
+    def test_plausible_weeks_are_stated(self):
+        for week in (3, 10, 42):
+            with self.subTest(week=week):
+                text = format_profile_for_prompt(pregnant_profile(week=week))
+                self.assertIn(f"week {week} of pregnancy", text)
+                self.assertTrue(pregnancy_week_plausible(week))
+
+    def test_postpartum_week_one_is_still_fine(self):
+        text = format_profile_for_prompt(postpartum_profile(week=1, days=0))
+        self.assertIn("postpartum week 1", text)
+
+    def test_unknown_stage_is_not_called_not_pregnant(self):
+        profile = pregnant_profile(
+            user_category="", stage=STAGE_NOT_PREGNANT, week=0, days=0, due_date=None,
+            stage_known=False,
+        )
+        text = format_profile_for_prompt(profile)
+        self.assertIn("stage is NOT known", text)
+        self.assertNotIn("not currently pregnant", text)
+
+
+class ChildAndDietGuidance(unittest.TestCase):
+    """Client review rows 2, 5, 11, 12: meat suggested, newborn content for a
+    9-month-old, and "my baby" never clarified for a pregnant mother of a toddler."""
+
+    KABIR = {"name": "Kabir", "sex": "male", "age_days": 274, "age_text": "9 months old",
+             "feeding_method": ""}
+
+    def test_older_baby_is_not_a_newborn(self):
+        text = format_profile_for_prompt(pregnant_profile(week=24, children=[self.KABIR]))
+        self.assertIn("Kabir is 9 months old, NOT a newborn: he eats solid foods", text)
+        self.assertIn("meconium", text)
+
+    def test_young_baby_gets_no_older_baby_line(self):
+        baby = dict(self.KABIR, age_days=42, age_text="6 weeks old")
+        text = format_profile_for_prompt(postpartum_profile(children=[baby]))
+        self.assertNotIn("NOT a newborn", text)
+        self.assertNotIn("ask which one", text)
+
+    def test_pregnant_with_a_child_is_asked_which_one(self):
+        text = format_profile_for_prompt(pregnant_profile(week=24, children=[self.KABIR]))
+        self.assertIn("is pregnant and also has a child", text)
+        self.assertIn("ask which one", text)
+
+    def test_two_babies_are_asked_which_one(self):
+        twin = dict(self.KABIR, name="Asha", sex="female")
+        text = format_profile_for_prompt(postpartum_profile(children=[self.KABIR, twin]))
+        self.assertIn("has more than one child", text)
+
+    def test_diet_type_is_stated_as_unknown(self):
+        text = format_profile_for_prompt(pregnant_profile())
+        self.assertIn("diet type (vegetarian or non-vegetarian)", text)
+        self.assertIn("are NOT known", text)
 
 
 class ParityIsNeverFabricated(unittest.TestCase):

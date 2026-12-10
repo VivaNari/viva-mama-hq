@@ -26,14 +26,19 @@ interface SuggestedContentCardsProps {
 export const SuggestedContentCards: React.FC<SuggestedContentCardsProps> = ({
     suggestedContents,
 }) => {
-    const { t } = useTranslation();
-    const navigation = useNavigation() as any;
-    const { openPaywall } = useSubscriptionContext();
-
     const cards = (suggestedContents ?? []).slice(0, 2);
+    // Every bubble renders this. Only touch navigation and the subscription context
+    // when there is a card, so a bubble without cards needs neither provider.
     if (!cards.length) {
         return null;
     }
+    return <CardList cards={cards} />;
+};
+
+const CardList: React.FC<{ cards: ISuggestedContent[] }> = ({ cards }) => {
+    const { t } = useTranslation();
+    const navigation = useNavigation() as any;
+    const { openPaywall } = useSubscriptionContext();
 
     const open = (card: ISuggestedContent) => {
         if (card.locked) {

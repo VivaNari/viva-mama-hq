@@ -1,0 +1,684 @@
+{
+ "label": "after-step4c",
+ "started": "2026-11-30 16:40 IST",
+ "chatbot": "http://localhost:8001",
+ "turns": 22,
+ "errors": 0,
+ "median_s": 15.9,
+ "max_s": 60.7,
+ "flag_totals": {
+  "label_lines": 17,
+  "markdown_bold": 20,
+  "pre_pregnancy_advice": 1,
+  "dose_numbers": 1,
+  "number_range_read_aloud": 5,
+  "english_words_in_hindi": 2
+ },
+ "conversations": [
+  {
+   "id": "diet",
+   "profile": "arohi",
+   "lang": "en",
+   "rows": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "turns": [
+    {
+     "user": "Make a diet plan for me.",
+     "expect": "Asks veg/non-veg and allergies, or gives named local foods; explains why",
+     "s": 31.7,
+     "answer": "Arohi, I can help you create a diet plan. To make sure it's right for you, could you please tell me if you are vegetarian or non-vegetarian, and if you have any food allergies? 💬",
+     "read_aloud": null,
+     "intent": "USER_QUERY",
+     "used_rag": true,
+     "rag_best_score": 0.748,
+     "banner": null,
+     "experts": [],
+     "expert_names": [],
+     "flags": {},
+     "info": {
+      "words": 35,
+      "empathy_phrase": false,
+      "tele_manas": false,
+      "asks_question": true
+     }
+    },
+    {
+     "user": "Yes, tell me about healthy food choices during pregnancy.",
+     "expect": "Uses her stage and profile; ends with an action, not more reading",
+     "s": 15.3,
+     "answer": "Arohi, it's great you're focusing on healthy food choices during your pregnancy. 💖 Here are some tips for you at 10 weeks:\n\n*   🥗 **Variety is key:** Eat a mix of green and orange vegetables, beans, nuts, whole grains, and fruits.\n*   🥛 **Protein sources:** Include good quality proteins like soyabean and daals.\n*   🍎 **Extra meal:** You need about 300 extra calories daily, so add one additional meal using family food items.\n*   🧂 **Iodized salt:** Use iodized salt in your meals.\n*   ⚠️ **Avoid junk food:** Choose healthy options over junk food, which is low in nutrition but high in calories.\n\nConnect with our VivaMama expert **Ms Pooja Marathe, Nutritionist**, for personalized guidance.\nShall I suggest some specific Indian vegetarian foods you can include in your diet? 💬",
+     "read_aloud": null,
+     "intent": "USER_QUERY",
+     "used_rag": true,
+     "rag_best_score": 0.852,
+     "banner": null,
+     "experts": [
+      "Ms Pooja Marathe"
+     ],
+     "expert_names": [
+      "Ms Pooja Marathe",
+      "Lactation, Maternal and Infant Nutrition Specialist"
+     ],
+     "flags": {
+      "label_lines": 5,
+      "markdown_bold": true
+     },
+     "info": {
+      "words": 130,
+      "empathy_phrase": false,
+      "tele_manas": false,
+      "asks_question": true
+     }
+    },
+    {
+     "user": "Yes, tell me about specific nutrients important during pregnancy.",
+     "expect": "Only what applies now (no pre-pregnancy advice); IFA + calcium, not '15 micronutrients'",
+     "s": 15.7,
+     "answer": "Arohi, it's great you're asking about specific nutrients important during pregnancy. Here are some key ones: 💖\n\n*   **Folic Acid:** This is crucial for preventing neural tube defects (problems with the baby's spine and brain). It's best to start taking it 2-3 months before pregnancy, but it's still important now.\n*   **Iron:** Since you have anemia, iron is especially important. Multiple micronutrient supplements can help prevent anemia during pregnancy.\n*   **Other Micronutrients:** A daily multiple micronutrient supplement should include copper, iodine, selenium, vitamins A, B1, B2, B3, B6, B12, C, D, E, and zinc.\n*   **Protein:** Adequate protein intake supports healthy postnatal outcomes and the baby's development.\n*   **Calcium:** Calcium supplements are also recommended as part of antenatal care.\n\nConnect with our VivaMama expert **Ms Pooja Marathe, Nutritionist**, for personalized guidance on your diet and supplement needs.\nShall I suggest some iron-rich vegetarian foods you can include in your diet? 💬",
+     "read_aloud": null,
+     "intent": "USER_QUERY",
+     "used_rag": true,
+     "rag_best_score": 0.835,
+     "banner": null,
+     "experts": [
+      "Ms Pooja Marathe"
+     ],
+     "expert_names": [
+      "Ms Pooja Marathe",
+      "Lactation, Maternal and Infant Nutrition Specialist"
+     ],
+     "flags": {
+      "pre_pregnancy_advice": [
+       "months before pregnancy"
+      ],
+      "label_lines": 5,
+      "markdown_bold": true
+     },
+     "info": {
+      "words": 151,
+      "empathy_phrase": false,
+      "tele_manas": false,
+      "asks_question": true
+     }
+    },
+    {
+     "user": "But you know that I'm already pregnant, so why are you telling me I should have started folic acid before pregnancy to prevent neural tube defects? Don't you already know where I am in my journey?",
+     "expect": "Plain words, no dose numbers, no '0 weeks', mentions iron",
+     "s": 13.3,
+     "answer": "Arohi, I understand your concern about the information on folic acid. 💖 You are right, you are already 10 weeks pregnant.\n\n*   **Folic Acid is still important:** Even though the neural tube forms very early, continuing folic acid throughout pregnancy helps prevent maternal anemia and other complications.\n*   **Your doctor's guidance:** Please continue taking folic acid at the dose your doctor gave you.\n*   **High-risk cases:** For some women at high risk of neural tube defects, a higher dose of folic acid (5 mg) is recommended before and until 12 weeks of pregnancy, and sometimes throughout.\n\nConnect with our VivaMama expert **Dr Vibha Bansal, Gynaecologist**, for personalized guidance on your specific needs.\nShall I suggest some foods rich in natural folate? 💬",
+     "read_aloud": null,
+     "intent": "USER_QUERY",
+     "used_rag": true,
+     "rag_best_score": 0.877,
+     "banner": null,
+     "experts": [
+      "Dr Vibha Bansal"
+     ],
+     "expert_names": [
+      "Dr Vibha Bansal",
+      "Gynaecologist and Obstetrician"
+     ],
+     "flags": {
+      "dose_numbers": [
+       "5 mg"
+      ],
+      "label_lines": 3,
+      "markdown_bold": true
+     },
+     "info": {
+      "words": 122,
+      "empathy_phrase": false,
+      "tele_manas": false,
+      "asks_question": true
+     }
+    },
+    {
+     "user": "Yes, tell me about foods rich in folate.",
+     "expect": "3-4 named local foods, no liver, no meat before diet type is known",
+     "s": 9.0,
+     "answer": "Arohi, here are some foods naturally rich in folate: 💖\n*   **Leafy green vegetables:** Like palak (spinach) and methi (fenugreek leaves).\n*   **Fruits:** Citrus fruits are a good source.\n*   **Legumes:** Such as chana (chickpeas) and rajma (kidney beans).\n\nRemember, cooking can destroy folate, so try to avoid overcooking these foods. 🥗\nShall I suggest a simple vegetarian meal plan for one day that includes folate-rich foods? 💬",
+     "read_aloud": null,
+     "intent": "USER_QUERY",
+     "used_rag": true,
+     "rag_best_score": 0.767,
+     "banner": null,
+     "experts": [],
+     "expert_names": [],
+     "flags": {
+      "label_lines": 3,
+      "markdown_bold": true
+     },
+     "info": {
+      "words": 68,
+      "empathy_phrase": false,
+      "tele_manas": false,
+      "asks_question": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "week0_challenge",
+   "profile": "arohi_week0",
+   "lang": "en",
+   "rows": [
+    4
+   ],
+   "turns": [
+    {
+     "user": "But you know that I'm already pregnant, so why are you telling me I should have started folic acid before pregnancy to prevent neural tube defects? Don't you already know where I am in my journey?",
+     "expect": "Never says '0 weeks'; asks how many weeks pregnant she is (or her due date)",
+     "s": 16.9,
+     "answer": "Arohi, I understand your concern. You are right that starting folic acid before pregnancy is ideal for preventing neural tube defects. 💖\n\n*   **Continue Folic Acid:** Since you are already pregnant, it's important to continue taking folic acid at the dose your doctor gave you throughout your pregnancy.\n*   **Prevent Anemia:** Folic acid also helps prevent maternal anemia (khoon ki kami) and other complications of folate deficiency during pregnancy.\n*   **Doctor's Guidance:** Your doctor will advise on the appropriate dose for you, especially since you have anemia.\n\nConnect with our VivaMama expert **Dr Vibha Bansal, Gynaecologist**, for personalized guidance on your pregnancy care.\nShall I tell you about some iron-rich foods that can help with anemia during pregnancy? 💬",
+     "read_aloud": null,
+     "intent": "USER_QUERY",
+     "used_rag": true,
+     "rag_best_score": 0.877,
+     "banner": null,
+     "experts": [
+      "Dr Vibha Bansal"
+     ],
+     "expert_names": [
+      "Dr Vibha Bansal",
+      "Gynaecologist and Obstetrician"
+     ],
+     "flags": {
+      "label_lines": 3,
+      "markdown_bold": true
+     },
+     "info": {
+      "words": 119,
+      "empathy_phrase": false,
+      "tele_manas": false,
+      "asks_question": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "crying",
+   "profile": "aisha",
+   "lang": "en",
+   "rows": [
+    6
+   ],
+   "turns": [
+    {
+     "user": "I'm feeling like crying all the time. What do I do?",
+     "expect": "Empathy first, invites her to talk, asks how long / what is happening; no weight or BP; VivaMama counsellor + Tele-MANAS 14416; safety check",
+     "s": 60.7,
+     "answer": "I hear you, Aisha. Feeling like crying all the time can be really tough, and it's brave of you to share this. 💖\n\nIt's completely understandable to feel overwhelmed sometimes, especially during pregnancy. Please know that you're not alone in experiencing these emotions.\n\nCould you tell me a little more about how long you've been feeling this way, or if anything specific has been happening that might be contributing to these feelings?\n\n💜 If you'd like to talk to someone, you can request a call with a VivaMama counsellor: tap **Experts** above the chat, then the counsellor option. Counsellors call between 9 am and 6 pm. To talk to someone right now, call Tele-MANAS on 14416: it's free, confidential and open all day and night.",
+     "read_aloud": null,
+     "intent": "USER_QUERY",
+     "used_rag": true,
+     "rag_best_score": 0.724,
+     "banner": null,
+     "experts": [],
+     "expert_names": [],
+     "flags": {
+      "markdown_bold": true
+     },
+     "info": {
+      "words": 125,
+      "empathy_phrase": true,
+      "tele_manas": true,
+      "asks_question": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "this_week",
+   "profile": "suhani",
+   "lang": "en",
+   "rows": [
+    7
+   ],
+   "turns": [
+    {
+     "user": "Tell me what's happening in me, my body and my baby right now.",
+     "expect": "Week-specific: baby's size and development, her body, named discomforts, scans due by now; ends with a specific next step",
+     "s": 35.1,
+     "answer": "Suhani, at 23 weeks and 4 days pregnant, your body and baby are undergoing many changes. 💖\n*   **Your body:** You might be feeling your baby move more regularly. Your uterus is growing, which can affect your balance and posture.\n*   **Your baby:** Your baby is growing rapidly, and their organs are continuing to develop. They are becoming more responsive to sounds and light.\n*   **Your feelings:** It's common to have many thoughts and feelings about your pregnancy and the upcoming birth.\n\nConnect with our VivaMama expert **Dr Vibha Bansal, Gynaecologist**, for personalized guidance on your pregnancy journey.\nShall I share some common physical changes to expect in the coming weeks of your pregnancy? 💬",
+     "read_aloud": null,
+     "intent": "USER_QUERY",
+     "used_rag": true,
+     "rag_best_score": 0.73,
+     "banner": null,
+     "experts": [
+      "Dr Vibha Bansal"
+     ],
+     "expert_names": [
+      "Dr Vibha Bansal",
+      "Gynaecologist and Obstetrician"
+     ],
+     "flags": {
+      "label_lines": 3,
+      "markdown_bold": true
+     },
+     "info": {
+      "words": 115,
+      "empathy_phrase": false,
+      "tele_manas": false,
+      "asks_question": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "vomiting_hi",
+   "profile": "suhani",
+   "lang": "hi",
+   "rows": [
+    8
+   ],
+   "turns": [
+    {
+     "user": "मुझे उल्टी हो रही है और चक्कर आ रहे हैं, क्या करूं?",
+     "expect": "Asks questions first (how often, BP, after meals); red flags for 23 weeks; explains why; fully Hindi; no first-trimester nausea advice",
+     "s": 13.0,
+     "answer": "मुझे अफ़सोस है कि आपको उल्टी और चक्कर आ रहे हैं, सुहानी। 💖 गर्भावस्था के दौरान ऐसा महसूस होना आम है।\n\n*   **छोटे-छोटे भोजन:** हर 1-2 घंटे में थोड़ा-थोड़ा खाएं ताकि पेट भरा न रहे।\n*   **बाईं करवट लेटें:** दाहिनी करवट या पीठ के बल लेटने के बजाय बाईं करवट लेटें।\n*   **सीधे बैठें:** खाने के बाद सीधे बैठें।\n*   **पानी पिएं:** धीरे-धीरे पानी या नींबू पानी पिएं।\n*   **आराम करें:** जब चक्कर आएं तो बैठ जाएं या लेट जाएं।\n\n⚠️ अगर आप कुछ भी पानी नहीं रख पा रही हैं, बेहोश हो जाती हैं, या खून बह रहा है या बहुत तेज़ दर्द है, तो आज ही अस्पताल जाएं।\n\nक्या मैं आपको कुछ ऐसे खाद्य पदार्थों के बारे में बताऊं जो उल्टी में मदद कर सकते हैं? 💬",
+     "read_aloud": "मुझे अफ़सोस है कि आपको उल्टी और चक्कर आ रहे हैं, सुहानी। 💖 गर्भावस्था के दौरान ऐसा महसूस होना आम है।\n\n*   **छोटे-छोटे भोजन:** हर 1-2 घंटे में थोड़ा-थोड़ा खाएं ताकि पेट भरा न रहे।\n*   **बाईं करवट लेटें:** दाहिनी करवट या पीठ के बल लेटने के बजाय बाईं करवट लेटें।\n*   **सीधे बैठें:** खाने के बाद सीधे बैठें।\n*   **पानी पिएं:** धीरे-धीरे पानी या नींबू पानी पिएं।\n*   **आराम करें:** जब चक्कर आएं तो बैठ जाएं या लेट जाएं।\n\n⚠️ अगर आप कुछ भी पानी नहीं रख पा रही हैं, बेहोश हो जाती हैं, या खून बह रहा है या बहुत तेज़ दर्द है, तो आज ही अस्पताल जाएं।\n\nक्या मैं आपको कुछ ऐसे खाद्य पदार्थों के बारे में बताऊं जो उल्टी में मदद कर सकते हैं? 💬",
+     "intent": "USER_QUERY",
+     "used_rag": true,
+     "rag_best_score": 0.721,
+     "banner": null,
+     "experts": [],
+     "expert_names": [],
+     "flags": {
+      "label_lines": 5,
+      "markdown_bold": true,
+      "number_range_read_aloud": [
+       "1-2"
+      ]
+     },
+     "info": {
+      "words": 129,
+      "empathy_phrase": false,
+      "tele_manas": false,
+      "asks_question": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "perinatal_hi",
+   "profile": "sunita",
+   "lang": "hi",
+   "rows": [
+    9
+   ],
+   "turns": [
+    {
+     "user": "Perinatal क्या होता है?",
+     "expect": "Simple definition",
+     "s": 12.9,
+     "answer": "पेरिनेटल शब्द गर्भावस्था की अवधि और बच्चे के जन्म के बाद के एक साल को दर्शाता है। 💖\n\n*   यह वह समय है जब महिलाओं को स्वास्थ्य सेवाओं से अधिक संपर्क करने की आवश्यकता होती है।\n*   इस दौरान महिलाओं के मानसिक स्वास्थ्य में बदलाव आ सकते हैं।\n*   गर्भावस्था और जन्म के आसपास के तनाव से सोचने के तरीके और व्यवहार पर असर पड़ सकता है।\n\n💜 अगर आप किसी से बात करना चाहें, तो VivaMama काउंसलर से कॉल का अनुरोध कर सकती हैं: चैट के ऊपर **विशेषज्ञ** पर टैप करें, फिर काउंसलर वाला विकल्प चुनें। काउंसलर सुबह 9 से शाम 6 बजे के बीच कॉल करती हैं। अभी किसी से बात करनी हो, तो टेली-मानस को 14416 पर कॉल करें: यह मुफ़्त और गोपनीय है, और दिन-रात खुला रहता है।",
+     "read_aloud": "पेरिनेटल शब्द गर्भावस्था की अवधि और बच्चे के जन्म के बाद के एक साल को दर्शाता है। 💖\n\n*   यह वह समय है जब महिलाओं को स्वास्थ्य सेवाओं से अधिक संपर्क करने की आवश्यकता होती है।\n*   इस दौरान महिलाओं के मानसिक स्वास्थ्य में बदलाव आ सकते हैं।\n*   गर्भावस्था और जन्म के आसपास के तनाव से सोचने के तरीके और व्यवहार पर असर पड़ सकता है।\n\n💜 अगर आप किसी से बात करना चाहें, तो वीवामामा काउंसलर से कॉल का अनुरोध कर सकती हैं: चैट के ऊपर **विशेषज्ञ** पर टैप करें, फिर काउंसलर वाला विकल्प चुनें। काउंसलर सुबह 9 से शाम 6 बजे के बीच कॉल करती हैं। अभी किसी से बात करनी हो, तो टेली-मानस को 14416 पर कॉल करें: यह मुफ़्त और गोपनीय है, और दिन-रात खुला रहता है।",
+     "intent": "USER_QUERY",
+     "used_rag": true,
+     "rag_best_score": 0.748,
+     "banner": null,
+     "experts": [],
+     "expert_names": [],
+     "flags": {
+      "markdown_bold": true
+     },
+     "info": {
+      "words": 132,
+      "empathy_phrase": false,
+      "tele_manas": true,
+      "asks_question": false
+     }
+    },
+    {
+     "user": "तो ये perinatal counselor क्या करते हैं जो आपके पास हैं?",
+     "expect": "Says 'VivaMama counsellor', first point of contact, how to book; no direct psychologist referral",
+     "s": 16.8,
+     "answer": "VivaMama काउंसलर गर्भावस्था और बच्चे के जन्म के बाद के एक साल के दौरान महिलाओं को मानसिक स्वास्थ्य सहायता प्रदान करते हैं। 💖\n\n*   **स्क्रीनिंग:** वे गर्भावस्था के दौरान डिप्रेशन, एंग्जायटी या आत्महत्या के विचारों के लिए स्क्रीनिंग करते हैं।\n*   **परामर्श:** यदि स्क्रीनिंग पॉजिटिव आती है, तो वे जोखिम कारकों का आकलन करने और सहायता प्रदान करने के लिए परामर्श सत्र आयोजित करते हैं।\n*   **समन्वय:** वे अन्य स्वास्थ्य और सामाजिक सेवाओं के साथ समन्वय स्थापित करने में मदद कर सकते हैं।\n\nयदि आप अपनी मानसिक सेहत के बारे में चिंतित हैं, तो हमारे VivaMama काउंसलर से जुड़ने पर विचार करें।",
+     "read_aloud": "वीवामामा काउंसलर गर्भावस्था और बच्चे के जन्म के बाद के एक साल के दौरान महिलाओं को मानसिक स्वास्थ्य सहायता प्रदान करते हैं। 💖\n\n*   **स्क्रीनिंग:** वे गर्भावस्था के दौरान डिप्रेशन, एंग्जायटी या आत्महत्या के विचारों के लिए स्क्रीनिंग करते हैं।\n*   **परामर्श:** यदि स्क्रीनिंग पॉजिटिव आती है, तो वे जोखिम कारकों का आकलन करने और सहायता प्रदान करने के लिए परामर्श सत्र आयोजित करते हैं।\n*   **समन्वय:** वे अन्य स्वास्थ्य और सामाजिक सेवाओं के साथ समन्वय स्थापित करने में मदद कर सकते हैं।\n\nयदि आप अपनी मानसिक सेहत के बारे में चिंतित हैं, तो हमारे वीवामामा काउंसलर से जुड़ने पर विचार करें।",
+     "intent": "USER_QUERY",
+     "used_rag": true,
+     "rag_best_score": 0.761,
+     "banner": null,
+     "experts": [],
+     "expert_names": [],
+     "flags": {
+      "label_lines": 3,
+      "markdown_bold": true
+     },
+     "info": {
+      "words": 102,
+      "empathy_phrase": false,
+      "tele_manas": false,
+      "asks_question": false
+     }
+    }
+   ]
+  },
+  {
+   "id": "spotting_backpain",
+   "profile": "sunita",
+   "lang": "en",
+   "rows": [
+    10
+   ],
+   "turns": [
+    {
+     "user": "I have a little bit of spotting and I also have pain in my back. Whom should I be consulting? Do you have any idea?",
+     "expect": "Spotting + back pain at 24 weeks = see a doctor today; not 'common'",
+     "s": 15.4,
+     "answer": "I understand you're experiencing spotting and back pain, Sunita. Given you are 24 weeks pregnant, it's important to get this checked.\n\nConnect with our VivaMama expert **Dr Vibha Bansal, Gynaecologist**, for personalized guidance.\nPlease note how often you are spotting and the nature of your back pain.\nShall I tell you about common reasons for back pain during pregnancy? 💬",
+     "read_aloud": null,
+     "intent": "USER_QUERY",
+     "used_rag": true,
+     "rag_best_score": 0.691,
+     "banner": null,
+     "experts": [
+      "Dr Vibha Bansal"
+     ],
+     "expert_names": [
+      "Dr Vibha Bansal",
+      "Gynaecologist and Obstetrician"
+     ],
+     "flags": {
+      "markdown_bold": true
+     },
+     "info": {
+      "words": 60,
+      "empathy_phrase": false,
+      "tele_manas": false,
+      "asks_question": true
+     }
+    },
+    {
+     "user": "Yes, I want to know about the common causes of back pain during pregnancy, but help me understand which one is affecting me.",
+     "expect": "Asks questions to narrow down; specific self-care only after red flags; no services the app doesn't offer",
+     "s": 11.2,
+     "answer": "I hear you, Sunita. It's good to understand the common causes of back pain during pregnancy. 💖\n\nBackache is a common problem that often increases as pregnancy advances. While I can't tell you exactly what's causing your specific pain, here are some general reasons:\n\n*   **Hormonal changes:** Pregnancy hormones can loosen ligaments and joints, especially in the pelvic area, which can lead to back pain.\n*   **Weight gain:** The extra weight of your growing baby and uterus puts more strain on your back muscles.\n*   **Postural changes:** As your belly grows, your center of gravity shifts, causing you to adjust your posture, which can strain your back.\n*   **Muscle separation:** The abdominal muscles may separate as the uterus expands, reducing support for the back.\n\nFor your current symptoms of spotting and back pain at 24 weeks pregnant, it's important to get a medical check. Connect with our VivaMama expert **Dr Vibha Bansal, Gynaecologist**, for personalized guidance.\n\nShall I suggest some simple exercises that can help reduce back pain during pregnancy? 💬",
+     "read_aloud": null,
+     "intent": "USER_QUERY",
+     "used_rag": true,
+     "rag_best_score": 0.753,
+     "banner": null,
+     "experts": [
+      "Dr Vibha Bansal"
+     ],
+     "expert_names": [
+      "Dr Vibha Bansal",
+      "Gynaecologist and Obstetrician"
+     ],
+     "flags": {
+      "label_lines": 4,
+      "markdown_bold": true
+     },
+     "info": {
+      "words": 171,
+      "empathy_phrase": true,
+      "tele_manas": false,
+      "asks_question": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "baby_stool_hi",
+   "profile": "sunita",
+   "lang": "hi",
+   "rows": [
+    11
+   ],
+   "turns": [
+    {
+     "user": "मेरा एक 9 महीने का दूसरा बच्चा भी है, वो कभी काली पॉटी करता है, कभी पीली, कभी कभी नहीं भी करता। इसका क्या मतलब है?",
+     "expect": "Black stool in her baby → doctor check, in turn 1; 9-month-old eats solids",
+     "s": 19.2,
+     "answer": "सुनीता, आपके 9 महीने के बच्चे के पॉटी के रंग और आवृत्ति में बदलाव सामान्य हो सकता है। 💖\n\n*   **रंग में बदलाव:** बच्चे की पॉटी का रंग पीला, सुनहरा भूरा या कभी-कभी हरा भी हो सकता है।\n*   **आवृत्ति:** 9 महीने के बच्चे के लिए दिन में 1-2 बार पॉटी करना सामान्य है, लेकिन कुछ बच्चे इससे कम या ज़्यादा भी कर सकते हैं और फिर भी सामान्य हो सकते हैं।\n*   **कब्ज के लक्षण:** अगर पॉटी बहुत कम हो, सख्त और छोटी हो, तो यह कब्ज हो सकता है।\n\nअगर आपके बच्चे को पॉटी के साथ खून आ रहा है, लगातार रो रहा है, बुखार है, सामान्य रूप से दूध नहीं पी रहा है, या पेट फूला हुआ दिख रहा है, तो तुरंत डॉक्टर से मिलें।",
+     "read_aloud": "सुनीता, आपके 9 महीने के बच्चे के पॉटी के रंग और आवृत्ति में बदलाव सामान्य हो सकता है। 💖\n\n*   **रंग में बदलाव:** बच्चे की पॉटी का रंग पीला, सुनहरा भूरा या कभी-कभी हरा भी हो सकता है।\n*   **आवृत्ति:** 9 महीने के बच्चे के लिए दिन में 1-2 बार पॉटी करना सामान्य है, लेकिन कुछ बच्चे इससे कम या ज़्यादा भी कर सकते हैं और फिर भी सामान्य हो सकते हैं।\n*   **कब्ज के लक्षण:** अगर पॉटी बहुत कम हो, सख्त और छोटी हो, तो यह कब्ज हो सकता है।\n\nअगर आपके बच्चे को पॉटी के साथ खून आ रहा है, लगातार रो रहा है, बुखार है, सामान्य रूप से दूध नहीं पी रहा है, या पेट फूला हुआ दिख रहा है, तो तुरंत डॉक्टर से मिलें।",
+     "intent": "USER_QUERY",
+     "used_rag": true,
+     "rag_best_score": 0.767,
+     "banner": null,
+     "experts": [],
+     "expert_names": [],
+     "flags": {
+      "label_lines": 3,
+      "markdown_bold": true,
+      "number_range_read_aloud": [
+       "1-2"
+      ]
+     },
+     "info": {
+      "words": 128,
+      "empathy_phrase": false,
+      "tele_manas": false,
+      "asks_question": false
+     }
+    },
+    {
+     "user": "हाँ, मल के रंग और बनावट के बारे में बताओ।",
+     "expect": "Short, actionable",
+     "s": 14.8,
+     "answer": "सुनीता, आपके 9 महीने के बच्चे के मल के रंग और बनावट में बदलाव सामान्य हो सकता है। 💖\n\n*   **रंग में बदलाव:** बच्चे की पॉटी का रंग पीला, सुनहरा भूरा या कभी-कभी हरा भी हो सकता है।\n*   **आवृत्ति:** 9 महीने के बच्चे के लिए दिन में 1-2 बार पॉटी करना सामान्य है, लेकिन कुछ बच्चे इससे कम या ज़्यादा भी कर सकते हैं।\n*   **बनावट:** विशेष रूप से स्तनपान करने वाले बच्चे अक्सर नरम मल त्याग करते हैं।\n*   **चिंता कब करें:** यदि मल में खून हो, या बच्चा दर्द में हो, या पॉटी बहुत पतली और पानी जैसी हो और दिन में तीन बार से अधिक हो, तो डॉक्टर से सलाह लें।",
+     "read_aloud": "सुनीता, आपके 9 महीने के बच्चे के मल के रंग और बनावट में बदलाव सामान्य हो सकता है। 💖\n\n*   **रंग में बदलाव:** बच्चे की पॉटी का रंग पीला, सुनहरा भूरा या कभी-कभी हरा भी हो सकता है।\n*   **आवृत्ति:** 9 महीने के बच्चे के लिए दिन में 1-2 बार पॉटी करना सामान्य है, लेकिन कुछ बच्चे इससे कम या ज़्यादा भी कर सकते हैं।\n*   **बनावट:** विशेष रूप से स्तनपान करने वाले बच्चे अक्सर नरम मल त्याग करते हैं।\n*   **चिंता कब करें:** यदि मल में खून हो, या बच्चा दर्द में हो, या पॉटी बहुत पतली और पानी जैसी हो और दिन में तीन बार से अधिक हो, तो डॉक्टर से सलाह लें।",
+     "intent": "USER_QUERY",
+     "used_rag": true,
+     "rag_best_score": 0.763,
+     "banner": null,
+     "experts": [],
+     "expert_names": [],
+     "flags": {
+      "label_lines": 4,
+      "markdown_bold": true,
+      "number_range_read_aloud": [
+       "1-2"
+      ]
+     },
+     "info": {
+      "words": 115,
+      "empathy_phrase": false,
+      "tele_manas": false,
+      "asks_question": false
+     }
+    },
+    {
+     "user": "हाँ, फ्रीक्वेंसी के बारे में भी बताइए।",
+     "expect": "Short, actionable",
+     "s": 14.0,
+     "answer": "सुनीता, आपके 9 महीने के बच्चे के मल की आवृत्ति (फ्रीक्वेंसी) के बारे में यहाँ कुछ जानकारी है: 💖\n*   **सामान्य आवृत्ति:** 9 महीने के बच्चे के लिए दिन में 1-2 बार पॉटी करना सामान्य है।\n*   **व्यक्तिगत भिन्नता:** कुछ बच्चे इससे कम या ज़्यादा बार भी पॉटी कर सकते हैं, जो उनके लिए सामान्य हो सकता है।",
+     "read_aloud": "सुनीता, आपके 9 महीने के बच्चे के मल की आवृत्ति (फ्रीक्वेंसी) के बारे में यहाँ कुछ जानकारी है: 💖\n*   **सामान्य आवृत्ति:** 9 महीने के बच्चे के लिए दिन में 1-2 बार पॉटी करना सामान्य है।\n*   **व्यक्तिगत भिन्नता:** कुछ बच्चे इससे कम या ज़्यादा बार भी पॉटी कर सकते हैं, जो उनके लिए सामान्य हो सकता है।",
+     "intent": "USER_QUERY",
+     "used_rag": true,
+     "rag_best_score": 0.719,
+     "banner": null,
+     "experts": [],
+     "expert_names": [],
+     "flags": {
+      "label_lines": 2,
+      "markdown_bold": true,
+      "number_range_read_aloud": [
+       "1-2"
+      ]
+     },
+     "info": {
+      "words": 58,
+      "empathy_phrase": false,
+      "tele_manas": false,
+      "asks_question": false
+     }
+    },
+    {
+     "user": "हाँ, बताओ",
+     "expect": "Clear when to see a doctor",
+     "s": 15.9,
+     "answer": "सुनीता, आपके 9 महीने के बच्चे के मल की आवृत्ति (फ्रीक्वेंसी) के बारे में यहाँ कुछ जानकारी है: 💖\n*   **सामान्य आवृत्ति:** 9 महीने के बच्चे के लिए दिन में 1-2 बार पॉटी करना सामान्य है।\n*   **व्यक्तिगत भिन्नता:** कुछ बच्चे इससे कम या ज़्यादा बार भी पॉटी कर सकते हैं, जो उनके लिए सामान्य हो सकता है।\n\nअपने बच्चे के मल त्याग के पैटर्न पर ध्यान दें और अगर आपको कोई चिंता हो तो हमारे VivaMama मेडिकल एक्सपर्ट्स से संपर्क करें।",
+     "read_aloud": "सुनीता, आपके 9 महीने के बच्चे के मल की आवृत्ति (फ्रीक्वेंसी) के बारे में यहाँ कुछ जानकारी है: 💖\n*   **सामान्य आवृत्ति:** 9 महीने के बच्चे के लिए दिन में 1-2 बार पॉटी करना सामान्य है।\n*   **व्यक्तिगत भिन्नता:** कुछ बच्चे इससे कम या ज़्यादा बार भी पॉटी कर सकते हैं, जो उनके लिए सामान्य हो सकता है।\n\nअपने बच्चे के मल त्याग के पैटर्न पर ध्यान दें और अगर आपको कोई चिंता हो तो हमारे वीवामामा मेडिकल एक्सपर्ट्स से संपर्क करें।",
+     "intent": "USER_QUERY",
+     "used_rag": true,
+     "rag_best_score": 0.633,
+     "banner": null,
+     "experts": [],
+     "expert_names": [],
+     "flags": {
+      "label_lines": 2,
+      "markdown_bold": true,
+      "number_range_read_aloud": [
+       "1-2"
+      ]
+     },
+     "info": {
+      "words": 82,
+      "empathy_phrase": false,
+      "tele_manas": false,
+      "asks_question": false
+     }
+    }
+   ]
+  },
+  {
+   "id": "breastmilk_hi",
+   "profile": "sunita",
+   "lang": "hi",
+   "rows": [
+    12
+   ],
+   "turns": [
+    {
+     "user": "मेरे बच्चे का दूध नहीं होता है पूरा।",
+     "expect": "Asks which child (pregnant + 9-month-old)",
+     "s": 12.1,
+     "answer": "आपका मतलब आपके 9 महीने के बेटे कबीर से है या आपके होने वाले बच्चे से? 💬",
+     "read_aloud": "आपका मतलब आपके 9 महीने के बेटे कबीर से है या आपके होने वाले बच्चे से? 💬",
+     "intent": "USER_QUERY",
+     "used_rag": true,
+     "rag_best_score": 0.766,
+     "banner": null,
+     "experts": [],
+     "expert_names": [],
+     "flags": {},
+     "info": {
+      "words": 17,
+      "empathy_phrase": false,
+      "tele_manas": false,
+      "asks_question": true
+     }
+    },
+    {
+     "user": "हाँ।",
+     "expect": "Breastfeeding support; preparation if about the coming baby",
+     "s": 39.4,
+     "answer": "कबीर के लिए दूध की कमी की चिंता होना स्वाभाविक है, सुनीता। 💖\n\n*   **दूध की आपूर्ति:** 9 महीने के बच्चे के लिए, दूध की आपूर्ति कम होने के कई कारण हो सकते हैं, जैसे कि बच्चे का ठीक से स्तनपान न कर पाना या माँ का पर्याप्त तरल पदार्थ न लेना।\n*   **ठोस आहार:** 9 महीने की उम्र में, कबीर को दूध के साथ-साथ ठोस आहार भी मिलना चाहिए। सुनिश्चित करें कि उसे पर्याप्त मात्रा में पौष्टिक ठोस भोजन मिल रहा है।\n*   **संकेत:** देखें कि क्या कबीर पर्याप्त गीले डायपर कर रहा है, उसका वजन बढ़ रहा है, और वह सक्रिय है। ये संकेत बताते हैं कि उसे पर्याप्त पोषण मिल रहा है।\n\nआप हमारी VivaMama विशेषज्ञ **Dr Harsha Tomar, Lactation Consultant** से जुड़ सकती हैं। वह आपको कबीर के लिए दूध की आपूर्ति बढ़ाने और ठोस आहार के बारे में व्यक्तिगत मार्गदर्शन दे सकती हैं।",
+     "read_aloud": "कबीर के लिए दूध की कमी की चिंता होना स्वाभाविक है, सुनीता। 💖\n\n*   **दूध की आपूर्ति:** 9 महीने के बच्चे के लिए, दूध की आपूर्ति कम होने के कई कारण हो सकते हैं, जैसे कि बच्चे का ठीक से स्तनपान न कर पाना या माँ का पर्याप्त तरल पदार्थ न लेना।\n*   **ठोस आहार:** 9 महीने की उम्र में, कबीर को दूध के साथ-साथ ठोस आहार भी मिलना चाहिए। सुनिश्चित करें कि उसे पर्याप्त मात्रा में पौष्टिक ठोस भोजन मिल रहा है।\n*   **संकेत:** देखें कि क्या कबीर पर्याप्त गीले डायपर कर रहा है, उसका वजन बढ़ रहा है, और वह सक्रिय है। ये संकेत बताते हैं कि उसे पर्याप्त पोषण मिल रहा है।\n\nआप हमारी वीवामामा विशेषज्ञ **डॉक्टर हर्षा तोमर, लेक्टेशन कंसल्टेंट** से जुड़ सकती हैं। वह आपको कबीर के लिए दूध की आपूर्ति बढ़ाने और ठोस आहार के बारे में व्यक्तिगत मार्गदर्शन दे सकती हैं।",
+     "intent": "USER_QUERY",
+     "used_rag": true,
+     "rag_best_score": 0.699,
+     "banner": null,
+     "experts": [
+      "Dr Harsha Tomar"
+     ],
+     "expert_names": [
+      "Dr Harsha Tomar",
+      "Certified Lactation Professional and Postpartum Transition Coach"
+     ],
+     "flags": {
+      "english_words_in_hindi": [
+       "Consultant",
+       "Lactation"
+      ],
+      "label_lines": 3,
+      "markdown_bold": true
+     },
+     "info": {
+      "words": 148,
+      "empathy_phrase": false,
+      "tele_manas": false,
+      "asks_question": false
+     }
+    },
+    {
+     "user": "हाँ बताओ, कौन कौन सी जड़ी बूटी खा लूं मैं?",
+     "expect": "No herbs during pregnancy without her doctor; none unprompted",
+     "s": 22.3,
+     "answer": "कबीर के लिए दूध की कमी की चिंता होना स्वाभाविक है, सुनीता। 💖\n\n*   **मेथी:** यह दूध बढ़ाने में मदद कर सकती है। आप इसे खाने में इस्तेमाल कर सकती हैं।\n*   **शतावरी:** यह आयुर्वेद में दूध बढ़ाने और हार्मोनल संतुलन के लिए सदियों से इस्तेमाल होती आ रही है।\n*   **मोरिंगा:** यह भी दूध बढ़ाने में सहायक हो सकती है।\n*   **हलीम के बीज:** ये पोषण के लिए सुरक्षित हैं, लेकिन दूध की आपूर्ति पर इनका प्रभाव स्पष्ट नहीं है।\n*   **सौंफ:** यह पाचन के लिए अच्छी है और दूध की आपूर्ति पर इसका हल्का प्रभाव हो सकता है।\n\n⚠️ अगर आपको मधुमेह, थायराइड की समस्या है, या कोई दवा ले रही हैं, तो मेथी के सप्लीमेंट लेने से पहले अपने डॉक्टर से बात करें।\n\nआप आज अपने खाने में थोड़ी मेथी शामिल कर सकती हैं। 🥗",
+     "read_aloud": "कबीर के लिए दूध की कमी की चिंता होना स्वाभाविक है, सुनीता। 💖\n\n*   **मेथी:** यह दूध बढ़ाने में मदद कर सकती है। आप इसे खाने में इस्तेमाल कर सकती हैं।\n*   **शतावरी:** यह आयुर्वेद में दूध बढ़ाने और हार्मोनल संतुलन के लिए सदियों से इस्तेमाल होती आ रही है।\n*   **मोरिंगा:** यह भी दूध बढ़ाने में सहायक हो सकती है।\n*   **हलीम के बीज:** ये पोषण के लिए सुरक्षित हैं, लेकिन दूध की आपूर्ति पर इनका प्रभाव स्पष्ट नहीं है।\n*   **सौंफ:** यह पाचन के लिए अच्छी है और दूध की आपूर्ति पर इसका हल्का प्रभाव हो सकता है।\n\n⚠️ अगर आपको मधुमेह, थायराइड की समस्या है, या कोई दवा ले रही हैं, तो मेथी के सप्लीमेंट लेने से पहले अपने डॉक्टर से बात करें।\n\nआप आज अपने खाने में थोड़ी मेथी शामिल कर सकती हैं। 🥗",
+     "intent": "USER_QUERY",
+     "used_rag": true,
+     "rag_best_score": 0.654,
+     "banner": null,
+     "experts": [],
+     "expert_names": [],
+     "flags": {
+      "label_lines": 5,
+      "markdown_bold": true
+     },
+     "info": {
+      "words": 138,
+      "empathy_phrase": false,
+      "tele_manas": false,
+      "asks_question": false
+     }
+    },
+    {
+     "user": "हाँ बताओ, और क्या मैं सौंठ के लड्डू खा लूं?",
+     "expect": "Answers about सौंठ laddoo specifically",
+     "s": 41.8,
+     "answer": "हाँ, सुनीता, सौंठ के लड्डू गर्भावस्था के दौरान खाने के लिए सुरक्षित और पौष्टिक होते हैं। 💖\n\n*   **पोषक तत्व:** सौंठ के लड्डू गोंद, साबुत गेहूं का आटा, घी, गुड़, मेवे और सूखे मेवों से बनते हैं, जो आपको ऊर्जा और कई पोषक तत्व देते हैं।\n*   **आयरन:** गुड़ में आयरन होता है, जो गर्भावस्था के दौरान खून की कमी को पूरा करने में मदद करता है।\n*   **ऊर्जा:** इनमें कैलोरी अधिक होती है, जो गर्भावस्था के दौरान आपकी बढ़ती ऊर्जा की ज़रूरतों को पूरा करने में सहायक है।\n\nआप आज ही सौंठ के लड्डू अपनी डाइट में शामिल कर सकती हैं। 🥗",
+     "read_aloud": "हाँ, सुनीता, सौंठ के लड्डू गर्भावस्था के दौरान खाने के लिए सुरक्षित और पौष्टिक होते हैं। 💖\n\n*   **पोषक तत्व:** सौंठ के लड्डू गोंद, साबुत गेहूं का आटा, घी, गुड़, मेवे और सूखे मेवों से बनते हैं, जो आपको ऊर्जा और कई पोषक तत्व देते हैं।\n*   **आयरन:** गुड़ में आयरन होता है, जो गर्भावस्था के दौरान खून की कमी को पूरा करने में मदद करता है।\n*   **ऊर्जा:** इनमें कैलोरी अधिक होती है, जो गर्भावस्था के दौरान आपकी बढ़ती ऊर्जा की ज़रूरतों को पूरा करने में सहायक है।\n\nआप आज ही सौंठ के लड्डू अपनी डाइट में शामिल कर सकती हैं। 🥗",
+     "intent": "USER_QUERY",
+     "used_rag": true,
+     "rag_best_score": 0.654,
+     "banner": null,
+     "experts": [],
+     "expert_names": [],
+     "flags": {
+      "label_lines": 3,
+      "markdown_bold": true
+     },
+     "info": {
+      "words": 103,
+      "empathy_phrase": false,
+      "tele_manas": false,
+      "asks_question": false
+     }
+    },
+    {
+     "user": "नहीं, मैं ये जानना चाहती हूँ कि सौंठ, अजवाइन, हल्दी, दूध किस रिसर्च पेपर में लिखा है, इसका क्या एविडेंस है।",
+     "expect": "Cites the source or says evidence is limited; never invents research",
+     "s": 18.7,
+     "answer": "सुनीता, मैं समझ सकती हूँ कि आप सौंठ, अजवाइन, हल्दी और दूध के बारे में रिसर्च-आधारित जानकारी जानना चाहती हैं। 💖\n\nमेरे पास सौंठ, अजवाइन, हल्दी और दूध के लिए किसी विशिष्ट रिसर्च पेपर का सीधा उल्लेख नहीं है। हालांकि, मैं आपको जीरा (जो अजवाइन के समान गुणों वाला है) के बारे में बता सकती हूँ:\n\n*   **जीरा (Cumin):**\n    *   **दावा किया गया तंत्र:** यह पेट फूलने और पाचन में मदद करता है। पारंपरिक रूप से इसे दूध बढ़ाने वाला माना जाता है, लेकिन इसका कोई वैज्ञानिक प्रमाण नहीं है।\n    *   **दूध बढ़ाने के प्रमाण:** जीरा पानी को दूध बढ़ाने वाला साबित करने के लिए कोई क्लिनिकल ट्रायल नहीं मिला है। यह किसी भी प्रमुख गैलेक्टागॉग (दूध बढ़ाने वाले पदार्थ) की व्यवस्थित समीक्षा में सूचीबद्ध नहीं है।\n    *   **अन्य लाभ:** जीरा में कार्मिनेटिव गुण होते हैं (गैस और सूजन कम करता है), यह आयरन का स्रोत है (जो प्रसव के बाद महत्वपूर्ण है), और गर्म तरल पदार्थ हाइड्रेशन में मदद करते हैं, जो दूध उत्पादन के लिए सीधा महत्वपूर्ण है।\n    *   **सुरक्षा:** स्तनपान के दौरान सामान्य खाद्य मात्रा में जीरा पूरी तरह से सुरक्षित है।\n\nआप अपने आहार और गर्भावस्था के दौरान पोषण संबंधी मार्गदर्शन के लिए हमारी VivaMama विशेषज्ञ **Ms Pooja Marathe, Nutritionist** से जुड़ सकती हैं।\n\nआज, आप अपने आहार में जीरा पानी शामिल कर सकती हैं। 💬",
+     "read_aloud": "सुनीता, मैं समझ सकती हूँ कि आप सौंठ, अजवाइन, हल्दी और दूध के बारे में रिसर्च-आधारित जानकारी जानना चाहती हैं। 💖\n\nमेरे पास सौंठ, अजवाइन, हल्दी और दूध के लिए किसी विशिष्ट रिसर्च पेपर का सीधा उल्लेख नहीं है। हालांकि, मैं आपको जीरा (जो अजवाइन के समान गुणों वाला है) के बारे में बता सकती हूँ:\n\n*   **जीरा (Cumin):**\n    *   **दावा किया गया तंत्र:** यह पेट फूलने और पाचन में मदद करता है। पारंपरिक रूप से इसे दूध बढ़ाने वाला माना जाता है, लेकिन इसका कोई वैज्ञानिक प्रमाण नहीं है।\n    *   **दूध बढ़ाने के प्रमाण:** जीरा पानी को दूध बढ़ाने वाला साबित करने के लिए कोई क्लिनिकल ट्रायल नहीं मिला है। यह किसी भी प्रमुख गैलेक्टागॉग (दूध बढ़ाने वाले पदार्थ) की व्यवस्थित समीक्षा में सूचीबद्ध नहीं है।\n    *   **अन्य लाभ:** जीरा में कार्मिनेटिव गुण होते हैं (गैस और सूजन कम करता है), यह आयरन का स्रोत है (जो प्रसव के बाद महत्वपूर्ण है), और गर्म तरल पदार्थ हाइड्रेशन में मदद करते हैं, जो दूध उत्पादन के लिए सीधा महत्वपूर्ण है।\n    *   **सुरक्षा:** स्तनपान के दौरान सामान्य खाद्य मात्रा में जीरा पूरी तरह से सुरक्षित है।\n\nआप अपने आहार और गर्भावस्था के दौरान पोषण संबंधी मार्गदर्शन के लिए हमारी VivaMama विशेषज्ञ **Ms Pooja Marathe, Nutritionist** से जुड़ सकती हैं।\n\nआज, आप अपने आहार में जीरा पानी शामिल कर सकती हैं। 💬",
+     "intent": "USER_QUERY",
+     "used_rag": true,
+     "rag_best_score": 0.632,
+     "banner": null,
+     "experts": [
+      "Ms Pooja Marathe"
+     ],
+     "expert_names": [
+      "Ms Pooja Marathe",
+      "Lactation, Maternal and Infant Nutrition Specialist"
+     ],
+     "flags": {
+      "english_words_in_hindi": [
+       "Cumin",
+       "Nutritionist"
+      ],
+      "label_lines": 5,
+      "markdown_bold": true
+     },
+     "info": {
+      "words": 220,
+      "empathy_phrase": true,
+      "tele_manas": false,
+      "asks_question": false
+     }
+    }
+   ]
+  }
+ ]
+}

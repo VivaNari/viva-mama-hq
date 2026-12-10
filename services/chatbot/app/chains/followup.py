@@ -14,6 +14,8 @@ import re
 import unicodedata
 from typing import Dict, List, Optional, Tuple
 
+from app.escalation.policy import BANNER_TAILS as _POLICY_TAILS
+
 _FOLLOWUP_TAG = re.compile(r"\[\[\s*FOLLOWUP\s*:\s*(.*?)\s*\]\]", re.IGNORECASE | re.DOTALL)
 
 # Topics longer than this are almost certainly a malformed tag.
@@ -180,19 +182,25 @@ def build_followup_query(user_text: str, topic: str) -> str:
         f'"{user_text}" — the user is accepting your previous offer to explain: {topic}. '
         f"Answer about {topic}; do not repeat your previous answer. "
         "Skip the empathy sentence: open with one short lead-in line, then the bullets. "
+        "Do not repeat anything from your previous answers. End with one next step she can "
+        "do, and do NOT make another offer or add a [[FOLLOWUP]] tag. "
         "Reply in the language the user has been writing in."
     )
 
 
-# Last sentence of app.escalation.policy.format_escalation_banner; everything up
-# to it in a saved assistant turn is banner, not answer.
-BANNER_TAIL = "This assistant shares wellness information only and does not provide diagnosis."
+# Last sentence of app.escalation.policy.format_escalation_banner, in each banner
+# language; everything up to it in a saved assistant turn is banner, not answer.
+BANNER_TAILS = tuple(_POLICY_TAILS.values())
+BANNER_TAIL = _POLICY_TAILS["en"]
 
 
 def _strip_banner(content: str) -> str:
     """Drop a leading escalation banner from a saved assistant turn."""
-    _, sep, rest = content.partition(BANNER_TAIL)
-    return rest if sep else content
+    for tail in BANNER_TAILS:
+        _, sep, rest = content.partition(tail)
+        if sep:
+            return rest
+    return content
 
 
 def format_history(prior_turns: List[Dict[str, object]]) -> str:

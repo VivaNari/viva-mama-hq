@@ -808,6 +808,43 @@ class RedisSessionMemory:
         self.set_pending_log(session_id, None)
 
     # -------------------------------
+    # Home BP recheck (Test Readings, tracker 10.2)
+    # -------------------------------
+
+    BP_RECHECK_TTL_S = 2 * 60 * 60  # her repeat readings come within minutes, not days
+
+    def _bp_recheck_key(self, session_id: str) -> str:
+        """Redis key set when Viva asked her to rest and take 2 more readings. Outside "chat:session:*"."""
+        return f"chat:bprecheck:{session_id}"
+
+    def get_bp_recheck(self, session_id: str) -> bool:
+        """Whether Viva is waiting for her repeat BP readings."""
+        try:
+            key = self._bp_recheck_key(session_id)
+            value = self._r.get(key) if self._is_fallback else self._retry_operation(self._r.get, key)
+            return bool(value)
+        except Exception as e:
+            logger.error(f"Error reading BP recheck for {session_id}: {str(e)}")
+            return False
+
+    def set_bp_recheck(self, session_id: str, waiting: bool) -> None:
+        """Remember (or forget) that Viva asked for repeat BP readings."""
+        try:
+            key = self._bp_recheck_key(session_id)
+            if not waiting:
+                if self._is_fallback:
+                    self._r.delete(key)
+                else:
+                    self._retry_operation(self._r.delete, key)
+                return
+            if self._is_fallback:
+                self._r.set(key, "1", ex=self.BP_RECHECK_TTL_S)
+            else:
+                self._retry_operation(self._r.set, key, "1", ex=self.BP_RECHECK_TTL_S)
+        except Exception as e:
+            logger.error(f"Error saving BP recheck for {session_id}: {str(e)}")
+
+    # -------------------------------
     # Document she shared this session (per session)
     # -------------------------------
 
@@ -851,6 +888,47 @@ class RedisSessionMemory:
         except Exception as e:
             logger.error(f"Error storing document context for {session_id}: {str(e)}")
 
+    # -------------------------------
+    # Mood check in progress (Clinician Rule A5), per session
+    # -------------------------------
+
+    def _screening_key(self, session_id: str) -> str:
+        """Redis key for the open mood check (step, answers so far). Outside "chat:session:*"."""
+        return f"chat:screening:{session_id}"
+
+    def get_screening_state(self, session_id: str) -> Optional[Dict[str, Any]]:
+        """The mood-check state for this session, or None."""
+        try:
+            key = self._screening_key(session_id)
+            if self._is_fallback:
+                value = self._r.get(key)
+            else:
+                value = self._retry_operation(self._r.get, key)
+            if not value:
+                return None
+            return json.loads(value.decode("utf-8") if isinstance(value, bytes) else str(value))
+        except Exception as e:
+            logger.error(f"Error reading screening state for {session_id}: {str(e)}")
+            return None
+
+    def set_screening_state(self, session_id: str, state: Optional[Dict[str, Any]]) -> None:
+        """Remember (or, with None, forget) the mood-check state. Same TTL as the session."""
+        try:
+            key = self._screening_key(session_id)
+            if not state:
+                if self._is_fallback:
+                    self._r.delete(key)
+                else:
+                    self._retry_operation(self._r.delete, key)
+                return
+            value = json.dumps(state, ensure_ascii=False)
+            if self._is_fallback:
+                self._r.set(key, value, ex=self.ttl)
+            else:
+                self._retry_operation(self._r.set, key, value, ex=self.ttl)
+        except Exception as e:
+            logger.error(f"Error storing screening state for {session_id}: {str(e)}")
+
     def reset(self, session_id: str) -> None:
         """Delete all turns for a session"""
         try:
@@ -859,6 +937,8 @@ class RedisSessionMemory:
             followup_key = self._followup_key(session_id)
             pending_log_key = self._pending_log_key(session_id)
             document_key = self._document_key(session_id)
+            screening_key = self._screening_key(session_id)
+            bp_recheck_key = self._bp_recheck_key(session_id)
 
             if self._is_fallback:
                 self._r.delete(key)
@@ -866,12 +946,16 @@ class RedisSessionMemory:
                 self._r.delete(followup_key)
                 self._r.delete(pending_log_key)
                 self._r.delete(document_key)
+                self._r.delete(screening_key)
+                self._r.delete(bp_recheck_key)
             else:
                 self._retry_operation(self._r.delete, key)
                 self._retry_operation(self._r.delete, alerts_key)
                 self._retry_operation(self._r.delete, followup_key)
                 self._retry_operation(self._r.delete, pending_log_key)
                 self._retry_operation(self._r.delete, document_key)
+                self._retry_operation(self._r.delete, screening_key)
+                self._retry_operation(self._r.delete, bp_recheck_key)
 
             _metrics.record_operation("delete")
             logger.info(f"Reset session {session_id}")

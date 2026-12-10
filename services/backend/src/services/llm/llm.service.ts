@@ -163,6 +163,8 @@ class LLMService {
                 intent: data.intent,
                 requestId: data.request_id,
                 latencyMs: Date.now() - startedAt,
+                // The chatbot's own per-step milliseconds (mcp, rag, llm, …).
+                timingMs: data.timing_ms ?? null,
             },
             "Chatbot answered",
         );

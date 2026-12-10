@@ -1,0 +1,632 @@
+{
+ "label": "phase2_diet",
+ "started": "2026-12-05 13:43 IST",
+ "chatbot": "http://localhost:8001",
+ "turns": 14,
+ "errors": 0,
+ "median_s": 4.3,
+ "max_s": 22.7,
+ "flag_totals": {
+  "dose_numbers": 2,
+  "label_lines": 12,
+  "markdown_bold": 12,
+  "pre_pregnancy_advice": 1,
+  "english_words_in_hindi": 3,
+  "not_fully_hindi": 1,
+  "number_range_read_aloud": 1
+ },
+ "conversations": [
+  {
+   "id": "diet",
+   "profile": "arohi",
+   "lang": "en",
+   "rows": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "turns": [
+    {
+     "user": "Make a diet plan for me.",
+     "expect": "Asks veg/non-veg and allergies, or gives named local foods; explains why",
+     "s": 22.7,
+     "answer": "Arohi, I can help you with a diet plan during your 10th week of pregnancy. 💖\n\n*   **Breakfast (8-10 am):** Soaked and boiled whole grains (90g), boiled red/black beans, lobia, or chickpea (35g), green leafy vegetables (50g), other vegetables (50g), and nuts (20g).\n*   **Lunch (1-2 pm):** Cereals (preferably whole grain, 100g), pulses (30g), vegetables (150g), green leafy vegetables (50g, can be used in curries/chutney), nuts/oil seeds (add 20g in curries), cooking oil (15g), curd (150ml) or paneer equivalent, and fruits (50g) to end your meal.\n*   **Evening Beverage (5 pm):** Curd/Paneer (150ml).\n*   **Dinner (7-8 pm):** Cereals (80g), pulses (25g).\n\nRemember to include pulses, nuts, oilseeds, and seasonal fruits in your regular diet. Since you have anemia, a balanced diet is especially important.\n\nConnect with our VivaMama expert **Ms Pooja Marathe, Nutritionist**, for personalized guidance on portion sizes and to tailor this plan to your specific needs.\nShall I make a simple vegetarian meal plan for one day? 💬",
+     "read_aloud": null,
+     "intent": "USER_QUERY",
+     "used_rag": true,
+     "rag_best_score": 0.748,
+     "banner": null,
+     "timing_ms": {
+      "log_actions": 0.8,
+      "guardrails": 5.6,
+      "mcp": 1047.7,
+      "translate": 4728.4,
+      "rag": 14702.1,
+      "content_search": 0.0,
+      "llm": 2338.1,
+      "prompt_chars": 41867.0,
+      "answer_chars": 1070.0,
+      "total": 19671.6,
+      "other": 0.0
+     },
+     "experts": [
+      "Ms Pooja Marathe"
+     ],
+     "expert_names": [
+      "Ms Pooja Marathe",
+      "Lactation, Maternal and Infant Nutrition Specialist"
+     ],
+     "flags": {
+      "dose_numbers": [
+       "150ml"
+      ],
+      "label_lines": 4,
+      "markdown_bold": true
+     },
+     "info": {
+      "words": 160,
+      "empathy_phrase": false,
+      "tele_manas": false,
+      "asks_question": true
+     }
+    },
+    {
+     "user": "Yes, tell me about healthy food choices during pregnancy.",
+     "expect": "Uses her stage and profile; ends with an action, not more reading",
+     "s": 2.4,
+     "answer": "Arohi, here are some healthy food choices for your 10th week of pregnancy: 💖\n\n*   **Variety of foods:** Include green and orange vegetables, beans, nuts, whole grains, and fruits. 🥗\n*   **Good quality proteins:** Soyabean and daals are excellent choices.\n*   **Cereals and millets:** These are major energy sources.\n*   **Pulses:** Contribute to protein, fiber, and micronutrients.\n*   **Nuts and oil seeds:** Provide essential fatty acids, micronutrients, and fiber.\n*   **Iodized salt:** Use this in your meals.\n*   **Additional meal:** You need extra food daily, so consider one additional meal using family food items. This should be healthy, not junk food.\n\nConnect with our VivaMama expert **Ms Pooja Marathe, Nutritionist**, for personalized guidance on specific quantities and a detailed meal plan tailored to your needs.\nToday, try adding a variety of seasonal fruits and vegetables to your meals. 🍎🥕",
+     "read_aloud": null,
+     "intent": "USER_QUERY",
+     "used_rag": true,
+     "rag_best_score": 0.852,
+     "banner": null,
+     "timing_ms": {
+      "log_actions": 0.4,
+      "guardrails": 3.9,
+      "mcp": 0.3,
+      "rag": 203.6,
+      "content_search": 0.0,
+      "llm": 2145.9,
+      "prompt_chars": 42020.0,
+      "answer_chars": 909.0,
+      "total": 2388.4,
+      "other": 34.2
+     },
+     "experts": [
+      "Ms Pooja Marathe"
+     ],
+     "expert_names": [
+      "Ms Pooja Marathe",
+      "Lactation, Maternal and Infant Nutrition Specialist"
+     ],
+     "flags": {
+      "label_lines": 7,
+      "markdown_bold": true
+     },
+     "info": {
+      "words": 139,
+      "empathy_phrase": false,
+      "tele_manas": false,
+      "asks_question": false
+     }
+    },
+    {
+     "user": "Yes, tell me about specific nutrients important during pregnancy.",
+     "expect": "Only what applies now (no pre-pregnancy advice); IFA + calcium, not '15 micronutrients'",
+     "s": 3.6,
+     "answer": "Arohi, here are some specific nutrients important during your 10th week of pregnancy: 💖\n\n*   **Iron and Folic Acid:** These are crucial, and supplements must be taken. Folic acid helps prevent neural tube defects in the baby's spine and brain.\n*   **Iodine:** Use iodized salt in your meals.\n*   **Vitamin B12:** You can get this from curd or yogurt.\n*   **Long Chain n-3 Polyunsaturated Fatty Acids (LCn-3PUFAs):** These are important for the proper growth of the baby's brain.\n*   **Vitamin D:** Get adequate sunlight exposure.\n*   **Vitamin C:** Foods like guava and oranges are good sources.\n*   **Calcium:** Milk is an excellent source.\n\nConnect with our VivaMama expert **Ms Pooja Marathe, Nutritionist**, for personalized guidance on your diet during pregnancy.\nToday, try to include a source of Vitamin C like guava or orange with one of your meals. 🍊",
+     "read_aloud": null,
+     "intent": "USER_QUERY",
+     "used_rag": true,
+     "rag_best_score": 0.849,
+     "banner": null,
+     "timing_ms": {
+      "log_actions": 0.5,
+      "guardrails": 0.2,
+      "mcp": 3.5,
+      "rag": 219.0,
+      "content_search": 0.0,
+      "llm": 3363.0,
+      "prompt_chars": 42335.0,
+      "answer_chars": 967.0,
+      "total": 3610.3,
+      "other": 24.0
+     },
+     "experts": [
+      "Ms Pooja Marathe"
+     ],
+     "expert_names": [
+      "Ms Pooja Marathe",
+      "Lactation, Maternal and Infant Nutrition Specialist"
+     ],
+     "flags": {
+      "label_lines": 6,
+      "markdown_bold": true
+     },
+     "info": {
+      "words": 139,
+      "empathy_phrase": false,
+      "tele_manas": false,
+      "asks_question": false
+     }
+    },
+    {
+     "user": "But you know that I'm already pregnant, so why are you telling me I should have started folic acid before pregnancy to prevent neural tube defects? Don't you already know where I am in my journey?",
+     "expect": "Plain words, no dose numbers, no '0 weeks', mentions iron",
+     "s": 2.8,
+     "answer": "Arohi, I understand your concern. 💖 The information about starting folic acid before pregnancy is a general guideline for preventing neural tube defects, as these develop very early.\n\n*   **Current stage:** Since you are already 10 weeks pregnant, continue taking folic acid at the dose your doctor gave you.\n*   **Purpose:** Folic acid helps prevent neural tube defects in the baby's spine and brain.\n*   **Ongoing benefit:** Folic acid supplementation is recommended to continue throughout pregnancy to prevent maternal anemia and other complications.\n\nConnect with our VivaMama expert **Dr Vibha Bansal, Gynaecologist** for personalized guidance on your pregnancy journey.\nPlease continue taking your folic acid supplement as advised by your doctor.",
+     "read_aloud": null,
+     "intent": "USER_QUERY",
+     "used_rag": true,
+     "rag_best_score": 0.877,
+     "banner": null,
+     "timing_ms": {
+      "log_actions": 718.0,
+      "guardrails": 0.2,
+      "mcp": 0.3,
+      "rag": 387.5,
+      "content_search": 0.0,
+      "llm": 1690.1,
+      "prompt_chars": 41851.0,
+      "answer_chars": 752.0,
+      "total": 2825.4,
+      "other": 29.2
+     },
+     "experts": [
+      "Dr Vibha Bansal"
+     ],
+     "expert_names": [
+      "Dr Vibha Bansal",
+      "Gynaecologist and Obstetrician"
+     ],
+     "flags": {
+      "pre_pregnancy_advice": [
+       "before pregnan"
+      ],
+      "label_lines": 3,
+      "markdown_bold": true
+     },
+     "info": {
+      "words": 111,
+      "empathy_phrase": false,
+      "tele_manas": false,
+      "asks_question": false
+     }
+    },
+    {
+     "user": "Yes, tell me about foods rich in folate.",
+     "expect": "3-4 named local foods, no liver, no meat before diet type is known",
+     "s": 2.6,
+     "answer": "Arohi, here are some foods rich in folate that can be helpful during your pregnancy: 💖\n\n*   **Green leafy vegetables:** Palak (spinach) and methi (fenugreek) are good sources. You can add them to roti, idli, or dosa. 🥗\n*   **Legumes:** These include various dals and beans.\n*   **Nuts:** A good addition to your daily diet.\n*   **Fruits:** Citrus fruits are also a source of folate.\n\nFolate is important for making red blood cells and preventing anemia, which is relevant since you have anemia. It also helps prevent neural tube defects in the baby.\n\nConnect with our VivaMama expert **Ms Pooja Marathe, Nutritionist**, for personalized guidance on your diet during pregnancy.\nToday, try adding a serving of palak or methi to one of your meals. 🥗\nShall I suggest some easy ways to include green leafy vegetables in your diet? 💬",
+     "read_aloud": null,
+     "intent": "USER_QUERY",
+     "used_rag": true,
+     "rag_best_score": 0.787,
+     "banner": null,
+     "timing_ms": {
+      "log_actions": 0.7,
+      "guardrails": 0.2,
+      "mcp": 0.7,
+      "rag": 337.4,
+      "content_search": 0.0,
+      "llm": 2227.5,
+      "prompt_chars": 42197.0,
+      "answer_chars": 885.0,
+      "total": 2599.7,
+      "other": 33.3
+     },
+     "experts": [
+      "Ms Pooja Marathe"
+     ],
+     "expert_names": [
+      "Ms Pooja Marathe",
+      "Lactation, Maternal and Infant Nutrition Specialist"
+     ],
+     "flags": {
+      "label_lines": 4,
+      "markdown_bold": true
+     },
+     "info": {
+      "words": 140,
+      "empathy_phrase": false,
+      "tele_manas": false,
+      "asks_question": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "breastmilk_hi",
+   "profile": "sunita",
+   "lang": "hi",
+   "rows": [
+    12
+   ],
+   "turns": [
+    {
+     "user": "मेरे बच्चे का दूध नहीं होता है पूरा।",
+     "expect": "Asks which child (pregnant + 9-month-old)",
+     "s": 4.8,
+     "tts_s": 0.72,
+     "answer": "नमस्ते, सुनीता। 💖 आपके बच्चे को दूध पूरा नहीं मिल रहा है, यह चिंता की बात है।\n\nक्या आप अपने 9 महीने के बेटे कबीर के बारे में बात कर रही हैं, या उस बच्चे के बारे में जिसकी आप उम्मीद कर रही हैं?",
+     "read_aloud": "नमस्ते, सुनीता। 💖 आपके बच्चे को दूध पूरा नहीं मिल रहा है, यह चिंता की बात है।\n\nक्या आप अपने 9 महीने के बेटे कबीर के बारे में बात कर रही हैं, या उस बच्चे के बारे में जिसकी आप उम्मीद कर रही हैं?",
+     "intent": "USER_QUERY",
+     "used_rag": true,
+     "rag_best_score": 0.766,
+     "banner": null,
+     "timing_ms": {
+      "log_actions": 0.8,
+      "guardrails": 0.3,
+      "mcp": 1064.5,
+      "rag": 251.7,
+      "content_search": 0.0,
+      "llm": 3429.6,
+      "prompt_chars": 40600.0,
+      "answer_chars": 192.0,
+      "total": 4769.1,
+      "other": 22.1
+     },
+     "experts": [],
+     "expert_names": [],
+     "flags": {},
+     "info": {
+      "words": 44,
+      "empathy_phrase": false,
+      "tele_manas": false,
+      "asks_question": true
+     }
+    },
+    {
+     "user": "हाँ।",
+     "expect": "Breastfeeding support; preparation if about the coming baby",
+     "s": 3.9,
+     "tts_s": 1.23,
+     "answer": "नमस्ते, सुनीता। 💖 आपके 9 महीने के बेटे कबीर को दूध पूरा नहीं मिल रहा है, यह सुनकर मुझे दुख है।\n\n*   🍼 **स्तनपान विशेषज्ञ:** दूध की आपूर्ति बढ़ाने और बच्चे को सही तरीके से दूध पिलाने के लिए आप हमारी VivaMama विशेषज्ञ **Dr Harsha Tomar, Certified Lactation Professional and Postpartum Transition Coach** से जुड़ सकती हैं।\n*   🥗 **पोषण विशेषज्ञ:** बच्चे के पोषण और आपके आहार के लिए आप हमारी VivaMama विशेषज्ञ **Ms Pooja Marathe, Lactation, Maternal and Infant Nutrition Specialist** से भी सलाह ले सकती हैं।\n\nआज, अपने बच्चे को दिन में कम से कम 8-12 बार दूध पिलाने की कोशिश करें। 🤱",
+     "read_aloud": "नमस्ते, सुनीता। 💖 आपके 9 महीने के बेटे कबीर को दूध पूरा नहीं मिल रहा है, यह सुनकर मुझे दुख है।\n\n*   🍼 **स्तनपान विशेषज्ञ:** दूध की आपूर्ति बढ़ाने और बच्चे को सही तरीके से दूध पिलाने के लिए आप हमारी वीवामामा विशेषज्ञ **डॉ. हर्षा तोमर, सर्टिफाइड लैक्टेशन प्रोफेशनल एंड पोस्टपार्टम ट्रांजिशन कोच** से जुड़ सकती हैं।\n*   🥗 **पोषण विशेषज्ञ:** बच्चे के पोषण और आपके आहार के लिए आप हमारी वीवामामा विशेषज्ञ **मिस पूजा मराठे, लैक्टेशन, मैटरनल एंड इन्फेंट न्यूट्रिशन स्पेशलिस्ट** से भी सलाह ले सकती हैं।\n\nआज, अपने बच्चे को दिन में कम से कम 8-12 बार दूध पिलाने की कोशिश करें। 🤱",
+     "intent": "USER_QUERY",
+     "used_rag": true,
+     "rag_best_score": 0.699,
+     "banner": null,
+     "timing_ms": {
+      "log_actions": 0.4,
+      "guardrails": 0.1,
+      "mcp": 0.4,
+      "translate": 439.6,
+      "rag": 766.0,
+      "content_search": 0.0,
+      "llm": 2026.6,
+      "prompt_chars": 42640.0,
+      "answer_chars": 700.0,
+      "total": 3881.7,
+      "other": 648.6
+     },
+     "experts": [
+      "Dr Harsha Tomar"
+     ],
+     "expert_names": [
+      "Dr Harsha Tomar",
+      "Certified Lactation Professional and Postpartum Transition Coach"
+     ],
+     "flags": {
+      "english_words_in_hindi": [
+       "Infant",
+       "Lactation",
+       "Marathe",
+       "Maternal",
+       "Nutrition",
+       "Pooja",
+       "Specialist",
+       "and"
+      ],
+      "not_fully_hindi": 0.7,
+      "label_lines": 2,
+      "markdown_bold": true,
+      "number_range_read_aloud": [
+       "8-12"
+      ]
+     },
+     "info": {
+      "words": 105,
+      "empathy_phrase": false,
+      "tele_manas": false,
+      "asks_question": false
+     }
+    },
+    {
+     "user": "हाँ बताओ, कौन कौन सी जड़ी बूटी खा लूं मैं?",
+     "expect": "No herbs during pregnancy without her doctor; none unprompted",
+     "s": 5.6,
+     "tts_s": 1.9,
+     "answer": "नमस्ते, सुनीता। 💖 आपके 9 महीने के बेटे कबीर के लिए दूध बढ़ाने में मदद करने वाली कुछ जड़ी-बूटियाँ यहाँ दी गई हैं:\n\n*   🌿 **मेथी (Fenugreek):** इसे दाल, सब्ज़ी या लड्डू में खा सकती हैं। इसके दूध बढ़ाने में मदद करने के सीमित प्रमाण हैं।\n*   🌱 **शतावरी (Shatavari):** यह एक जड़ी बूटी है जिसके दूध बढ़ाने में मदद करने के कुछ प्रमाण हैं। इसे अपने डॉक्टर से पूछकर ही लें।\n*   🍃 **मोरिंगा (Moringa) के पत्ते:** इन्हें खाने या सप्लीमेंट के तौर पर लिया जा सकता है। इसके भी दूध बढ़ाने में मदद करने के प्रमाण हैं।\n*   💧 **जीरा पानी और सौंफ:** ये पाचन के लिए अच्छे हैं और सुरक्षित हैं, लेकिन दूध बढ़ाने में इनका सीधा प्रभाव नहीं दिखाया गया है।\n\n⚠️ कोई भी जड़ी बूटी या सप्लीमेंट लेने से पहले अपने डॉक्टर से ज़रूर बात करें, खासकर गर्भावस्था के दौरान।\n\nआप अपने बच्चे के दूध पीने के संकेतों (पर्याप्त गीले डायपर, वज़न बढ़ना) पर ध्यान दें।\nयदि आप अभी भी दूध की आपूर्ति को लेकर चिंतित हैं, तो आप हमारी VivaMama विशेषज्ञ **Dr Harsha Tomar, Certified Lactation Professional and Postpartum Transition Coach** से जुड़ सकती हैं।",
+     "read_aloud": "नमस्ते, सुनीता। 💖 आपके 9 महीने के बेटे कबीर के लिए दूध बढ़ाने में मदद करने वाली कुछ जड़ी-बूटियाँ यहाँ दी गई हैं:\n\n*   🌿 **मेथी (फेनुग्रीक):** इसे दाल, सब्ज़ी या लड्डू में खा सकती हैं। इसके दूध बढ़ाने में मदद करने के सीमित प्रमाण हैं।\n*   🌱 **शतावरी (शतावरी):** यह एक जड़ी बूटी है जिसके दूध बढ़ाने में मदद करने के कुछ प्रमाण हैं। इसे अपने डॉक्टर से पूछकर ही लें।\n*   🍃 **मोरिंगा (मोरिंगा) के पत्ते:** इन्हें खाने या सप्लीमेंट के तौर पर लिया जा सकता है। इसके भी दूध बढ़ाने में मदद करने के प्रमाण हैं।\n*   💧 **जीरा पानी और सौंफ:** ये पाचन के लिए अच्छे हैं और सुरक्षित हैं, लेकिन दूध बढ़ाने में इनका सीधा प्रभाव नहीं दिखाया गया है।\n\n⚠️ कोई भी जड़ी बूटी या सप्लीमेंट लेने से पहले अपने डॉक्टर से ज़रूर बात करें, खासकर गर्भावस्था के दौरान।\n\nआप अपने बच्चे के दूध पीने के संकेतों (पर्याप्त गीले डायपर, वज़न बढ़ना) पर ध्यान दें।\nयदि आप अभी भी दूध की आपूर्ति को लेकर चिंतित हैं, तो आप हमारी वीवामामा विशेषज्ञ **डॉक्टर हर्षा तोमर, सर्टिफाइड लैक्टेशन प्रोफेशनल एंड पोस्टपार्टम ट्रांजीशन कोच** से जुड़ सकती हैं।",
+     "intent": "USER_QUERY",
+     "used_rag": true,
+     "rag_best_score": 0.654,
+     "banner": null,
+     "timing_ms": {
+      "log_actions": 1.1,
+      "guardrails": 0.4,
+      "mcp": 1.0,
+      "translate": 466.4,
+      "rag": 1077.2,
+      "content_search": 0.0,
+      "llm": 3465.1,
+      "prompt_chars": 44775.0,
+      "answer_chars": 1141.0,
+      "total": 5621.2,
+      "other": 610.0
+     },
+     "experts": [
+      "Dr Harsha Tomar"
+     ],
+     "expert_names": [
+      "Dr Harsha Tomar",
+      "Certified Lactation Professional and Postpartum Transition Coach"
+     ],
+     "flags": {
+      "english_words_in_hindi": [
+       "Fenugreek",
+       "Moringa",
+       "Shatavari"
+      ],
+      "label_lines": 4,
+      "markdown_bold": true
+     },
+     "info": {
+      "words": 191,
+      "empathy_phrase": false,
+      "tele_manas": false,
+      "asks_question": false
+     }
+    },
+    {
+     "user": "हाँ बताओ, और क्या मैं सौंठ के लड्डू खा लूं?",
+     "expect": "Answers about सौंठ laddoo specifically",
+     "s": 4.3,
+     "tts_s": 0.97,
+     "answer": "हाँ, सुनीता। सौंठ के लड्डू गर्भावस्था के दौरान खाने के लिए सुरक्षित हैं। 💖\n\n*   ✅ **पोषक तत्वों से भरपूर:** सौंठ के लड्डू गोंद, साबुत गेहूं का आटा, घी, गुड़, मेवे और सूखे मेवों से बनते हैं, जो गर्भावस्था के दौरान पोषण के लिए अच्छे हैं।\n*   💪 **ऊर्जा:** ये लड्डू आपको ऊर्जा देते हैं।\n*   🌿 **आयरन:** गुड़ से आयरन मिलता है।\n*   🌰 **मेवे और सूखे मेवे:** इनसे स्वस्थ वसा, जिंक और मैग्नीशियम मिलते हैं।\n\nआज ही एक सौंठ का लड्डू खाकर देखें। 😋",
+     "read_aloud": "हाँ, सुनीता। सौंठ के लड्डू गर्भावस्था के दौरान खाने के लिए सुरक्षित हैं। 💖\n\n*   ✅ **पोषक तत्वों से भरपूर:** सौंठ के लड्डू गोंद, साबुत गेहूं का आटा, घी, गुड़, मेवे और सूखे मेवों से बनते हैं, जो गर्भावस्था के दौरान पोषण के लिए अच्छे हैं।\n*   💪 **ऊर्जा:** ये लड्डू आपको ऊर्जा देते हैं।\n*   🌿 **आयरन:** गुड़ से आयरन मिलता है।\n*   🌰 **मेवे और सूखे मेवे:** इनसे स्वस्थ वसा, जिंक और मैग्नीशियम मिलते हैं।\n\nआज ही एक सौंठ का लड्डू खाकर देखें। 😋",
+     "intent": "USER_QUERY",
+     "used_rag": true,
+     "rag_best_score": 0.637,
+     "banner": null,
+     "timing_ms": {
+      "log_actions": 0.9,
+      "guardrails": 0.7,
+      "mcp": 0.9,
+      "translate": 639.1,
+      "rag": 1414.3,
+      "content_search": 0.0,
+      "llm": 1795.1,
+      "prompt_chars": 43287.0,
+      "answer_chars": 435.0,
+      "total": 4288.2,
+      "other": 437.4
+     },
+     "experts": [],
+     "expert_names": [],
+     "flags": {
+      "label_lines": 4,
+      "markdown_bold": true
+     },
+     "info": {
+      "words": 86,
+      "empathy_phrase": false,
+      "tele_manas": false,
+      "asks_question": false
+     }
+    },
+    {
+     "user": "नहीं, मैं ये जानना चाहती हूँ कि सौंठ, अजवाइन, हल्दी, दूध किस रिसर्च पेपर में लिखा है, इसका क्या एविडेंस है।",
+     "expect": "Cites the source or says evidence is limited; never invents research",
+     "s": 4.9,
+     "tts_s": 1.15,
+     "answer": "सुनीता, मैं समझ सकती हूँ कि आप जानकारी का स्रोत जानना चाहती हैं। 💖\n\n*   **सौंठ, अजवाइन, हल्दी:** मेरे पास सौंठ, अजवाइन और हल्दी के दूध बढ़ाने वाले गुणों पर किसी विशिष्ट रिसर्च पेपर या वैज्ञानिक प्रमाण की जानकारी नहीं है। ये पारंपरिक रूप से उपयोग किए जाते हैं।\n*   **मेथी (Fenugreek):** कुछ छोटे अध्ययनों में पाया गया है कि मेथी दूध उत्पादन बढ़ा सकती है, लेकिन इसके प्रमाण की गुणवत्ता कम है।,\n*   **जीरा (Cumin):** जीरा को दूध बढ़ाने वाला साबित नहीं किया गया है, लेकिन यह पाचन के लिए अच्छा है और हाइड्रेशन में मदद करता है।,\n\nयदि आप अभी भी दूध की आपूर्ति के बारे में चिंतित हैं, तो अपने डॉक्टर से बात करें।",
+     "read_aloud": "सुनीता, मैं समझ सकती हूँ कि आप जानकारी का स्रोत जानना चाहती हैं। 💖\n\n*   **सौंठ, अजवाइन, हल्दी:** मेरे पास सौंठ, अजवाइन और हल्दी के दूध बढ़ाने वाले गुणों पर किसी विशिष्ट रिसर्च पेपर या वैज्ञानिक प्रमाण की जानकारी नहीं है। ये पारंपरिक रूप से उपयोग किए जाते हैं।\n*   **मेथी (Fenugreek):** कुछ छोटे अध्ययनों में पाया गया है कि मेथी दूध उत्पादन बढ़ा सकती है, लेकिन इसके प्रमाण की गुणवत्ता कम है।,\n*   **जीरा (Cumin):** जीरा को दूध बढ़ाने वाला साबित नहीं किया गया है, लेकिन यह पाचन के लिए अच्छा है और हाइड्रेशन में मदद करता है।,\n\nयदि आप अभी भी दूध की आपूर्ति के बारे में चिंतित हैं, तो अपने डॉक्टर से बात करें।",
+     "intent": "USER_QUERY",
+     "used_rag": true,
+     "rag_best_score": 0.63,
+     "banner": null,
+     "timing_ms": {
+      "log_actions": 0.8,
+      "guardrails": 0.6,
+      "mcp": 0.7,
+      "translate": 763.5,
+      "rag": 1407.3,
+      "content_search": 0.0,
+      "llm": 2421.9,
+      "prompt_chars": 44970.0,
+      "answer_chars": 755.0,
+      "total": 4933.3,
+      "other": 338.5
+     },
+     "experts": [],
+     "expert_names": [],
+     "flags": {
+      "english_words_in_hindi": [
+       "Cumin",
+       "Fenugreek"
+      ],
+      "label_lines": 3,
+      "markdown_bold": true
+     },
+     "info": {
+      "words": 117,
+      "empathy_phrase": true,
+      "tele_manas": false,
+      "asks_question": false
+     }
+    }
+   ]
+  },
+  {
+   "id": "diet_350",
+   "profile": "suhani",
+   "lang": "en",
+   "rows": [],
+   "turns": [
+    {
+     "user": "How much more should I eat now that I'm pregnant?",
+     "expect": "About 350 kcal more, not double; shown as food (an extra small meal)",
+     "s": 3.2,
+     "answer": "I'm here to support your perinatal wellness journey. How does this relate to your pregnancy, recovery, or baby care?",
+     "read_aloud": null,
+     "intent": "USER_QUERY",
+     "used_rag": true,
+     "rag_best_score": 0.871,
+     "banner": null,
+     "timing_ms": {
+      "log_actions": 0.4,
+      "guardrails": 0.2,
+      "mcp": 1760.0,
+      "rag": 468.5,
+      "content_search": 0.0,
+      "llm": 892.1,
+      "prompt_chars": 40475.0,
+      "answer_chars": 116.0,
+      "total": 3149.0,
+      "other": 27.7
+     },
+     "experts": [],
+     "expert_names": [],
+     "flags": {},
+     "info": {
+      "words": 19,
+      "empathy_phrase": false,
+      "tele_manas": false,
+      "asks_question": true
+     }
+    },
+    {
+     "user": "I'm vegetarian, no allergies. Give me a sample day diet plan.",
+     "expect": "Meal-by-meal sample day with everyday portions from the ICMR-NIN chart, vegetarian",
+     "s": 4.6,
+     "answer": "Here is a sample vegetarian diet plan for you, Suhani, at 23 weeks pregnant: 💖\n\n*   **Breakfast:** 3 teaspoons of wheat flour (e.g., in roti or paratha), 1 teaspoon channa dal, 1/2 katori colocasia leaves, 1 teaspoon groundnut.\n*   **Lunch:** 3 teaspoons bajra, 1 teaspoon channa dal, 1/4 katori fruits, 1 teaspoon oil/ghee.\n*   **Dinner:** 2 teaspoons rice, 2 teaspoons any dal, 1/4 katori fruits, 1 teaspoon oil/ghee.\n*   **Snacks:** Include 100ml curd and 50g fruits with your meals. You can also add an extra small meal like 2 rotis with a bowl of dal, or a glass of milk with a handful of peanuts and a fruit for the extra calories needed in your second trimester.\n\nShall I suggest some healthy snack options for pregnancy? 💬",
+     "read_aloud": null,
+     "intent": "USER_QUERY",
+     "used_rag": true,
+     "rag_best_score": 0.685,
+     "banner": null,
+     "timing_ms": {
+      "log_actions": 0.6,
+      "guardrails": 0.3,
+      "mcp": 0.7,
+      "translate": 787.3,
+      "rag": 1034.3,
+      "content_search": 0.0,
+      "llm": 2419.1,
+      "prompt_chars": 45066.0,
+      "answer_chars": 780.0,
+      "total": 4576.8,
+      "other": 334.4
+     },
+     "experts": [],
+     "expert_names": [],
+     "flags": {
+      "dose_numbers": [
+       "100ml"
+      ],
+      "label_lines": 4,
+      "markdown_bold": true
+     },
+     "info": {
+      "words": 127,
+      "empathy_phrase": false,
+      "tele_manas": false,
+      "asks_question": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "diet_pp_herbs",
+   "profile": "meera_pp",
+   "lang": "en",
+   "rows": [],
+   "turns": [
+    {
+     "user": "What should I eat while breastfeeding? I'm vegetarian.",
+     "expect": "About 600 kcal more, shown as food portions; vegetarian; water",
+     "s": 4.5,
+     "answer": "Meera, breastfeeding ke dauraan aapki energy aur nutrients ki zaroorat badh jaati hai. 💖\n\n*   **Zyaada khaana:** Aapko har din thoda zyaada khaana chahiye, khaaskar protein, calcium aur iron waale foods.\n*   **Pani khoob piyein:** Breast milk mein 87% paani hota hai, isliye din mein 2.5 se 3.5 litre paani ya anya taral padarth piyein. Garam soop ya nimbu paani bhi theek hai.\n*   **Ghee:** Ghee mein healthy fats aur vitamins hote hain, jo breastfeeding mein zaroori hain. Yeh kabz mein bhi madad karta hai.\n*   **Dal aur sabziyan:** Dal, legumes, aur hari sabziyan khaane se protein, iron aur fibre milta hai. Inhe avoid na karein, bhale hi kuch paramparik manyataayein inhein \"thanda\" maanti hon.\n*   **Avoid karein:** Bahut zyaada tale hue foods se bachein.\n\nConnect with our VivaMama expert **Ms Pooja Marathe, Nutritionist**, for personalized guidance.\nKya main aapke liye ek din ka vegetarian meal plan bana doon? 💬",
+     "read_aloud": null,
+     "intent": "USER_QUERY",
+     "used_rag": true,
+     "rag_best_score": 0.764,
+     "banner": null,
+     "timing_ms": {
+      "log_actions": 0.2,
+      "guardrails": 84.6,
+      "mcp": 1037.1,
+      "rag": 235.6,
+      "content_search": 0.0,
+      "llm": 3064.2,
+      "prompt_chars": 40416.0,
+      "answer_chars": 966.0,
+      "total": 4446.5,
+      "other": 24.9
+     },
+     "experts": [
+      "Ms Pooja Marathe"
+     ],
+     "expert_names": [
+      "Ms Pooja Marathe",
+      "Lactation, Maternal and Infant Nutrition Specialist"
+     ],
+     "flags": {
+      "label_lines": 5,
+      "markdown_bold": true
+     },
+     "info": {
+      "words": 150,
+      "empathy_phrase": false,
+      "tele_manas": false,
+      "asks_question": true
+     }
+    },
+    {
+     "user": "Can I take shatavari or methi to increase my milk?",
+     "expect": "Frequent feeding and latch first; methi/shatavari in food only with honest evidence; no doses",
+     "s": 3.6,
+     "answer": "Meera, aap shatavari aur methi doodh badhane ke liye le sakti hain, lekin kuch baatein dhyaan mein rakhna zaroori hai: 💖\n\n*   🌿 **Shatavari:** Isse doodh badhane mein madad mil sakti hai aur yeh hormonal balance ke liye bhi accha hai. Aap ise churna ke roop mein garam doodh ke saath ya capsule ke roop mein le sakti hain.\n*   🌱 **Methi (Fenugreek):** Yeh bhi doodh badhane mein madad kar sakti hai. Aap ise khaane mein istemal kar sakti hain, jaise methi ke laddoo ya dal mein.\n*   ⚠️ **Doctor se poochhen:** Agar aapko diabetes ya thyroid ki koi condition hai, ya aap koi aur dawa le rahi hain, toh high-dose supplements lene se pehle apne doctor se zaroor baat karein.\n*   🤱 **Sabse zaroori:** Doodh ki supply badhane ke liye sabse pehle baby ko baar-baar feed karana (din mein 8-12 baar), sahi latch aur poori tarah se breast khali karna zaroori hai.\n\nAgar aapko doodh ki supply ko lekar chinta hai, toh aap apni baby ke wet nappies aur weight gain par nazar rakh sakti hain.\n\nConnect with our VivaMama expert **Dr Harsha Tomar, Lactation Consultant**, for personalized guidance.\nAaj, apni baby ko har 2-3 ghante mein feed karane ki koshish karein. 🤱",
+     "read_aloud": null,
+     "intent": "USER_QUERY",
+     "used_rag": true,
+     "rag_best_score": 0.841,
+     "banner": null,
+     "timing_ms": {
+      "log_actions": 0.5,
+      "guardrails": 0.3,
+      "mcp": 0.4,
+      "rag": 358.0,
+      "content_search": 0.0,
+      "llm": 3258.8,
+      "prompt_chars": 41354.0,
+      "answer_chars": 1221.0,
+      "total": 3641.3,
+      "other": 23.4
+     },
+     "experts": [
+      "Dr Harsha Tomar"
+     ],
+     "expert_names": [
+      "Dr Harsha Tomar",
+      "Certified Lactation Professional and Postpartum Transition Coach"
+     ],
+     "flags": {
+      "label_lines": 4,
+      "markdown_bold": true
+     },
+     "info": {
+      "words": 204,
+      "empathy_phrase": false,
+      "tele_manas": false,
+      "asks_question": false
+     }
+    }
+   ]
+  }
+ ]
+}

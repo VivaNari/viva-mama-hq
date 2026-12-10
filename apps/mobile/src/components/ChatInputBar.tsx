@@ -176,13 +176,15 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
         (isNumberMode && !!validationError) ||
         (showAttach && attachments!.blocking) ||
         (!hasText && !(showAttach && attachments!.hasReady));
-    // One button at a time, as in WhatsApp: the mic on an empty box, send once there is
-    // something to send. A picked file counts, or a file with no words could never leave.
+    // Send once there is something to send. A picked file counts, or a file with no words
+    // could never leave.
     const hasContent = hasText || (showAttach && (attachments!.hasReady || attachments!.blocking));
-    // Dictation types into the box as she speaks, so the mic stays to let her stop it.
-    const showMicButton = showMic && (isListening || !hasContent);
+    // The mic stays next to send (tracker 12.2): tapping it again adds to what she said.
+    const showMicButton = showMic;
     // Without a mic (guided check-ins, numbers, dates) send is the only way to answer.
     const showSendButton = !showMic || hasContent;
+    // To say it again from the start (tracker 12.2): clear the box, then the mic.
+    const showClear = showMic && hasText && !isListening && !isLoading;
     const triggers = inputMode === 'text' ? renderTriggers?.(hasContent) : null;
     const placeholder = isListening
         ? t('chat.voice.listening')
@@ -228,6 +230,7 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
                             styles.input,
                             globalStyles.fontSemiBold,
                             hasError && styles.inputError,
+                            showClear && styles.inputWithClear,
                         ]}
                         multiline
                         numberOfLines={5}
@@ -245,6 +248,17 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
                         keyboardType={isNumberMode ? 'decimal-pad' : 'default'}
                         accessibilityLabel={placeholder}
                     />
+                    {showClear && (
+                        <TouchableOpacity
+                            style={styles.clearButton}
+                            onPress={() => onInputChange('')}
+                            hitSlop={8}
+                            accessibilityRole="button"
+                            accessibilityLabel={t('chat.voice.clearA11y')}
+                        >
+                            <MaterialDesignIcons name="close-circle" size={18} color={colors.gray} />
+                        </TouchableOpacity>
+                    )}
                 </TouchableOpacity>
 
                 {showMicButton && (
@@ -302,6 +316,13 @@ const styles = StyleSheet.create({
 
     inputWrapper: {
         flex: 1,
+        justifyContent: 'center',
+    },
+
+    clearButton: {
+        position: 'absolute',
+        right: 10,
+        top: 13,
     },
 
     input: {
@@ -312,6 +333,10 @@ const styles = StyleSheet.create({
         fontSize: 16,
         color: colors.black,
         minHeight: 44,
+    },
+
+    inputWithClear: {
+        paddingRight: 36,
     },
 
     inputError: {

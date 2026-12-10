@@ -79,6 +79,8 @@ export interface IAiMessage {
   suggestedExperts?: ISuggestedExpert[];
   /** Article/video cards under the bubble (max 2). Empty or absent means none. */
   suggestedContents?: ISuggestedContent[];
+  /** Show "Request a call with a VivaMama counsellor" under the bubble. */
+  suggestCounsellor?: boolean;
   /** Logs Viva read from her message, waiting for Yes / No. Absent means no card. */
   pendingLogs?: IPendingLog[];
   /** The clientMessageId of the turn this answers. */
@@ -174,6 +176,7 @@ export interface ISSEMessageData {
   conversationId?: string;
   suggestedExperts?: ISuggestedExpert[];
   suggestedContents?: ISuggestedContent[];
+  suggestCounsellor?: boolean;
   pendingLogs?: IPendingLog[];
   /** She answered an earlier card by typing yes/no: its items as they now stand. */
   updatedPendingLogs?: { messageId: string; pendingLogs: IPendingLog[] };

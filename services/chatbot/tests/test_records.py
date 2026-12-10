@@ -229,7 +229,7 @@ class TestAnalyzeRecord(unittest.TestCase):
         self.assertEqual(res.verdict, "ANALYZED")
         self.assertEqual(res.report_date, "2026-06-12")
         self.assertEqual(res.title, "Complete Blood Count")
-        self.assertEqual(res.severity, "HIGH")
+        self.assertEqual(res.severity, "MEDIUM")  # Test Readings: below 8.0 after delivery / stage unknown
         self.assertIn("This record shows", res.summary_markdown)
         self.assertIn("Haemoglobin: 6.5 g/dL", res.digest)
         self.assertIn("filed as her own record", calls["hint"])

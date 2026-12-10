@@ -234,11 +234,11 @@
     "noProgressYet": "Complete a weekly check-in to start tracking your progress."
   },
   "careManager": {
-    "title": "Need Help on Call? Talk to your Perinatal Counsellor",
-    "intro": "Your certified perinatal counsellor, is here to support you with breastfeeding, nutrition, early baby care, and your own wellbeing - your first point of support whenever you need it. When something needs a specialist, she'll connect you with the right expert for you",
+    "title": "Need Help on Call? Talk to your VivaMama Counsellor",
+    "intro": "Your certified VivaMama counsellor is here to support you with breastfeeding, nutrition, early baby care, and your own wellbeing - your first point of support whenever you need it. When something needs a specialist, she'll connect you with the right expert for you",
     "requestCallback": "Request a Call back",
     "callbackRegistered": "Your request has been registered and you will receive a call back on {{date}}!",
-    "requestCallTitle": "Request a call with your Perinatal Counsellor",
+    "requestCallTitle": "Request a call with your VivaMama Counsellor",
     "hours": "Mon - Fri - 10AM - 5PM",
     "requestShort": "Request",
     "requestWithCredit": "Request ({{count}} credits)",
@@ -380,13 +380,13 @@
     "checkinDaysLeft": "{{days}} days left to complete it",
     "logMood": "Log your Mood",
     "seeProgress": "See Progress",
-    "careManagerDisclaimer": "Your Perinatal Counsellor is a certified perinatal professional. She does not diagnose conditions or prescribe medication — for those, please consult a qualified healthcare professional.",
+    "careManagerDisclaimer": "Your VivaMama Counsellor is a certified perinatal professional. She does not diagnose conditions or prescribe medication — for those, please consult a qualified healthcare professional.",
     "connectHealthcare": "Connect with a healthcare professional",
     "consultationDisclaimer": "The consultation will be conducted by an independent healthcare professional. Any clinical advice, diagnosis, or treatment is provided by them, not by VivaMama. Please share relevant information clearly during the consultation.",
     "seeAllExperts": "See all experts",
     "floatingMenuTitle": "Connect with Care",
     "floatingMenuSubtitle": "Select how you would like to connect with our care team.",
-    "floatingMenuCounsellor": "Talk to your Perinatal Counsellor",
+    "floatingMenuCounsellor": "Talk to your VivaMama Counsellor",
     "floatingMenuCounsellorDesc": "Get support with breastfeeding, nutrition, recovery and wellbeing.",
     "floatingMenuBrowse": "Browse Experts & Specialists",
     "floatingMenuBrowseDesc": "Consult clinical experts, gynecologists, and pediatricians.",
@@ -406,7 +406,7 @@
   },
   "consultation": {
     "upcoming": "You have an upcoming consultation with {{who}}: {{name}} on {{date}}",
-    "careManager": "Perinatal Counsellor",
+    "careManager": "VivaMama Counsellor",
     "expert": "Expert",
     "slots": {
       "title": "Preferred time",
@@ -516,6 +516,9 @@
     "selectedToSubmit": "{{count}} selected, click to submit",
     "invalidDob": "Invalid date of birth",
     "minAge": "You must be at least {{years}} years old.",
+    "invalidPregnancyDate": "Please check this date",
+    "lmpDateRange": "Your last period should be between 2 and 40 weeks ago.",
+    "dueDateRange": "Your due date can be at most 38 weeks from today.",
     "refreshed": "Refreshed",
     "chatReloaded": "Chat reloaded successfully",
     "refreshFailed": "Refresh Failed",
@@ -536,6 +539,7 @@
     "chatWithViva": "Chat with Viva AI",
     "connectWithExpert": "Connect with {{name}}",
     "suggestedReading": "Read more in the app",
+    "requestCounsellorCall": "Request a call with a VivaMama counsellor",
     "premium": "Premium",
     "suggestedLockedA11y": "{{title}}, premium. Opens subscription options",
     "selectAiModel": "Select AI Model",
@@ -556,6 +560,7 @@
     "voice": {
       "micA11y": "Speak your message",
       "stopMicA11y": "Stop listening",
+      "clearA11y": "Clear the text",
       "listening": "Listening… speak now",
       "playA11y": "Read this reply aloud",
       "stopA11y": "Stop reading",
@@ -727,7 +732,7 @@
       "f7": "Specialist consultations based on need",
       "f8": "A community of mothers",
       "f9": "Doctor verified articles and picks",
-      "f10": "Your certified perinatal counsellor"
+      "f10": "Your certified VivaMama counsellor"
     },
     "featureCaptions": {
       "f1": "Ask anything about your recovery or your baby and get medically verified answers instantly. No searching online, no asking around.",
@@ -793,7 +798,7 @@
         "locked": "Subscribe to write longer posts in the community."
       },
       "careManager": {
-        "title": "Talk to a perinatal counsellor",
+        "title": "Talk to a VivaMama counsellor",
         "quota": "You've used all your counsellor callbacks for this plan.",
         "locked": "Counsellor callbacks are included with a subscription.",
         "nocredits": "Your plan doesn't include counsellor callbacks. Book one at the per-session fee, or switch to Viva Signature to have them included."
@@ -1032,7 +1037,7 @@
     "haltedNotice": "We couldn't take the last payment. Your access continues for now — please check your payment method.",
     "creditsTitle": "Consultation credits",
     "creditsExpert": "Expert sessions",
-    "creditsCareManager": "Perinatal Counsellor sessions",
+    "creditsCareManager": "VivaMama Counsellor sessions",
     "seePlans": "See plans",
     "cancelAction": "Cancel subscription",
     "cancelTitle": "Cancel your subscription?",

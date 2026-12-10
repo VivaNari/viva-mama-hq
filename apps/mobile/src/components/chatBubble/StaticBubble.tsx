@@ -17,6 +17,7 @@ import {
 } from '../../utils/messageHelpers';
 import { bubbleStyles } from './styles';
 import { ConnectExpertButton } from './ConnectExpertButton';
+import { CounsellorCallButton } from './CounsellorCallButton';
 import { SuggestedContentCards } from './SuggestedContentCards';
 import { LogProposalCard } from './LogProposalCard';
 import { MarkdownText } from './MarkdownText';
@@ -343,6 +344,10 @@ export const StaticBubble: React.FC<StaticBubbleProps> = ({
                         suggestedExperts={message.suggestedExperts}
                         onConnectExpert={onConnectExpert}
                     />
+                )}
+
+                {isAi && (
+                    <CounsellorCallButton suggestCounsellor={message.suggestCounsellor} />
                 )}
 
                 {isAi && (

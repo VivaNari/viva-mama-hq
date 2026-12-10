@@ -205,3 +205,11 @@ jest.mock('expo-speech-recognition', () => {
     __emit: (name, event) => listeners[name] && listeners[name](event),
   };
 });
+
+// Native payment sheet. Ships untranspiled ESM, and every chat bubble now reaches it
+// through the counsellor call button (useCareManagerBooking). No test may open a real
+// checkout, so one stub for all suites.
+jest.mock('react-native-razorpay', () => ({
+  __esModule: true,
+  default: { open: jest.fn(() => Promise.reject(new Error('Razorpay is not available in tests'))) },
+}));

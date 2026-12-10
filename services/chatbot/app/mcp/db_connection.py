@@ -193,6 +193,18 @@ def get_expert_categories_collection() -> Collection:
     return db["expert_categories"]
 
 
+def get_care_managers_collection() -> Collection:
+    """
+    Get the 'care_managers' collection: the VivaMama counsellor(s) she can request a
+    call with. Schema reference: src/models/schema/care-manager.schema.ts
+
+    Key field used by chatbot:
+    - remuneration: fee per call in rupees
+    """
+    db = get_database()
+    return db["care_managers"]
+
+
 def get_products_collection() -> Collection:
     """
     Get the 'products' collection.

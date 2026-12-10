@@ -108,6 +108,8 @@ export interface IMessage {
     } | null;
     suggestedExperts?: ISuggestedExpert[];
     suggestedContents?: ISuggestedContent[];
+    /** Show "Request a call with a VivaMama counsellor" under this answer. */
+    suggestCounsellor?: boolean;
     pendingLogs?: IPendingLog[];
     createdAt: Date;
     updatedAt: Date;
@@ -407,6 +409,12 @@ export type AILLMResponse = {
     suggestedExperts?: ISuggestedExpert[];
     /** Article/video cards under the answer (max 2, max 1 locked). Empty means none. */
     suggestedContents?: ISuggestedContent[];
+    /**
+     * Drives the "Request a call with a VivaMama counsellor" button, which opens the
+     * same booking sheet as the chat's Experts chip. Set by the chatbot when the answer
+     * offers the counsellor (mental health, client review row 9).
+     */
+    suggestCounsellor?: boolean;
     /** Drives the "Save this log?" card in the chat bubble. Empty means no card. */
     pendingLogs?: IPendingLog[];
     /**

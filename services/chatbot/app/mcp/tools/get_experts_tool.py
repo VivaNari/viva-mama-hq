@@ -24,6 +24,7 @@ from typing import Any, Dict, List, Optional
 
 from app.experts.formatting import format_experts_for_prompt
 from app.mcp.db_connection import (
+    get_care_managers_collection,
     get_expert_categories_collection,
     get_experts_collection,
     get_users_collection,
@@ -167,6 +168,31 @@ def _name_variants(expert: Dict[str, Any]) -> List[str]:
     return variants
 
 
+def _fee(doc: Dict[str, Any]) -> Optional[int]:
+    try:
+        fee = float(doc.get("remuneration"))
+    except (TypeError, ValueError):
+        return None
+    return int(round(fee)) if fee > 0 else None
+
+
+def get_counsellor() -> Dict[str, Any]:
+    """
+    The VivaMama counsellor's live fee: {"fee": 99}, or {"fee": None} when it cannot be
+    read. Same document and field the app's "Request a call" sheet charges.
+    """
+    from app.settings import settings
+
+    try:
+        doc = get_care_managers_collection().find_one(
+            {"_id": ObjectId(settings.care_manager_id)}, {"remuneration": 1}
+        )
+    except Exception as e:
+        logger.warning(f"Counsellor fee lookup failed ({e})")
+        doc = None
+    return {"fee": _fee(doc or {})}
+
+
 def get_all_experts(user_id: Optional[str] = None) -> Dict[str, Any]:
     """
     Fetch the active experts this user is allowed to be recommended.
@@ -225,6 +251,9 @@ def get_all_experts(user_id: Optional[str] = None) -> Dict[str, Any]:
                 "years_of_experience": e.get("yearsOfExperience"),
                 "category_name": category_names.get(str(e.get("category")), ""),
                 "name_variants": _name_variants(e),
+                # Rupees per online consultation, the same field the payment service
+                # charges; None for in-person-only experts (no online booking).
+                "fee": _fee(e),
             }
             for e in experts
         ]
@@ -234,6 +263,7 @@ def get_all_experts(user_id: Optional[str] = None) -> Dict[str, Any]:
             "experts": expert_list,
             "count": len(expert_list),
             "filtered_by_referral": filtered_by_referral,
+            "counsellor": get_counsellor(),
         }
     except Exception as e:
         logger.error(f"Error fetching experts: {str(e)}")

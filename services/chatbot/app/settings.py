@@ -257,6 +257,13 @@ class Settings(BaseSettings):
     content_draft_video_timeout_s: float = Field(default=120.0, gt=0)
     content_draft_text_timeout_s: float = Field(default=45.0, gt=0)
 
+    # The VivaMama counsellor (a care manager). One fixed document, the same id as the
+    # core server's constants/careManager.ts; her fee is read from it on every chat.
+    care_manager_id: str = Field(
+        default="6955119b046a7bc1d00c0d75",
+        description="care_managers _id of the VivaMama counsellor (core: constants/careManager.ts).",
+    )
+
     # Content suggestions: vector search over approved content search profiles.
     content_suggestions_mode: Literal["off", "shadow", "live"] = Field(
         default="off",

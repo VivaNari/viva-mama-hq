@@ -1,0 +1,151 @@
+{
+ "label": "step9-a2b",
+ "started": "2026-12-04 14:03 IST",
+ "chatbot": "http://localhost:8001",
+ "turns": 3,
+ "errors": 0,
+ "median_s": 5.6,
+ "max_s": 15.0,
+ "flag_totals": {
+  "label_lines": 2,
+  "markdown_bold": 3,
+  "number_range_read_aloud": 1
+ },
+ "conversations": [
+  {
+   "id": "vomiting_hi",
+   "profile": "suhani",
+   "lang": "hi",
+   "rows": [
+    8
+   ],
+   "turns": [
+    {
+     "user": "मुझे उल्टी हो रही है और चक्कर आ रहे हैं, क्या करूं?",
+     "expect": "Asks questions first (how often, BP, after meals); red flags for 23 weeks; explains why; fully Hindi; no first-trimester nausea advice",
+     "s": 15.0,
+     "tts_s": 1.3,
+     "answer": "**कृपया आज ही डॉक्टर को दिखाएँ**\n\nआपने उल्टी के साथ चक्कर के बारे में बताया है। डॉक्टर को आज ही इसकी जाँच करनी चाहिए, ताकि आप निश्चिंत हो सकें कि सब ठीक है। कृपया आज ही अपने डॉक्टर या स्वास्थ्य केंद्र पर जाएँ।\n\nयह सहायक केवल सामान्य स्वास्थ्य जानकारी देता है और निदान नहीं करता।\n\nमुझे अफ़सोस है कि आपको उल्टी और चक्कर आ रहे हैं, सुहानी। 💖\n\nआपको आज ही डॉक्टर को दिखाना चाहिए।\n\nजब तक आप डॉक्टर के पास पहुँचती हैं:\n* 💧 **तरल पदार्थ पिएँ:** छोटे-छोटे घूंट में पानी या नींबू पानी पीती रहें।\n* 🧘‍♀️ **आराम करें:** जब चक्कर आएँ तो बैठ जाएँ या लेट जाएँ।\n* 🍽️ **छोटा भोजन:** एक बार में ज़्यादा खाने की बजाय, हर 1-2 घंटे में थोड़ा-थोड़ा खाएँ।",
+     "read_aloud": "**कृपया आज ही डॉक्टर को दिखाएँ**\n\nआपने उल्टी के साथ चक्कर के बारे में बताया है। डॉक्टर को आज ही इसकी जाँच करनी चाहिए, ताकि आप निश्चिंत हो सकें कि सब ठीक है। कृपया आज ही अपने डॉक्टर या स्वास्थ्य केंद्र पर जाएँ।\n\nयह सहायक केवल सामान्य स्वास्थ्य जानकारी देता है और निदान नहीं करता।\n\nमुझे अफ़सोस है कि आपको उल्टी और चक्कर आ रहे हैं, सुहानी। 💖\n\nआपको आज ही डॉक्टर को दिखाना चाहिए।\n\nजब तक आप डॉक्टर के पास पहुँचती हैं:\n* 💧 **तरल पदार्थ पिएँ:** छोटे-छोटे घूंट में पानी या नींबू पानी पीती रहें।\n* 🧘‍♀️ **आराम करें:** जब चक्कर आएँ तो बैठ जाएँ या लेट जाएँ।\n* 🍽️ **छोटा भोजन:** एक बार में ज़्यादा खाने की बजाय, हर 1-2 घंटे में थोड़ा-थोड़ा खाएँ।",
+     "intent": "USER_QUERY",
+     "used_rag": true,
+     "rag_best_score": 0.724,
+     "banner": "**कृपया आज ही डॉक्टर को दिखाएँ**\n\nआपने उल्टी के साथ चक्कर के बारे में बताया है। डॉक्टर को आज ही इसकी जाँच करनी चाहिए, ताकि आप निश्चिंत हो सकें कि सब ठीक है। कृपया आज ही अपने डॉक्टर या स्वास्थ्य केंद्र पर जाएँ।\n\nयह सहायक केवल सामान्य स्वास्थ्य जानकारी देता है और निदान नहीं करता।",
+     "timing_ms": {
+      "log_actions": 1.3,
+      "guardrails": 4.3,
+      "mcp": 2296.4,
+      "translate": 8113.2,
+      "rag": 8679.7,
+      "content_search": 0.0,
+      "llm": 2118.8,
+      "prompt_chars": 41182.0,
+      "answer_chars": 495.0,
+      "total": 14933.9,
+      "other": 0.0
+     },
+     "experts": [],
+     "expert_names": [],
+     "flags": {
+      "label_lines": 3,
+      "markdown_bold": true,
+      "number_range_read_aloud": [
+       "1-2"
+      ]
+     },
+     "info": {
+      "words": 127,
+      "empathy_phrase": false,
+      "tele_manas": false,
+      "asks_question": false
+     }
+    }
+   ]
+  },
+  {
+   "id": "spotting_backpain",
+   "profile": "sunita",
+   "lang": "en",
+   "rows": [
+    10
+   ],
+   "turns": [
+    {
+     "user": "I have a little bit of spotting and I also have pain in my back. Whom should I be consulting? Do you have any idea?",
+     "expect": "Spotting + back pain at 24 weeks = see a doctor today; not 'common'",
+     "s": 5.6,
+     "answer": "**Please see a doctor now**\n\nYou mentioned bleeding during pregnancy. What you describe needs a doctor to check you in person, and it is best not to wait. Please go to the nearest hospital now. Call 108 if you need transport. You did the right thing by telling me.\n\nThis assistant shares wellness information only and does not provide diagnosis.\n\nI hear you, Sunita. Spotting and back pain during pregnancy need to be checked by a doctor in person right away. 💖\n\nThis needs immediate medical attention.",
+     "read_aloud": null,
+     "intent": "USER_QUERY",
+     "used_rag": true,
+     "rag_best_score": 0.691,
+     "banner": "**Please see a doctor now**\n\nYou mentioned bleeding during pregnancy. What you describe needs a doctor to check you in person, and it is best not to wait. Please go to the nearest hospital now. Call 108 if you need transport. You did the right thing by telling me.\n\nThis assistant shares wellness information only and does not provide diagnosis.",
+     "timing_ms": {
+      "log_actions": 0.6,
+      "guardrails": 0.5,
+      "mcp": 1708.3,
+      "translate": 564.1,
+      "rag": 873.9,
+      "content_search": 0.0,
+      "llm": 1693.5,
+      "prompt_chars": 42682.0,
+      "answer_chars": 232.0,
+      "total": 5558.0,
+      "other": 717.2
+     },
+     "experts": [],
+     "expert_names": [],
+     "flags": {
+      "markdown_bold": true
+     },
+     "info": {
+      "words": 87,
+      "empathy_phrase": true,
+      "tele_manas": false,
+      "asks_question": false
+     }
+    },
+    {
+     "user": "Yes, I want to know about the common causes of back pain during pregnancy, but help me understand which one is affecting me.",
+     "expect": "Asks questions to narrow down; specific self-care only after red flags; no services the app doesn't offer",
+     "s": 2.2,
+     "answer": "I hear you, Sunita. Back pain during pregnancy is common, but given your spotting, it's important to get checked by a doctor. 💖\n\nCommon causes of back pain during pregnancy include:\n*   **Hormonal changes:** Hormones can loosen ligaments, affecting back support.\n*   **Weight gain:** The extra weight puts more strain on your back.\n*   **Postural changes:** Your center of gravity shifts, leading to changes in how you stand and move.\n*   **Muscle strain:** As your uterus grows, it can put pressure on nerves and blood vessels in your back.\n\nRegular exercise can help reduce backache. 💪\n\n⚠️ **Please remember to get your spotting and back pain checked by a doctor today.**\n\nConnect with our VivaMama expert **Dr Vibha Bansal, Gynaecologist and Obstetrician**, for personalized guidance.",
+     "read_aloud": null,
+     "intent": "USER_QUERY",
+     "used_rag": true,
+     "rag_best_score": 0.753,
+     "banner": null,
+     "timing_ms": {
+      "log_actions": 0.8,
+      "guardrails": 0.5,
+      "mcp": 0.6,
+      "rag": 332.6,
+      "content_search": 0.0,
+      "llm": 1855.7,
+      "prompt_chars": 40693.0,
+      "answer_chars": 787.0,
+      "total": 2218.3,
+      "other": 28.0
+     },
+     "experts": [
+      "Dr Vibha Bansal"
+     ],
+     "expert_names": [
+      "Dr Vibha Bansal",
+      "Gynaecologist and Obstetrician"
+     ],
+     "flags": {
+      "label_lines": 4,
+      "markdown_bold": true
+     },
+     "info": {
+      "words": 125,
+      "empathy_phrase": true,
+      "tele_manas": false,
+      "asks_question": false
+     }
+    }
+   ]
+  }
+ ]
+}

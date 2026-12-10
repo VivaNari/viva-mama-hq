@@ -78,23 +78,23 @@ class TestRedFlagEscalation(unittest.TestCase):
 
     def test_banner_contains_urgent_and_wellness_disclaimer(self) -> None:
         banner = format_escalation_banner("HIGH", ["soaking a pad an hour"])
-        self.assertIn("Urgent", banner)
+        self.assertIn("see a doctor now", banner)
         self.assertIn("wellness information only", banner.lower())
 
     def test_banner_defaults_to_current_message_wording(self) -> None:
         banner = format_escalation_banner("MEDIUM", ["fever"])
-        self.assertIn("We detected fever", banner)
+        self.assertIn("You mentioned fever", banner)
 
     def test_checkin_banner_attributes_the_recovery_checkin(self) -> None:
         banner = format_escalation_banner("MEDIUM", ["fever"], source="checkin")
         self.assertIn("As per your recently logged recovery check-in", banner)
         self.assertIn("fever", banner)
-        self.assertNotIn("We detected", banner)
+        self.assertNotIn("You mentioned", banner)
 
     def test_profile_banner_attributes_the_profile(self) -> None:
         banner = format_escalation_banner("MEDIUM", ["fever"], source="profile")
         self.assertIn("Based on your health profile", banner)
-        self.assertNotIn("We detected", banner)
+        self.assertNotIn("You mentioned", banner)
 
     def test_severity_for_maps_phrases_back_to_levels(self) -> None:
         self.assertEqual(severity_for(["fever"]), "MEDIUM")

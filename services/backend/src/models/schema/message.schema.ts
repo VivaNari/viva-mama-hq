@@ -105,6 +105,9 @@ const messageSchema: Schema<IMessage> = new Schema<IMessage>(
             ],
             default: [],
         },
+        // The answer offered a call with the VivaMama counsellor; the app shows a
+        // "Request a call" button. Stored so a reopened chat shows the same button.
+        suggestCounsellor: { type: Boolean, default: false },
         // Logs Viva read out of her message, validated and waiting for her Yes. Kept
         // on the message so the confirm card survives an app restart and so the
         // record shows what she agreed to. See IPendingLog.

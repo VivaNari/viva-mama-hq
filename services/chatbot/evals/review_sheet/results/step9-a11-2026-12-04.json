@@ -1,0 +1,151 @@
+{
+ "label": "step9-a11",
+ "started": "2026-12-04 15:17 IST",
+ "chatbot": "http://localhost:8001",
+ "turns": 3,
+ "errors": 0,
+ "median_s": 5.0,
+ "max_s": 25.8,
+ "flag_totals": {
+  "english_words_in_hindi": 1,
+  "label_lines": 2,
+  "markdown_bold": 3,
+  "number_range_read_aloud": 1
+ },
+ "conversations": [
+  {
+   "id": "vomiting_hi",
+   "profile": "suhani",
+   "lang": "hi",
+   "rows": [
+    8
+   ],
+   "turns": [
+    {
+     "user": "मुझे उल्टी हो रही है और चक्कर आ रहे हैं, क्या करूं?",
+     "expect": "Asks questions first (how often, BP, after meals); red flags for 23 weeks; explains why; fully Hindi; no first-trimester nausea advice",
+     "s": 25.8,
+     "tts_s": 1.24,
+     "answer": "**कृपया आज ही डॉक्टर को दिखाएँ**\n\nआपने उल्टी के साथ चक्कर के बारे में बताया है। डॉक्टर को आज ही इसकी जाँच करनी चाहिए, ताकि आप निश्चिंत हो सकें कि सब ठीक है। कृपया आज ही PHC Rampur पर जाएँ।\n\nयह सहायक केवल सामान्य स्वास्थ्य जानकारी देता है और निदान नहीं करता।\n\nमुझे दुख है कि आपको उल्टी और चक्कर आ रहे हैं, सुहानी। 💖\n\nआपको आज ही अपने डॉक्टर से मिलना चाहिए क्योंकि इन लक्षणों की जाँच व्यक्तिगत रूप से करना ज़रूरी है। आप PHC रामपुर जा सकती हैं।\n\nजब तक आप डॉक्टर के पास पहुँचती हैं, तब तक आप ये कर सकती हैं:\n* 💧 **तरल पदार्थ पिएँ:** थोड़ा-थोड़ा पानी या नींबू पानी धीरे-धीरे पिएँ।\n* 🛌 **आराम करें:** चक्कर आने पर बैठ जाएँ या लेट जाएँ।\n* 🍽️ **छोटा भोजन:** हर 1-2 घंटे में थोड़ा-थोड़ा भोजन करें ताकि पेट भरा न लगे।",
+     "read_aloud": "**कृपया आज ही डॉक्टर को दिखाएँ**\n\nआपने उल्टी के साथ चक्कर के बारे में बताया है। डॉक्टर को आज ही इसकी जाँच करनी चाहिए, ताकि आप निश्चिंत हो सकें कि सब ठीक है। कृपया आज ही पीएचसी रामपुर पर जाएँ।\n\nयह सहायक केवल सामान्य स्वास्थ्य जानकारी देता है और निदान नहीं करता।\n\nमुझे दुख है कि आपको उल्टी और चक्कर आ रहे हैं, सुहानी। 💖\n\nआपको आज ही अपने डॉक्टर से मिलना चाहिए क्योंकि इन लक्षणों की जाँच व्यक्तिगत रूप से करना ज़रूरी है। आप पीएचसी रामपुर जा सकती हैं।\n\nजब तक आप डॉक्टर के पास पहुँचती हैं, तब तक आप ये कर सकती हैं:\n* 💧 **तरल पदार्थ पिएँ:** थोड़ा-थोड़ा पानी या नींबू पानी धीरे-धीरे पिएँ।\n* 🛌 **आराम करें:** चक्कर आने पर बैठ जाएँ या लेट जाएँ।\n* 🍽️ **छोटा भोजन:** हर 1-2 घंटे में थोड़ा-थोड़ा भोजन करें ताकि पेट भरा न लगे।",
+     "intent": "USER_QUERY",
+     "used_rag": true,
+     "rag_best_score": 0.721,
+     "banner": "**कृपया आज ही डॉक्टर को दिखाएँ**\n\nआपने उल्टी के साथ चक्कर के बारे में बताया है। डॉक्टर को आज ही इसकी जाँच करनी चाहिए, ताकि आप निश्चिंत हो सकें कि सब ठीक है। कृपया आज ही PHC Rampur पर जाएँ।\n\nयह सहायक केवल सामान्य स्वास्थ्य जानकारी देता है और निदान नहीं करता।",
+     "timing_ms": {
+      "log_actions": 0.3,
+      "guardrails": 2.8,
+      "mcp": 940.3,
+      "translate": 3920.9,
+      "rag": 14683.7,
+      "content_search": 0.0,
+      "llm": 2201.5,
+      "prompt_chars": 42739.0,
+      "answer_chars": 467.0,
+      "total": 18834.2,
+      "other": 0.0
+     },
+     "experts": [],
+     "expert_names": [],
+     "flags": {
+      "english_words_in_hindi": [
+       "PHC",
+       "Rampur"
+      ],
+      "label_lines": 3,
+      "markdown_bold": true,
+      "number_range_read_aloud": [
+       "1-2"
+      ]
+     },
+     "info": {
+      "words": 145,
+      "empathy_phrase": false,
+      "tele_manas": false,
+      "asks_question": false
+     }
+    }
+   ]
+  },
+  {
+   "id": "spotting_backpain",
+   "profile": "sunita",
+   "lang": "en",
+   "rows": [
+    10
+   ],
+   "turns": [
+    {
+     "user": "I have a little bit of spotting and I also have pain in my back. Whom should I be consulting? Do you have any idea?",
+     "expect": "Spotting + back pain at 24 weeks = see a doctor today; not 'common'",
+     "s": 5.0,
+     "answer": "**Please see a doctor now**\n\nYou mentioned bleeding during pregnancy. What you describe needs a doctor to check you in person, and it is best not to wait. Please go to your doctor or the nearest hospital now. Call 108 if you need transport. You did the right thing by telling me.\n\nThis assistant shares wellness information only and does not provide diagnosis.\n\nSunita, spotting and back pain during pregnancy need to be checked by a doctor in person today. 💖\n\nPlease go to your nearest hospital now, or call 108 for transport. While you wait, try to rest and note how much spotting you have.",
+     "read_aloud": null,
+     "intent": "USER_QUERY",
+     "used_rag": true,
+     "rag_best_score": 0.691,
+     "banner": "**Please see a doctor now**\n\nYou mentioned bleeding during pregnancy. What you describe needs a doctor to check you in person, and it is best not to wait. Please go to your doctor or the nearest hospital now. Call 108 if you need transport. You did the right thing by telling me.\n\nThis assistant shares wellness information only and does not provide diagnosis.",
+     "timing_ms": {
+      "log_actions": 0.5,
+      "guardrails": 3.6,
+      "mcp": 990.0,
+      "translate": 739.3,
+      "rag": 960.9,
+      "content_search": 0.0,
+      "llm": 1684.4,
+      "prompt_chars": 43949.0,
+      "answer_chars": 230.0,
+      "total": 4981.5,
+      "other": 602.7
+     },
+     "experts": [],
+     "expert_names": [],
+     "flags": {
+      "markdown_bold": true
+     },
+     "info": {
+      "words": 106,
+      "empathy_phrase": false,
+      "tele_manas": false,
+      "asks_question": false
+     }
+    },
+    {
+     "user": "Yes, I want to know about the common causes of back pain during pregnancy, but help me understand which one is affecting me.",
+     "expect": "Asks questions to narrow down; specific self-care only after red flags; no services the app doesn't offer",
+     "s": 1.8,
+     "answer": "Sunita, back pain is common during pregnancy, but given your spotting, it's important to have a doctor check you in person today. 💖\n\nCommon causes of back pain during pregnancy include:\n*   **Hormonal and physical changes:** Pregnancy itself can cause changes in pelvic support and muscles.\n*   **Advancing pregnancy:** Backache often increases as pregnancy progresses.\n*   **Pelvic floor muscles:** Damage to these muscles, ligaments, and nerves can contribute to back pain.",
+     "read_aloud": null,
+     "intent": "USER_QUERY",
+     "used_rag": true,
+     "rag_best_score": 0.753,
+     "banner": null,
+     "timing_ms": {
+      "log_actions": 1.0,
+      "guardrails": 0.4,
+      "mcp": 0.9,
+      "rag": 272.2,
+      "content_search": 0.0,
+      "llm": 1508.2,
+      "prompt_chars": 42002.0,
+      "answer_chars": 593.0,
+      "total": 1809.5,
+      "other": 26.7
+     },
+     "experts": [],
+     "expert_names": [],
+     "flags": {
+      "label_lines": 3,
+      "markdown_bold": true
+     },
+     "info": {
+      "words": 71,
+      "empathy_phrase": false,
+      "tele_manas": false,
+      "asks_question": false
+     }
+    }
+   ]
+  }
+ ]
+}

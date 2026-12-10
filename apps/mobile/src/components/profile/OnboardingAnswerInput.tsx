@@ -4,7 +4,8 @@ import { useTranslation } from "react-i18next";
 import { MaterialDesignIcons } from "@react-native-vector-icons/material-design-icons";
 import { IFlowDefinitionNode } from "../../api/flowDefinition.api";
 import { NodeType } from "../../types/chat.types";
-import { NONE_OPTION_VALUES } from "../../constants/chat";
+import { DELIVERY_DATE_NODE_ID, NONE_OPTION_VALUES } from "../../constants/chat";
+import { getPregnancyDateBounds } from "../../utils/messageHelpers";
 import { colors } from "../../public/assets/colors";
 import { globalStyles } from "../../public/styles";
 import { styles } from "../../public/styles/profileStyles";
@@ -97,6 +98,13 @@ const OnboardingAnswerInput: React.FC<Props> = ({
           selectedDate={dateValue}
           onSelect={date => onChange(date.toISOString())}
           minimumDate={false}
+          // A due date ~40 weeks out was stored as "0 weeks pregnant"; the cap matches
+          // the onboarding chat's picker.
+          maximumDate={
+            node.id === DELIVERY_DATE_NODE_ID
+              ? getPregnancyDateBounds().dueDate.maximumDate
+              : undefined
+          }
         />
       </View>
     );

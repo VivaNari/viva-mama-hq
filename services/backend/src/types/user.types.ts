@@ -222,6 +222,21 @@ export interface IUser {
         version: string;
         acceptedAt: Date;
     }[];
+    /** Mood checks from the chat (Clinician Rule A5). Scores only. */
+    mood_screenings: IMoodScreening[];
+}
+
+export interface IMoodScreening {
+    tool: "PHQ-2" | "EPDS";
+    score: number;
+    outcome: "support" | "watch" | "refer" | "refer_anxiety" | "self_harm";
+    stage: "pregnancy" | "postpartum" | null;
+    anxiety_score: number | null;
+    self_harm: boolean | null;
+    phq2_score: number | null;
+    language: string;
+    version: string;
+    completed_at: Date;
 }
 
 export interface IGoogleLoginPayload {

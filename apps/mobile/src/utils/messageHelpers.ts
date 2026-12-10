@@ -111,6 +111,51 @@ export const getDateBoundsForNode = (
   return { maximumDate: getMaxDateOfBirth() };
 };
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** Naegele's rule: due date = last period + 280 days. */
+const FULL_TERM_DAYS = 280;
+/**
+ * The earliest gestational age we accept: before about 2 weeks she cannot be pregnant
+ * yet. Without this floor a last period entered as today (or a due date ~40 weeks out)
+ * is stored as week 0, and Viva told the mother she was "0 weeks pregnant".
+ */
+const MIN_GESTATION_DAYS = 14;
+
+const daysFromToday = (days: number): Date => {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  return new Date(d.getTime() + days * DAY_MS);
+};
+
+/**
+ * Bounds for the pregnancy dates. Last period: within the last 40 weeks and at least
+ * 2 weeks ago. Due (or delivery) date: no more than 38 weeks ahead; past dates stay
+ * open, since the same question records a delivery that has already happened.
+ */
+export const getPregnancyDateBounds = () => ({
+  lmp: {
+    minimumDate: daysFromToday(-FULL_TERM_DAYS),
+    maximumDate: daysFromToday(-MIN_GESTATION_DAYS),
+  },
+  dueDate: {
+    minimumDate: undefined,
+    maximumDate: daysFromToday(FULL_TERM_DAYS - MIN_GESTATION_DAYS),
+  },
+});
+
+/** True when a picked date falls outside its bounds (native pickers can be bypassed). */
+export const isOutsideBounds = (
+  date: Date,
+  bounds: { minimumDate?: Date; maximumDate?: Date },
+): boolean => {
+  const day = new Date(date);
+  day.setHours(0, 0, 0, 0);
+  return (
+    (!!bounds.minimumDate && day < bounds.minimumDate) ||
+    (!!bounds.maximumDate && day > bounds.maximumDate)
+  );
+};
+
 /** Check if this free-text question is optional, and so gets a Skip chip. */
 export const isSkippableNode = (message: IChatMessage | undefined): boolean =>
   !!message && isAiMessage(message) && SKIPPABLE_NODE_IDS.includes(message.id);
@@ -401,15 +446,80 @@ export const speechLangForAppLanguage = (appLanguage: string | undefined): Speec
 // Explicit ranges rather than \p{Extended_Pictographic}, which not every Hermes build
 // accepts.
 const EMOJI_RE =
-  /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{1F1E6}-\u{1F1FF}\u{FE0F}\u{200D}\u{20E3}]/gu;
+  /[\u{1F000}-\u{1FAFF}\u{2300}-\u{23FF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{1F1E6}-\u{1F1FF}\u{FE0F}\u{200D}\u{20E3}]/gu;
+
+// ── Tracker 11.1: speak, don't read out the layout (App & voice issues row 4) ──
+
+/** A heading-like line that still has to be heard: where to go, whom to call. */
+const MUST_SAY_RE =
+  /see a doctor|doctor (?:now|today)|hospital|\b(?:108|112|181|14416)\b|डॉक्टर को दिखा|अस्पताल/i;
+const HEADING_RE = /^\s{0,3}#{1,6}\s+.*$/;
+/** A line that is only bold text, like "**What to do next**" or "**Dosage:**". */
+const BOLD_ONLY_RE = /^\s*(?:(?:[*+-]|\d+[.)])\s+)?(?:\*\*|__)([^*_\n]+?)(?:\*\*|__)\s*[:：]?\s*$/;
+/** "- **Label:** text" or "**Label**: text" at the start of a line. */
+const LABEL_RE =
+  /^(\s*(?:[*+-]|\d+[.)])\s+)?(?:\*\*|__)([^*_\n]{1,48}?)\s*([:：])?\s*(?:\*\*|__)\s*([:：])?\s*(\S.*)$/;
+
+/** A whole line in italics: the disclaimer under a report. */
+const ITALIC_ONLY_RE = /^\s*_[^_\n]{20,}_\s*$/;
+/** The line under every safety banner (app.escalation.policy BANNER_TAILS). */
+const FINE_PRINT = [
+  'This assistant shares wellness information only and does not provide diagnosis.',
+  'यह सहायक केवल सामान्य स्वास्थ्य जानकारी देता है और निदान नहीं करता।',
+];
+
+const labelWords = (label: string) =>
+  label
+    .toLowerCase()
+    .split(/[^\p{L}\p{M}]+/u)
+    .filter((w) => w.length >= 4); // skips "aur", "and", "की": they prove nothing
+
+/**
+ * Is the label already said by the sentence after it ("Re-measure: measure it again")?
+ * Every longer word of the label must be there; one word is not enough
+ * ("Calcium aur Vitamin D: inki kami se..." keeps its label).
+ */
+const labelIsSaid = (label: string, rest: string) => {
+  const words = labelWords(label);
+  const lower = rest.toLowerCase();
+  return words.length > 0 && words.every((w) => lower.includes(w.slice(0, Math.min(5, w.length))));
+};
+
+/**
+ * The layout of a written reply, as speech: headings are not read out; a bullet's bold
+ * label is dropped when its sentence already says it, otherwise it becomes a short
+ * pause ("Weight, at birth..."). A value keeps its name ("Haemoglobin, 9.6 g/dL").
+ * Lines that say where to go or whom to call are always kept.
+ */
+export const withoutLayoutLabels = (markdown: string): string =>
+  markdown
+    .split('\n')
+    .map((raw) => {
+      // An emoji before a label ("🍼 **Feeding:**") would hide the label.
+      const line = raw.replace(EMOJI_RE, '').replace(/^(\s*(?:[*+-]|\d+[.)])\s+)\s+/, '$1');
+      // The fine print stays on screen; read out every time, it is noise.
+      if (ITALIC_ONLY_RE.test(line) || FINE_PRINT.some((s) => line.trim() === s)) return '';
+      if (HEADING_RE.test(line)) return MUST_SAY_RE.test(line) ? line : '';
+      const boldOnly = line.match(BOLD_ONLY_RE);
+      if (boldOnly) return MUST_SAY_RE.test(boldOnly[1]) ? line : '';
+      const labelled = line.match(LABEL_RE);
+      // Only "Label:" with a colon: "**Rest** well" is ordinary bold, read as it is.
+      if (labelled && (labelled[3] || labelled[4])) {
+        const [, bullet = '', label, , , rest] = labelled;
+        if (/^\d/.test(rest) || !labelIsSaid(label, rest)) return `${bullet}${label.trim()}, ${rest}`;
+        return `${bullet}${rest}`;
+      }
+      return line;
+    })
+    .join('\n');
 
 /**
  * Turn a Markdown reply into text a voice can read: without this the speech engine
  * says "asterisk asterisk" for bold and reads URLs out character by character.
- * Mirrors what MarkdownText renders, so she hears what she sees.
+ * Headings and bullet labels are not read out (withoutLayoutLabels).
  */
 export const toSpeakableText = (markdown: string): string =>
-  markdown
+  withoutLayoutLabels(markdown)
     .replace(/```[\s\S]*?```/g, ' ')
     .replace(/`([^`]*)`/g, '$1')
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
@@ -426,6 +536,80 @@ export const toSpeakableText = (markdown: string): string =>
     .replace(/\s*\n+\s*/g, ' ')
     .replace(/[ \t]{2,}/g, ' ')
     .trim();
+
+// ── Tracker 11.2 / 11.3: numbers, units and words a voice gets wrong ──
+
+/** "1-2" between plain numbers (not part of a date like 06-12-2026, or a phone number). */
+const RANGE_RE = /(?<![\d./-])(\d+(?:\.\d+)?)\s*[-–—]\s*(\d+(?:\.\d+)?)(?![\d./-])/g;
+/** Blood pressure, "140/90": a voice reads it as a fraction or a date. */
+const BP_RE = /(?<![\d./])(\d{2,3})\s*\/\s*(\d{2,3})(?![\d./])/g;
+
+const SPOKEN: Record<SpeechLang, { to: string; over: string; words: [RegExp, string][] }> = {
+  'en-IN': {
+    to: 'to',
+    over: 'over',
+    words: [
+      [/\bg\s*\/\s*dl\b/gi, 'grams per decilitre'],
+      [/\bmg\s*\/\s*dl\b/gi, 'milligrams per decilitre'],
+      [/\bmiu\s*\/\s*l\b/gi, 'units'],
+      [/\s*\bmm\s*hg\b/gi, ''],
+      [/°\s*F\b/g, ' degrees Fahrenheit'],
+      [/°\s*C\b/g, ' degrees Celsius'],
+      [/(\d)\s*%/g, '$1 percent'],
+      [/(\d)\s*kgs?\b/gi, '$1 kilos'],
+      [/(\d)\s*ml\b/gi, '$1 millilitres'],
+      [/(\d)\s*cm\b/gi, '$1 centimetres'],
+      [/\be\.g\./gi, 'for example'],
+      [/\bi\.e\./gi, 'that is'],
+      [/\bHb\b/g, 'haemoglobin'],
+      [/\bIFA\b/g, 'I F A'],
+      [/\bANM\b/g, 'A N M'],
+      [/\bPHC\b/g, 'P H C'],
+      [/\bORS\b/g, 'O R S'],
+      [/\bTSH\b/g, 'T S H'],
+      [/\bpost-?partum\b/gi, 'post-partum'],
+    ],
+  },
+  'hi-IN': {
+    to: 'से',
+    over: 'बटा',
+    words: [
+      [/\bg\s*\/\s*dl\b/gi, 'ग्राम प्रति डेसीलीटर'],
+      [/\bmg\s*\/\s*dl\b/gi, 'मिलीग्राम प्रति डेसीलीटर'],
+      [/\bmiu\s*\/\s*l\b/gi, 'यूनिट'],
+      [/\s*\bmm\s*hg\b/gi, ''],
+      [/°\s*F\b/g, ' डिग्री फ़ारेनहाइट'],
+      [/°\s*C\b/g, ' डिग्री सेल्सियस'],
+      [/(\d)\s*%/g, '$1 प्रतिशत'],
+      [/(\d)\s*(?:kgs?\b|किग्रा)/gi, '$1 किलो'],
+      [/(\d)\s*ml\b/gi, '$1 मिलीलीटर'],
+      [/(\d)\s*cm\b/gi, '$1 सेंटीमीटर'],
+      [/\bpost-?partum\b|पोस्ट-?पार्टम/gi, 'प्रसव के बाद'],
+      [/\bHb\b/g, 'हीमोग्लोबिन'],
+      [/\bIFA\b/g, 'आई एफ ए'],
+      [/\bANM\b/g, 'ए एन एम'],
+      [/\bASHA\b/g, 'आशा'],
+      [/\bPHC\b/g, 'पी एच सी'],
+      [/\bORS\b/g, 'ओ आर एस'],
+      [/\bTSH\b/g, 'टी एस एच'],
+      [/\bBP\b/g, 'बी पी'],
+    ],
+  },
+};
+
+/**
+ * Numbers, units and short forms as she would say them, for the voice only:
+ * "1-2 घंटे" → "1 से 2 घंटे" (not "1/2" or a date), "140/90" → "140 बटा 90",
+ * "9.6 g/dL" → "9.6 ग्राम प्रति डेसीलीटर", "postpartum" → "प्रसव के बाद".
+ */
+export const withSpokenNumbers = (text: string, language: SpeechLang): string => {
+  const s = SPOKEN[language] ?? SPOKEN['en-IN'];
+  let out = text
+    .replace(RANGE_RE, `$1 ${s.to} $2`)
+    .replace(BP_RE, `$1 ${s.over} $2`);
+  for (const [re, said] of s.words) out = out.replace(re, said);
+  return out.replace(/[ \t]{2,}/g, ' ');
+};
 
 /**
  * Spell our name the way it should sound, because a phone's English voice otherwise says

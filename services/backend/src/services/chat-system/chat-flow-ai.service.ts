@@ -4,6 +4,7 @@ import admin from "../../config/firebase";
 import conversationModel from "../../models/conversation.model";
 import flowDefinitionModel from "../../models/flowDefinition.model";
 import messageModel from "../../models/message.model";
+import UserModel from "../../models/user.model";
 import { IUser } from "../../types";
 import { EAttachmentStatus, IChatAttachment } from "../../types/chat-attachment.types";
 import {
@@ -288,6 +289,52 @@ class ChatFlowAIService extends BaseService<IFlowDefinition> {
      * (a refusal the chatbot reported and an error afterwards, say). Returns her quota
      * as it now stands, for the app's "2 of 3 left" line.
      */
+    /**
+     * Save a finished mood check (Clinician Rule A5) the chatbot returned. Validated
+     * field by field; anything malformed is dropped. A failure is logged, never thrown:
+     * her answer is already on its way.
+     */
+    private saveMoodScreening = async (userId: string, raw: unknown): Promise<void> => {
+        if (!raw || typeof raw !== "object") return;
+        const r = raw as Record<string, unknown>;
+        const tools = ["PHQ-2", "EPDS"];
+        const outcomes = ["support", "watch", "refer", "refer_anxiety", "self_harm"];
+        const max = r.tool === "EPDS" ? 30 : 6;
+        const num = (v: unknown, hi: number): number | null =>
+            typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= hi ? v : null;
+        const score = num(r.score, max);
+        if (!tools.includes(String(r.tool)) || !outcomes.includes(String(r.outcome)) || score === null) {
+            log.warn({ userId }, "Mood check result rejected: malformed");
+            return;
+        }
+        const stage = r.stage === "pregnancy" || r.stage === "postpartum" ? r.stage : null;
+        const completedAt = new Date(String(r.completed_at ?? ""));
+        try {
+            await UserModel.updateOne(
+                { _id: userId },
+                {
+                    $push: {
+                        mood_screenings: {
+                            tool: r.tool,
+                            score,
+                            outcome: r.outcome,
+                            stage,
+                            anxiety_score: num(r.anxiety_score, 9),
+                            self_harm: typeof r.self_harm === "boolean" ? r.self_harm : null,
+                            phq2_score: num(r.phq2_score, 6),
+                            language: typeof r.language === "string" ? r.language.slice(0, 8) : null,
+                            version: typeof r.version === "string" ? r.version.slice(0, 40) : null,
+                            completed_at: isNaN(completedAt.getTime()) ? new Date() : completedAt,
+                        },
+                    },
+                },
+            );
+            log.info({ userId, tool: r.tool, outcome: r.outcome }, "Mood check saved");
+        } catch (error) {
+            log.error({ err: error, userId }, "Saving mood check failed");
+        }
+    };
+
     refundTurn = async (userId: string, userMessageId: unknown | null): Promise<TQuota | null> => {
         try {
             if (userMessageId) {
@@ -400,6 +447,7 @@ class ChatFlowAIService extends BaseService<IFlowDefinition> {
                 nodeType: FlowNodeEnum.QUESTION_FREE_TEXT,
                 suggestedExperts: reply.suggestedExperts ?? [],
                 suggestedContents: reply.suggestedContents ?? [],
+                suggestCounsellor: reply.suggestCounsellor === true,
                 pendingLogs: reply.pendingLogs ?? [],
                 replyTo: clientMessageId,
                 attachment: reply.attachmentVerdict
@@ -425,6 +473,10 @@ class ChatFlowAIService extends BaseService<IFlowDefinition> {
         const clientMessageId = turn.clientMessageId ?? null;
         const text = (message ?? "").trim();
         let userMessageId: unknown | null = null;
+        // Response-time tracking (chatbot tracker step 6): where a turn's time goes
+        // on this server, before and after the chatbot call.
+        const turnStartedAt = Date.now();
+        let chatbotMs = 0;
         try {
             if (!conversationId) {
                 conversationId = await this.createChatbotConversation(userInstance);
@@ -519,6 +571,7 @@ class ChatFlowAIService extends BaseService<IFlowDefinition> {
             const answerLang = toChatbotLang(turn.lang ?? userInstance.preferred_language);
             // Computed once: sent to the chatbot, then used to check what it picked.
             const allowedContents = await this.allowedContents(userInstance);
+            const chatbotStartedAt = Date.now();
             const llmResponse = await this.llmService.sendUserQuery(
                 userInstance,
                 text,
@@ -530,6 +583,7 @@ class ChatFlowAIService extends BaseService<IFlowDefinition> {
                     allowedContents,
                 },
             );
+            chatbotMs = Date.now() - chatbotStartedAt;
 
             // What the chatbot decided about her files. Anything it did not accept as
             // a mother/baby health document is deleted now, not kept for 90 days.
@@ -554,7 +608,10 @@ class ChatFlowAIService extends BaseService<IFlowDefinition> {
             // Refused or unreadable files do not cost her a question, and neither does
             // a message that only logged something or set a reminder.
             const quota =
-                llmResponse.quota_refund === true || llmResponse.intent === "LOG_PROPOSAL"
+                llmResponse.quota_refund === true ||
+                llmResponse.intent === "LOG_PROPOSAL" ||
+                // A mood-check answer ("2") is not a question she asked.
+                llmResponse.intent === "MOOD_SCREENING"
                     ? await this.refundTurn(userId, userMessageId)
                     : null;
 
@@ -568,12 +625,17 @@ class ChatFlowAIService extends BaseService<IFlowDefinition> {
                 userId,
                 llmResponse.suggested_experts,
             );
+            // A plain flag: the booking sheet itself resolves the counsellor, her fee
+            // and any plan credit, exactly as from the Experts chip.
+            const suggestCounsellor = llmResponse.suggest_counsellor === true;
             // Logs the chatbot read out of her message, validated here before they
             // become a confirm card. Nothing is saved until she says yes.
             const pendingLogs = await this.chatLogProposalService.prepare(
                 userId,
                 llmResponse.proposed_logs,
             );
+            // A finished mood check (Clinician Rule A5): saved on her, scores only.
+            await this.saveMoodScreening(userId, llmResponse.screening_result);
             const attachmentVerdict = verdict
                 ? {
                       verdict: String(verdict.verdict ?? "UNKNOWN"),
@@ -594,6 +656,7 @@ class ChatFlowAIService extends BaseService<IFlowDefinition> {
                 guided: null,
                 suggestedExperts,
                 suggestedContents,
+                suggestCounsellor,
                 pendingLogs,
                 replyTo: clientMessageId,
                 sessionId,
@@ -620,6 +683,7 @@ class ChatFlowAIService extends BaseService<IFlowDefinition> {
                 nodeType: FlowNodeEnum.QUESTION_FREE_TEXT,
                 suggestedExperts,
                 suggestedContents,
+                suggestCounsellor,
                 pendingLogs,
                 replyTo: clientMessageId,
                 attachment: attachmentVerdict
@@ -632,6 +696,19 @@ class ChatFlowAIService extends BaseService<IFlowDefinition> {
             };
 
             await sseBus.publish(userId, aiLlmResponse);
+            const totalMs = Date.now() - turnStartedAt;
+            log.info(
+                {
+                    userId,
+                    totalMs,
+                    chatbotMs,
+                    // Saving her message, quota, allowed contents, card/expert/log
+                    // checks, saving the reply and publishing it.
+                    serverMs: totalMs - chatbotMs,
+                    answerChars: String(llmResponse.answer ?? "").length,
+                },
+                "Chat turn timing",
+            );
             return {
                 success: true,
                 message: "Chatbot message processed successfully",

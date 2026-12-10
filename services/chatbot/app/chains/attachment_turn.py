@@ -22,7 +22,8 @@ from typing import Any, Dict, List, Optional
 
 from app.attachments.analysis import AnalysisError, analyze, lint, render, to_session_context
 from app.attachments.classifier import ClassifierError, triage
-from app.attachments.critical_values import evaluate
+from app.attachments.critical_values import check_document
+from app.attachments.test_readings import who_from_profile
 from app.attachments.loader import AttachmentLoadError, build_media_parts
 from app.attachments.policy import Decision, decide, refusal_message
 from app.attachments.schemas import AttachmentRef, Verdict
@@ -33,6 +34,7 @@ from app.chains.chat_pipeline_mcp import (
     _metrics,
     fetch_user_context,
 )
+from app.escalation.clinical_rules import care_from_profile_text
 from app.escalation.policy import format_escalation_banner, scan_for_red_flags
 from app.guardrails.input_guard import enforce_scope, redact
 from app.llm.factory import supports_vision
@@ -209,17 +211,27 @@ async def chat_once_with_attachments(
     if lint_hits:
         logger.warning(f"[{request_id}] analysis_lint_hit count={lint_hits}")
 
-    # ---- Banner: fixed rules on the values, plus symptoms in her caption ----
-    doc_level, doc_matches = evaluate(analysis)
+    # ---- Banner: fixed rules on the values (Test Readings, 10.2), plus her caption ----
+    who = who_from_profile(profile, "child" if decision.subject == "baby_child" else "mother")
+    checked = check_document(analysis, who, lang, question, category=decision.category)
+    analysis = checked.analysis
+    doc_level, doc_matches = checked.level, checked.matches
+    care = care_from_profile_text(profile)  # A11: her facility or her own doctor
     banners: List[str] = []
     if doc_level != "NONE":
-        banners.append(format_escalation_banner(doc_level, doc_matches, source="document"))
+        banners.append(
+            format_escalation_banner(doc_level, doc_matches, source="document", lang=lang, care=care)
+        )
     if caption_level != "NONE":
-        banners.append(format_escalation_banner(caption_level, caption_matches, source="message"))
+        banners.append(
+            format_escalation_banner(
+                caption_level, caption_matches, source="message", lang=lang, care=care
+            )
+        )
     severity = max((doc_level, caption_level), key=lambda s: _ORDER[s])
     banner = "\n\n".join(banners)
 
-    body = render(analysis, lang)
+    body = render(analysis, lang, checked.next_steps)
     answer = (banner + "\n\n" if banner else "") + body
 
     # ---- Memory: enough for follow-ups, never the file ----
@@ -275,8 +287,14 @@ def document_context_block(memory: RedisSessionMemory, session_id: str) -> str:
     return (
         "=== DOCUMENT SHE SHARED IN THIS CONVERSATION (already explained to her) ===\n"
         f"{text}\n"
-        "You MAY explain the values above against the ranges shown with them. Still never "
-        "diagnose, never suggest starting, stopping or changing a medicine, and send her "
+        "You MAY say whether a value above is below, within or above the range shown with "
+        "it, and explain in plain words what the test is and why it is done. Explain, never "
+        "interpret: never call a result normal, abnormal, fine, worrying or common, never "
+        "say what a value may mean, indicate or be a sign of, never diagnose, never comment "
+        "on scan measurements, and never suggest starting, stopping or changing a medicine. "
+        "Never compare a scan's weeks, size or weight with her own weeks of pregnancy, and "
+        "never say whether the baby's size or growth is on track: say her doctor will "
+        "explain the scan. Quote what the doctor wrote word for word if she asks. Send her "
         "to her doctor for what the results mean for her."
     )
 

@@ -19,6 +19,7 @@ import {
 } from '../../utils/messageHelpers';
 import { bubbleStyles } from './styles';
 import { ConnectExpertButton } from './ConnectExpertButton';
+import { CounsellorCallButton } from './CounsellorCallButton';
 import { SuggestedContentCards } from './SuggestedContentCards';
 import { LogProposalCard } from './LogProposalCard';
 import { MarkdownText } from './MarkdownText';
@@ -280,6 +281,10 @@ export const AnimatedBubble: React.FC<AnimatedBubbleProps> = ({
                         suggestedExperts={message.suggestedExperts}
                         onConnectExpert={onConnectExpert}
                     />
+                )}
+
+                {showOptions && isAi && (
+                    <CounsellorCallButton suggestCounsellor={message.suggestCounsellor} />
                 )}
 
                 {showOptions && isAi && (

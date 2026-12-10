@@ -21,7 +21,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from app.attachments.analysis import lint_text
 from app.llm.factory import get_llm
-from app.mcp.tools.get_user_profile_tool import get_user_profile
+from app.mcp.tools.get_user_profile_tool import get_user_profile, pregnancy_week_plausible
 from app.records.dates import format_date
 from app.records.schemas import (
     DatedPoint,
@@ -298,7 +298,7 @@ def build_facts(profile: Dict[str, Any], req: HealthSummaryRequest, lang: str) -
     stage = profile.get("stage") if found else None
     week = profile.get("week") or 0
     stage_line = ""
-    if stage == "pregnancy" and week:
+    if stage == "pregnancy" and pregnancy_week_plausible(week):
         stage_line = c["pregnant"].format(week=week)
         if profile.get("due_date"):
             stage_line += " · " + c["due"].format(date=format_date(profile["due_date"], lang))

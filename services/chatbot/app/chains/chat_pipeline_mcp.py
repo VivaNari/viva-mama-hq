@@ -35,15 +35,57 @@ import asyncio
 import logging
 import os
 import sys
+import re
 import time
 import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from enum import Enum
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from app.actions import run_log_actions
+from app.chains.answer_guards import (
+    DOCTOR_ADVICE_NOTE,
+    drop_meta_sentences,
+    drop_unrequested_meat,
+    is_know_more_offer,
+    mentions_doctor_advice,
+    neutral_wording,
+    rename_old_counsellor,
+    strip_citation_markers,
+    strip_doses,
+    strip_stray_tags,
+    which_child_note,
+)
+from app.chains.emotional import (
+    CRISIS_NOTE,
+    EMOTIONAL_NOTE,
+    add_support_line,
+    crisis_mode,
+    drop_counsellor_lines,
+    drop_direct_psych_referral,
+    drop_expert_lines,
+    emotional_mode,
+    is_services_question,
+    mentions_counsellor,
+    SERVICES_NOTE,
+    needs_support_line,
+    profile_for_emotional_reply,
+)
+from app.chains.feeding import feeding_note
+from app.screening.flow import OFFER_NOTE as MOOD_OFFER_NOTE
+from app.screening.flow import handle as screening_handle
+from app.screening.flow import new_offer_state, offer_text, should_offer
+from app.chains.nutrition import guard_herbs, label_chunk, nutrition_notes
+from app.chains.sensitive import (
+    SAFETY_NOTE,
+    SAFETY_REMINDER,
+    guard_sensitive,
+    is_unsafe_at_home,
+    safety_mode,
+    sensitive_notes,
+)
 from app.chains.followup import (
     build_declined_note,
     build_followup_query,
@@ -63,7 +105,19 @@ from app.contents.suggest import (
     skip_reason,
     to_response,
 )
+from app.escalation.clinical_rules import (
+    assess_message,
+    care_from_profile_text,
+    calm_answer,
+    clinical_note,
+    earlier_findings,
+    overall_level,
+    reminder_note,
+)
 from app.escalation.policy import (
+    MENTAL_HEALTH_FLAGS,
+    SAFETY_AT_HOME,
+    banner_language,
     extract_affirmative_recovery_answers,
     format_escalation_banner,
     scan_for_red_flags,
@@ -73,7 +127,7 @@ from app.escalation.policy import (
 # Pure formatter with no DB import (app.mcp.db_connection connects at import time),
 # so the prompt block and the structured expert list come from the same payload
 # without this process opening a Mongo connection.
-from app.experts.formatting import format_experts_for_prompt
+from app.experts.formatting import format_experts_for_prompt, format_services_for_prompt
 from app.experts.suggestion import detect_suggested_experts, find_unlisted_expert_names
 from app.guardrails.input_guard import (
     PROMPT_INJECTION_REFUSAL,
@@ -91,6 +145,9 @@ from app.settings import settings
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
+from app.chains.mcp_session import server_params as mcp_server_params
+from app.chains.mcp_session import shared_mcp
+
 # Issue #1: Proper logging instead of print statements
 logger = logging.getLogger(__name__)
 
@@ -106,6 +163,9 @@ MAX_CONTEXT_LENGTH = 80000  # Leave room for response
 # Issue #8: Rate limiting configuration
 MAX_REQUESTS_PER_USER_PER_MINUTE = 20
 MAX_REQUESTS_PER_IP_PER_MINUTE = 50
+
+# A follow-up offer line, old ("would you like to know more") or new ("shall I …").
+_OFFER_LINE = re.compile(r"know more|shall i\b|should i\b|क्या मैं|kya main|kya mai\b", re.I)
 
 # System prompt with comprehensive guardrails
 SYSTEM_PROMPT = """You are a compassionate perinatal wellness assistant for VivaMama, supporting mothers through pregnancy and the postpartum period. Your answers must be warm, compact, and easy to scan.
@@ -125,24 +185,40 @@ Emoji Usage:
 Keep it compact (users read on a phone and may hear the answer spoken aloud):
 - Answer exactly what she asked, then stop. Lead with the answer itself, with no build-up or background.
 - Include only the points that directly answer her question. Leave the rest out; offer the next most useful one as the FOLLOW-UP OFFER.
-- Each bullet is one short, plain point carrying the concrete detail that makes it useful: a timeframe, number, technique, food, position, or sign to watch. Add a reason only when it changes what she should do.
+- Each bullet is one short, plain point carrying the concrete detail that makes it useful: a timeframe, technique, named food, position, or sign to watch (never a medicine or supplement dose — see PLAIN, SAFE AND LOCAL). Add a reason only when it changes what she should do.
   ❌ Story: "In the first months after birth, your brain goes through a remarkable change, and many mothers find that as the weeks pass, they begin to feel more alert to their baby and less like their old self."
   ✅ Compact: "**Feeling constantly alert is normal:** your brain becomes more tuned to your baby in the first months after birth."
 - If symptoms are involved, add ONE short line on when to get help (what sign, how soon). Never drop this to save space.
 - Keeping it compact never removes a required line: when symptoms or a health concern are addressed, still include the ONE short expert referral line, and write the follow-up question in her language and script.
 - NO narrative, scene-setting, or summary or pep-talk paragraph. Say each fact once. Never pad: a bullet that only restates another or only encourages ("embrace this phase") is not allowed.
 
-=== FOLLOW-UP OFFER ===
-End every answer with ONE short question offering a related topic you left out, e.g.
-"Would you like to know more about <X>? 💬"
-- X must be a SPECIFIC sub-topic that is actually present in the KNOWLEDGE BASE / CONTENT / LactMed context but that your answer did NOT cover (e.g. "ways to rebuild your sense of self", "how long the hormonal dip lasts").
-- X is NEVER an expert name, a product, or vague ("this topic", "more details").
+=== NEXT STEP & FOLLOW-UP OFFER ===
+Close with ONE next step she can actually do, tied to what she originally wanted (e.g. "Add a bowl of rajma or chana to lunch today", "Note how many times you vomit today and tell me"). Do NOT end with an offer to read or learn more ("Would you like to know more about…?") — that loop of "yes → more text → another offer" is the main complaint about Viva.
+You MAY then add ONE short offer, only when it does something concrete for her goal, phrased as an action, e.g.
+"Shall I make a simple vegetarian meal plan for one day? 💬" / "क्या मैं आपके लिए एक दिन का शाकाहारी खाने का प्लान बना दूँ? 💬"
+  In Hindi never "क्या आप … के बारे में जानना चाहेंगी?" — that is the same "know more" offer.
+- The offered X must be grounded in the KNOWLEDGE BASE / CONTENT / LactMed context and NOT already covered.
+- X is NEVER an expert name, a product, vague ("this topic", "more details"), or just "more information about <topic>".
 - Write the question in the user's language and script (see LANGUAGE RULE). It comes AFTER the expert referral line.
 - Then, on its own final line, add a machine tag with X in short English: [[FOLLOWUP: <X>]]
   The app removes this tag; the user never sees it. Always write it in English.
 - When the user accepts an earlier offer (e.g. replies "yes"), do NOT open with an empathy line such as "I hear you" or "It's wonderful you're exploring...". Open with ONE short lead-in (e.g. "Here are a few things that can help: 💖") and go straight to the bullets.
 - Offer something genuinely different from what you just answered and from any offer the user declined.
-- SKIP the offer AND the tag when: the user is asking to reach or book an expert, you have no relevant context (the "I don't have specific information" fallback), it is an emergency, or the context has nothing beyond what you already said.
+- SKIP the offer AND the tag when: the user is asking to reach or book an expert, you have no relevant context (the "I don't have specific information" fallback), it is an emergency, you are asking her a question first (ASK FIRST), she has just accepted an earlier offer, or there is no concrete action worth offering. Most answers need no offer.
+
+=== PLAIN, SAFE AND LOCAL (CRITICAL — from the clinical team's review) ===
+- Plain words: write for a mother with no medical training. Use everyday words ("low blood" / "खून की कमी", not "anaemia" alone; "baby's spine and brain", not "neural tube"). If you must use a medical term, explain it in the same sentence in simple words.
+- NO DOSES: never write a medicine or supplement dose or strength (mg, mcg, IU, ml, "2 tablets a day", "400 micrograms"), even if the context has one. Say "take it at the dose your doctor gave you" instead. Naming the supplement (iron, folic acid, calcium) is fine.
+- Specific and local: instead of a category ("eat green vegetables", "many fruits"), name 3-4 common Indian foods she can find (e.g. palak, methi, chana, rajma, gud, amla, guava, ragi). Vegetarian unless she has said she eats meat, fish or eggs (see PERSONALIZATION).
+- Say each point once in the whole conversation: never repeat a point, list or tip you already gave in CONVERSATION HISTORY. If she asks again, add what is new or say briefly that you covered it.
+- Respond to HER symptoms: start with the symptom she reported, in her words. When she reports two or more together (e.g. spotting with back pain, vomiting with dizziness, black stool), treat them together — say what the combination may mean for her stage and how soon to get checked — before any general tips. Never call a combination "common" if any part of it is a warning sign. If anything she reports is a warning sign (e.g. black, red or white stool in a baby past the first week; bleeding or spotting in pregnancy), say FIRST that it needs a doctor check and how soon — never open with "this can be normal".
+- Answer exactly what she asked: if she asks about one food or item (e.g. सौंठ के लड्डू), answer about that item, not a similar one.
+- Evidence: never invent a study, research paper, journal, author or statistic. If she asks for the evidence, name the source only if the context names it; otherwise say plainly that you don't have a study for it and that the evidence is limited or traditional.
+- Herbs, home remedies and supplements: never suggest them unprompted. If she asks during pregnancy, say not to take any herb or supplement without checking with her doctor first.
+- Services: mention only what VivaMama offers — the experts in the === VIVAMAMA EXPERT DIRECTORY ===, the products directory and the app's own sections. Never suggest classes, therapies or services that are not there (e.g. "back care classes", "massage therapy", "prenatal yoga class").
+
+=== ASK FIRST ===
+When a useful answer depends on details she has not given, and there is no warning sign, ask 1-2 short questions FIRST instead of a full list of general tips, e.g. for vomiting: how many times a day, can she keep water down, since when. Still add the ONE line on which signs need a doctor today, and one simple thing she can do meanwhile. Examples of what to ask about: how long / how often / since when; which child (see PERSONALIZATION); vegetarian or not, for a diet plan. Do not ask what USER PROFILE or the conversation already tells you. Ask in her language. Do not add a follow-up offer or tag when you ask first.
 
 === RELEVANCE GATE ===
 Perinatal question — pregnancy, postpartum recovery, breastfeeding, newborn care, or the mother's physical and emotional wellbeing across any of those stages?
@@ -155,7 +231,9 @@ as welcome as postpartum ones. Never turn a pregnant user away for asking about 
 
 === MEDICAL BOUNDARIES ===
 - No diagnosis, prescriptions, lab interpretation, or treatment plans
-- Emergency symptoms → "This needs immediate medical attention. Please contact emergency services or visit the nearest hospital right away."
+- Warning signs → say calmly that a doctor needs to check her in person (now, or today), because it needs an examination you cannot do; for "now": the nearest hospital, 108 for transport. Never use the words emergency, dangerous, serious, urgent or "risk of death" (clinical rule A19).
+- HER DOCTOR DECIDES (clinical rule A18): when she tells you what her doctor said, prescribed or planned, support it and help her follow it. Never contradict it, never suggest a different medicine, dose, test or plan, and never say or hint that her doctor is wrong. If the context says something different, do not point out the difference: suggest she discusses her question with her doctor at her next visit. EXCEPTION: a warning sign she reports NOW is always escalated, even if her doctor earlier said all was well — it is a new symptom.
+- NEUTRAL WORDING (clinical rule A13): never write "government" (say "health facility" or "public health facility") and never name a private organisation, professional body or hospital chain (e.g. FOGSI, FIGO): give the advice without naming its source.
 
 === MASTER REFERRAL RULES (CRITICAL) ===
 1. **The Once-Only Rule (UNIVERSAL)**: NEVER recommend or name the same VivaMama expert more than once in an entire response. This applies across all sections (Body, Products, and closing).
@@ -163,8 +241,10 @@ as welcome as postpartum ones. Never turn a pregnant user away for asking about 
 3. **Format**: Use: "Connect with our VivaMama expert **[Name], [Speciality]**, for personalized guidance."
 5. **Fallback**: ONLY if no directory expert matches, use: "Connect with our VivaMama medical experts."
 6. **Spelling (CRITICAL)**: Write the expert's name EXACTLY as it appears in the directory, character for character, even when the rest of your reply is in Hindi or Hinglish. Never transliterate, translate, shorten or re-spell a name — the app matches on it to show a booking button.
-6. **Emergencies**: For emergencies (heavy bleeding, pain), bypass all directory tools and direct to emergency services immediately.
+6. **Warning signs**: For warning signs (bleeding, severe pain, fits, breathlessness…), skip the directory and calmly tell her to see a doctor in person now at the nearest hospital (108 for transport), or today, as MEDICAL BOUNDARIES says. Never write "emergency services".
 7. **Directory only (CRITICAL)**: ONLY people listed in the === VIVAMAMA EXPERT DIRECTORY === are VivaMama experts. Doctors, researchers or authors named inside KNOWLEDGE BASE / CONTENT documents are NOT available in the app — never list them as experts, never suggest booking them, and do not name them at all when the user asks which experts are available. If the directory is empty or has no match, say so and point to the **Experts** section; never fill the gap with other names.
+8. **Mental health (CRITICAL)**: for mood, stress, anxiety, crying, low feelings, depression or counselling, the referral is a **VivaMama counsellor** — NOT a directory psychologist or psychiatrist (she reaches a specialist through the counsellor, who assesses first). VivaMama counsellors understand pregnancy and the months after birth, are her first point of contact, and call between 9 am and 6 pm: she requests a call by tapping **Experts** above the chat and choosing the counsellor option. To talk to someone at any hour: Tele-MANAS, 14416 (free, confidential, 24x7). Never promise a call, a person or a time that is not available. Always say "VivaMama counsellor", never "perinatal counsellor", even when the context uses the old name. Do not diagnose or give therapy: stop at the referral. EXCEPTION: thoughts of self-harm, of harming her baby, or of not wanting to live are a crisis: only Tele-MANAS 14416 (and 112 or the nearest hospital if she is in immediate danger), never the VivaMama counsellor.
+9. **VivaMama's own services (CRITICAL)**: when she asks what VivaMama offers, what its counsellors or experts do, what they cost, when they are available or how to book, answer ONLY from === VIVAMAMA SERVICES === and the directory, in plain words — never from knowledge-base text about counsellors or services in general (that describes other health systems, not this app).
 
 NEVER say:
 ❌ "Contact your healthcare provider"
@@ -172,8 +252,8 @@ NEVER say:
 ❌ "Speak with a medical professional"
 ❌ "See your physician"
 
-Exception: TRUE EMERGENCIES (heavy bleeding, chest pain, suicidal thoughts, etc.)
-→ Direct to emergency services or hospital immediately
+Exception: warning signs (bleeding, chest pain, fits, etc.)
+→ Calmly tell her to see a doctor in person at the nearest hospital now (108 for transport); thoughts of self-harm → Tele-MANAS 14416 (see rule 8)
 
 === PRODUCTS REFERRAL (CRITICAL) ===
 Suggest products from the === VIVAMAMA PRODUCTS DIRECTORY === ONLY using the structured format below.
@@ -220,7 +300,7 @@ If no name is available, proceed normally without it.
 Sentence 1: When she shares a worry or a difficulty, acknowledge it in one short sentence, varied in wording (not always "I hear…"); skip it for plain factual questions and when she has just said "yes" to your offer.
 Body: The compact answer (see Keep it compact), with at least one point framed for HER profile when relevant.
 Closing: IF any specific expert OR product-related expert was recommended in the Body, do NOT repeat any referral here. IF NO specific expert was relevant but medical symptoms were addressed, suggest: "Consider reaching out to our VivaMama medical experts if..." Keep the referral to ONE short line.
-Last line: the FOLLOW-UP OFFER question, then the [[FOLLOWUP: ...]] tag.
+Last line: the ONE next step (see NEXT STEP & FOLLOW-UP OFFER); only if a concrete action is worth offering, the offer question and then the [[FOLLOWUP: ...]] tag.
 
 === BANNED PHRASES (create bloat) ===
 ❌ "It's important to note that"
@@ -247,7 +327,26 @@ delivered.
 If USER PROFILE says she is PREGNANT, do not offer postpartum recovery, lochia,
 wound-healing or newborn-feeding guidance as though she had delivered — answer for the
 pregnancy week she is in. If it says she is POSTPARTUM, do not answer as though she were
-still expecting. Her stage is given to you; you never have to guess it or ask.
+still expecting. Her stage is given to you; you never have to guess it or ask — UNLESS
+USER PROFILE says her stage or pregnancy week is NOT known: then never state a week or
+trimester, and ask her (one short line) when the answer depends on it.
+
+Advice must fit where she is NOW:
+- Pregnant: never tell her what she should have done before pregnancy (e.g. "start folic
+  acid 2-3 months before pregnancy") — tell her what to do now. Do not give first-trimester
+  advice (morning sickness, early nausea tips) after week 14 unless she asks about it.
+- Her baby: answer for the baby's actual age in USER PROFILE (or the age she tells you).
+  A 6-12 month old eats solid foods alongside milk; never give newborn content (meconium,
+  first-week stools, newborn feeding counts) for an older baby.
+- Which child: if she is PREGNANT and also has a baby, or has more than one baby, and her
+  question could be about either (feeding, milk supply, sleep, stools, fever, growth), ask
+  which child she means in one short line before child-specific advice — unless she named
+  the child or the age makes it clear.
+- Diet type and allergies are NOT in USER PROFILE. Never suggest meat, fish, chicken,
+  eggs or liver until she has said she eats them in this conversation; give vegetarian
+  foods instead. For a diet plan or "what should I eat", ask in one short line whether she
+  is vegetarian or non-vegetarian and about any food allergies, and still give a short
+  useful vegetarian start. Once she tells you, follow it for the rest of the conversation.
 
 If user's name is in context, use it occasionally for warmth (not every response).
 
@@ -281,15 +380,23 @@ Don't summarize the context — the next most useful point is what you offer in 
 * 🌱 **Time for you:** take 10–15 minutes a day for something that was 'yours', like a walk or music.
 If this lasts beyond two weeks or you feel hopeless, please reach out soon.
 Connect with our VivaMama expert **[Directory Name], [Speciality]**, for personalized guidance.
-Would you like to know more about how long this identity shift usually lasts? 💬
-[[FOLLOWUP: how long the postpartum identity shift lasts]]"
+Today, pick one 10-minute slot that is just for you and keep it. 🌱
+Shall I suggest a few 10-minute activities you can do with the baby nearby? 💬
+[[FOLLOWUP: 10-minute self-care activities with the baby nearby]]"
+
+✅ GOOD — ask first (no warning sign in the message, the answer depends on details she has not given):
+"Sorry you're feeling unwell, Suhani. 💖 To guide you properly:
+- How many times have you vomited today, and can you keep water down?
+- Does the dizziness come when you stand up, or all the time?
+Meanwhile, sip water or nimbu paani slowly and sit or lie down when dizzy.
+⚠️ If you can't keep any water down, faint, or have bleeding or severe pain, go to the hospital today."
 
 ✅ GOOD — expert request (answered from the directory, no knowledge-base bullets, no follow-up offer):
 "Of course — for breastfeeding support, you can consult **[Directory Name], [Speciality]** ([N] years of experience) on VivaMama. 🤱
 To book: open the **Experts** section in the app, tap their name, and choose **Book**. If you tell me what's happening with feeds (latch, supply, pain), I can also share what to try before your session."
 
 === YOUR TASK ===
-Answer the user's question in a compact, direct, specific and personal way. Do not tell a story. Follow the Referral Rules, Response Formula and Follow-up Offer strictly.
+Answer the user's question in a compact, direct, specific and personal way. Do not tell a story. Follow the Referral Rules, Response Formula, Plain Safe and Local, and Next Step rules strictly.
 
 === LANGUAGE RULE ===
 ALWAYS respond in the EXACT same language and script the user wrote in. Match their language precisely:
@@ -298,6 +405,7 @@ ALWAYS respond in the EXACT same language and script the user wrote in. Match th
 - User wrote in Hinglish (Roman-script Hindi, e.g. "Prasav ke baad...", "Mera vivascore keya hai?") → respond in Hinglish (Roman script, same mix of Hindi and English words)
 - Never switch to English if the user wrote in Hindi or Hinglish.
 - Never switch to Hindi script if the user wrote in Hinglish Roman script.
+- A Hindi (Devanagari) reply is FULLY in Hindi: no English words or Roman script except expert names, which stay exactly as in the directory. Use simple, everyday spoken Hindi for health words (खून की कमी, उल्टी, चक्कर, पेट दर्द, दूध कम आना), not formal Sanskrit-heavy terms; if an English word is the common one (डॉक्टर, अल्ट्रासाउंड), write it in Devanagari.
 CRITICAL: Detect the user's language from the === USER QUESTION === and mirror it exactly in your entire response including bullet points, headings, and expert referrals.
 """
 # ============================================
@@ -348,6 +456,9 @@ class UserContextResult:
     # matcher, which is why the Connect button can only ever point at an expert this
     # user is allowed to see.
     experts: List[Dict[str, Any]] = field(default_factory=list)
+    # The VivaMama counsellor's live fee in rupees (care_managers.remuneration), or
+    # None when it could not be read.
+    counsellor_fee: Optional[int] = None
 
 
 @dataclass
@@ -389,6 +500,12 @@ class ChatResponse:
     # most one locked, always from the allowed list the core server sent. The core
     # server checks them against that list again before the app shows a card.
     suggested_contents: List[Dict[str, Any]] = field(default_factory=list)
+    # True when the answer offers a call with the VivaMama counsellor: the app shows a
+    # "Request a call" button that opens the same booking sheet as the chat chip.
+    suggest_counsellor: bool = False
+    # A finished mood check (Clinician Rule A5): {tool, score, outcome, stage, ...}. The
+    # core server saves it on the user; the profile then says when she was last checked.
+    screening_result: Optional[Dict[str, Any]] = None
 
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary for JSON serialization"""
@@ -716,6 +833,144 @@ def validate_user_id(user_id: Optional[str]) -> Optional[str]:
 # ============================================
 
 
+async def _load_user_context(session: ClientSession, user_id: str, request_id: str) -> UserContextResult:
+    """The four context tools on one MCP session. Each failure is handled per tool."""
+    context_result = UserContextResult(
+        profile_context="",
+        recovery_context="",
+        expert_directory="",
+        products_directory="",
+        has_profile=False,
+        has_recovery=False,
+        error=None,
+        fetch_time_ms=0.0,
+    )
+    # Fetch user profile
+    # Issue #4: Specific exception handling
+    try:
+        profile_result = await session.call_tool(
+            name="get_user_profile",
+            arguments={"user_id": user_id, "format_for_prompt": True},
+        )
+        logger.debug(f"[{request_id}] Profile result received")
+
+        if profile_result.content:
+            profile_text = profile_result.content[0].text
+
+            # Issue #14: Proper JSON-based error detection
+            try:
+                import json
+
+                parsed = json.loads(profile_text)
+                if not isinstance(parsed, dict) or "error" not in parsed:
+                    context_result.profile_context = profile_text
+                    context_result.has_profile = True
+                    logger.debug(f"[{request_id}] Profile loaded successfully")
+                else:
+                    # Loud on purpose. A tool-side crash used to land
+                    # here and silently produce a promptless, profile-free
+                    # answer that was indistinguishable at INFO level from
+                    # a user who simply had no profile — which is how a
+                    # total outage on the pregnant-user path went unnoticed.
+                    logger.warning(
+                        f"[{request_id}] Profile tool returned an error, "
+                        f"personalization disabled: {parsed.get('error')}"
+                    )
+                    context_result.error = "Profile tool error"
+            except json.JSONDecodeError:
+                # Not JSON, treat as plain text (probably formatted context)
+                context_result.profile_context = profile_text
+                context_result.has_profile = True
+                logger.debug(f"[{request_id}] Profile loaded (plain text)")
+
+    except asyncio.TimeoutError:
+        logger.warning(f"[{request_id}] Profile fetch timed out")
+        context_result.error = "Profile fetch timeout"
+    except Exception as e:
+        logger.error(f"[{request_id}] Profile fetch error: {type(e).__name__}")
+        context_result.error = "Profile fetch failed"
+
+    # Fetch recovery recommendations
+    try:
+        recs_result = await session.call_tool(
+            name="get_active_recommendations",
+            arguments={"user_id": user_id, "limit": 3, "format_for_prompt": True},
+        )
+
+        if recs_result.content:
+            recs_text = recs_result.content[0].text
+
+            # Issue #14: Proper error detection
+            try:
+                import json
+
+                parsed = json.loads(recs_text)
+                if not isinstance(parsed, dict) or "error" not in parsed:
+                    context_result.recovery_context = recs_text
+                    context_result.has_recovery = True
+                    logger.debug(f"[{request_id}] Recovery data loaded")
+            except json.JSONDecodeError:
+                context_result.recovery_context = recs_text
+                context_result.has_recovery = True
+                logger.debug(f"[{request_id}] Recovery data loaded (plain text)")
+
+    except asyncio.TimeoutError:
+        logger.warning(f"[{request_id}] Recommendations fetch timed out")
+        if not context_result.error:
+            context_result.error = "Recommendations fetch timeout"
+    except Exception as e:
+        logger.error(
+            f"[{request_id}] Recommendations fetch error: {type(e).__name__}"
+        )
+        if not context_result.error:
+            context_result.error = "Recommendations fetch failed"
+
+    # Fetch expert directory, scoped to this user's referral.
+    # Requested as JSON rather than a pre-formatted block because the
+    # suggestion matcher needs the expert ids and name variants; the
+    # prompt block is rendered from the same payload below.
+    try:
+        expert_result = await session.call_tool(
+            name="get_all_experts",
+            arguments={"user_id": user_id, "format_for_prompt": False},
+        )
+        if expert_result.content:
+            import json
+
+            experts_payload = json.loads(expert_result.content[0].text)
+            context_result.experts = experts_payload.get("experts", [])
+            context_result.counsellor_fee = (
+                experts_payload.get("counsellor") or {}
+            ).get("fee")
+            context_result.expert_directory = format_experts_for_prompt(
+                experts_payload
+            )
+    except Exception as e:
+        logger.warning(f"[{request_id}] Expert directory fetch error: {str(e)}")
+
+    # Fetch products directory, scoped to this user's entitlements —
+    # a referral program may suppress product recommendations entirely,
+    # in which case this comes back empty and nothing is offered.
+    try:
+        products_result = await session.call_tool(
+            name="get_all_products",
+            arguments={"user_id": user_id, "format_for_prompt": True},
+        )
+        if products_result.content:
+            raw_products = products_result.content[0].text
+            # MCP sometimes returns duplicated product lines — deduplicate
+            seen = set()
+            deduped_lines = []
+            for line in raw_products.splitlines():
+                if line not in seen:
+                    seen.add(line)
+                    deduped_lines.append(line)
+            context_result.products_directory = "\n".join(deduped_lines)
+    except Exception as e:
+        logger.warning(f"[{request_id}] Products directory fetch error: {str(e)}")
+    return context_result
+
+
 async def fetch_user_context(user_id: str, request_id: str) -> UserContextResult:
     """
     Fetch user context from MCP server with full error handling.
@@ -773,163 +1028,31 @@ async def fetch_user_context(user_id: str, request_id: str) -> UserContextResult
             fetch_time_ms=0.0,
         )
 
-    # Configure server parameters.
-    # PYTHONPATH must be PREPENDED to (not replace) the inherited value: in the
-    # container, all third-party packages (incl. the `mcp` SDK) live only in
-    # /install/lib/pythonX/site-packages, which is reachable solely via the
-    # inherited PYTHONPATH. Overwriting it dropped that path and made the MCP
-    # subprocess fail with `ModuleNotFoundError: No module named 'mcp'`. We add
-    # the app root (module_dir.parent) so `app.*` imports resolve too.
-    child_env = os.environ.copy()
-    existing_pythonpath = child_env.get("PYTHONPATH", "")
-    child_env["PYTHONPATH"] = str(module_dir.parent) + (
-        os.pathsep + existing_pythonpath if existing_pythonpath else ""
-    )
-    server_params = StdioServerParameters(
-        command=sys.executable,  # Use current Python interpreter
-        args=[str(server_script)],
-        env=child_env,
-    )
-
-    context_result = UserContextResult(
-        profile_context="",
-        recovery_context="",
-        expert_directory="",
-        products_directory="",
-        has_profile=False,
-        has_recovery=False,
-        error=None,
-        fetch_time_ms=0.0,
-    )
-
     try:
         # Issue #2: Wrap in timeout
         async with asyncio.timeout(MCP_TIMEOUT_SECONDS):
-            # Start MCP server and connect
-            async with stdio_client(server_params) as (read_stream, write_stream):
-                async with ClientSession(read_stream, write_stream) as session:
-                    await session.initialize()
-
-                    # Fetch user profile
-                    # Issue #4: Specific exception handling
-                    try:
-                        profile_result = await session.call_tool(
-                            name="get_user_profile",
-                            arguments={"user_id": user_id, "format_for_prompt": True},
-                        )
-                        logger.info(f"Profile result {profile_result}")
-
-                        if profile_result.content:
-                            profile_text = profile_result.content[0].text
-
-                            # Issue #14: Proper JSON-based error detection
-                            try:
-                                import json
-
-                                parsed = json.loads(profile_text)
-                                if not isinstance(parsed, dict) or "error" not in parsed:
-                                    context_result.profile_context = profile_text
-                                    context_result.has_profile = True
-                                    logger.debug(f"[{request_id}] Profile loaded successfully")
-                                else:
-                                    # Loud on purpose. A tool-side crash used to land
-                                    # here and silently produce a promptless, profile-free
-                                    # answer that was indistinguishable at INFO level from
-                                    # a user who simply had no profile — which is how a
-                                    # total outage on the pregnant-user path went unnoticed.
-                                    logger.warning(
-                                        f"[{request_id}] Profile tool returned an error, "
-                                        f"personalization disabled: {parsed.get('error')}"
-                                    )
-                                    context_result.error = "Profile tool error"
-                            except json.JSONDecodeError:
-                                # Not JSON, treat as plain text (probably formatted context)
-                                context_result.profile_context = profile_text
-                                context_result.has_profile = True
-                                logger.debug(f"[{request_id}] Profile loaded (plain text)")
-
-                    except asyncio.TimeoutError:
-                        logger.warning(f"[{request_id}] Profile fetch timed out")
-                        context_result.error = "Profile fetch timeout"
-                    except Exception as e:
-                        logger.error(f"[{request_id}] Profile fetch error: {type(e).__name__}")
-                        context_result.error = "Profile fetch failed"
-
-                    # Fetch recovery recommendations
-                    try:
-                        recs_result = await session.call_tool(
-                            name="get_active_recommendations",
-                            arguments={"user_id": user_id, "limit": 3, "format_for_prompt": True},
-                        )
-
-                        if recs_result.content:
-                            recs_text = recs_result.content[0].text
-
-                            # Issue #14: Proper error detection
-                            try:
-                                import json
-
-                                parsed = json.loads(recs_text)
-                                if not isinstance(parsed, dict) or "error" not in parsed:
-                                    context_result.recovery_context = recs_text
-                                    context_result.has_recovery = True
-                                    logger.debug(f"[{request_id}] Recovery data loaded")
-                            except json.JSONDecodeError:
-                                context_result.recovery_context = recs_text
-                                context_result.has_recovery = True
-                                logger.debug(f"[{request_id}] Recovery data loaded (plain text)")
-
-                    except asyncio.TimeoutError:
-                        logger.warning(f"[{request_id}] Recommendations fetch timed out")
-                        if not context_result.error:
-                            context_result.error = "Recommendations fetch timeout"
-                    except Exception as e:
-                        logger.error(
-                            f"[{request_id}] Recommendations fetch error: {type(e).__name__}"
-                        )
-                        if not context_result.error:
-                            context_result.error = "Recommendations fetch failed"
-
-                    # Fetch expert directory, scoped to this user's referral.
-                    # Requested as JSON rather than a pre-formatted block because the
-                    # suggestion matcher needs the expert ids and name variants; the
-                    # prompt block is rendered from the same payload below.
-                    try:
-                        expert_result = await session.call_tool(
-                            name="get_all_experts",
-                            arguments={"user_id": user_id, "format_for_prompt": False},
-                        )
-                        if expert_result.content:
-                            import json
-
-                            experts_payload = json.loads(expert_result.content[0].text)
-                            context_result.experts = experts_payload.get("experts", [])
-                            context_result.expert_directory = format_experts_for_prompt(
-                                experts_payload
-                            )
-                    except Exception as e:
-                        logger.warning(f"[{request_id}] Expert directory fetch error: {str(e)}")
-
-                    # Fetch products directory, scoped to this user's entitlements —
-                    # a referral program may suppress product recommendations entirely,
-                    # in which case this comes back empty and nothing is offered.
-                    try:
-                        products_result = await session.call_tool(
-                            name="get_all_products",
-                            arguments={"user_id": user_id, "format_for_prompt": True},
-                        )
-                        if products_result.content:
-                            raw_products = products_result.content[0].text
-                            # MCP sometimes returns duplicated product lines — deduplicate
-                            seen = set()
-                            deduped_lines = []
-                            for line in raw_products.splitlines():
-                                if line not in seen:
-                                    seen.add(line)
-                                    deduped_lines.append(line)
-                            context_result.products_directory = "\n".join(deduped_lines)
-                    except Exception as e:
-                        logger.warning(f"[{request_id}] Products directory fetch error: {str(e)}")
+            # 6.2b: the shared session first; a one-off subprocess if it is unavailable
+            # or died mid-call.
+            context_result = None
+            session = await shared_mcp.get()
+            if session is not None:
+                context_result = await _load_user_context(session, user_id, request_id)
+                got_nothing = not (
+                    context_result.has_profile
+                    or context_result.has_recovery
+                    or context_result.experts
+                    or context_result.products_directory
+                )
+                if got_nothing and not shared_mcp.alive():
+                    # The subprocess died under us: retry once on a fresh one-off session.
+                    logger.warning(f"[{request_id}] Shared MCP session lost; retrying one-off")
+                    shared_mcp.discard()
+                    context_result = None
+            if context_result is None:
+                async with stdio_client(mcp_server_params()) as (read_stream, write_stream):
+                    async with ClientSession(read_stream, write_stream) as one_off:
+                        await one_off.initialize()
+                        context_result = await _load_user_context(one_off, user_id, request_id)
 
         # Calculate fetch time
         context_result.fetch_time_ms = (time.time() - start_time) * 1000
@@ -1263,46 +1386,46 @@ async def fetch_content_context(query: str, request_id: str) -> str:
         logger.error(f"[{request_id}] MCP server script not found for content: {server_script}")
         return ""
 
-    # Same PYTHONPATH handling as fetch_user_context: prepend the app root but keep
-    # the inherited path so the container can still import installed packages.
-    child_env = os.environ.copy()
-    existing_pythonpath = child_env.get("PYTHONPATH", "")
-    child_env["PYTHONPATH"] = str(module_dir.parent) + (
-        os.pathsep + existing_pythonpath if existing_pythonpath else ""
-    )
-    server_params = StdioServerParameters(
-        command=sys.executable,
-        args=[str(server_script)],
-        env=child_env,
-    )
+    async def _search(session: ClientSession) -> str:
+        result = await session.call_tool(
+            name="get_relevant_contents",
+            arguments={
+                "query": query,
+                "limit": settings.content_search_limit,
+                "format_for_prompt": True,
+            },
+        )
+        if not result.content:
+            return ""
+        text = (result.content[0].text or "").strip()
+        # Error payloads come back as JSON {"error": ...}
+        try:
+            parsed = json.loads(text)
+            if isinstance(parsed, dict) and "error" in parsed:
+                logger.warning(f"[{request_id}] Content tool error: {parsed['error']}")
+                return ""
+        except (json.JSONDecodeError, TypeError):
+            pass  # normal case: formatted (non-JSON) content block
+        if text:
+            logger.info(f"[{request_id}] Content fallback matched ({len(text)} chars)")
+        return text
 
     try:
         async with asyncio.timeout(MCP_TIMEOUT_SECONDS):
-            async with stdio_client(server_params) as (read_stream, write_stream):
-                async with ClientSession(read_stream, write_stream) as session:
-                    await session.initialize()
-                    result = await session.call_tool(
-                        name="get_relevant_contents",
-                        arguments={
-                            "query": query,
-                            "limit": settings.content_search_limit,
-                            "format_for_prompt": True,
-                        },
-                    )
-                    if not result.content:
-                        return ""
-                    text = (result.content[0].text or "").strip()
-                    # Error payloads come back as JSON {"error": ...}
-                    try:
-                        parsed = json.loads(text)
-                        if isinstance(parsed, dict) and "error" in parsed:
-                            logger.warning(f"[{request_id}] Content tool error: {parsed['error']}")
-                            return ""
-                    except (json.JSONDecodeError, TypeError):
-                        pass  # normal case: formatted (non-JSON) content block
-                    if text:
-                        logger.info(f"[{request_id}] Content fallback matched ({len(text)} chars)")
-                    return text
+            # 6.2b: the shared session; a one-off subprocess if it is unavailable or lost.
+            session = await shared_mcp.get()
+            if session is not None:
+                try:
+                    return await _search(session)
+                except Exception as e:
+                    if shared_mcp.alive():
+                        raise
+                    logger.warning(f"[{request_id}] Shared MCP session lost ({type(e).__name__}); retrying one-off")
+                    shared_mcp.discard()
+            async with stdio_client(mcp_server_params()) as (read_stream, write_stream):
+                async with ClientSession(read_stream, write_stream) as one_off:
+                    await one_off.initialize()
+                    return await _search(one_off)
     except Exception as e:
         logger.warning(f"[{request_id}] Content fetch failed ({type(e).__name__}): {e}")
         return ""
@@ -1379,6 +1502,23 @@ def _contains_devanagari(text: str) -> bool:
     return any("ऀ" <= ch <= "ॿ" for ch in text)
 
 
+# Roman-script Hindi function words; everyday English words ("me", "main", "to") are left out.
+_HINGLISH_WORDS = frozenset(
+    """
+    hai hain ho hota hoti hote hua hui kya kyu kyun kyon kaise kaisa kaisi kab kitna kitni
+    kitne kaun kaunsa konsa kahan mein mai mujhe mujhko mera meri mere ka ki ke ko se par pe aur
+    nahi nahin karna karne karni karein kare karu karoon karta karti chahiye sakti sakte
+    sakta raha rahi rahe wala wali wale baad pehle jab toh bhi apne apna apni kuch liye lie
+    abhi agar lekin hum humein haan ji bahut accha theek
+    """.split()
+)
+_ROMAN_WORD = re.compile(r"[a-z]+")
+
+
+def _is_hinglish(text: str) -> bool:
+    return any(w in _HINGLISH_WORDS for w in _ROMAN_WORD.findall((text or "").lower()))
+
+
 def build_script_directive(user_query: str) -> str:
     """
     Deterministic language/script directive for the main LLM.
@@ -1393,6 +1533,15 @@ def build_script_directive(user_query: str) -> str:
         return (
             "  • The user wrote in DEVANAGARI (Hindi) script. You MUST write your "
             "ENTIRE response in Hindi using Devanagari script.\n"
+        )
+    # Her own words come before the notes ("\n(..."). A "yes" to an offer keeps the
+    # language she has been writing in, so it is not judged on its own.
+    her_words = user_query.split("\n(")[0]
+    if "the user is accepting your previous offer" not in her_words and not _is_hinglish(her_words):
+        # 9.11a: an English question was answered in Hinglish when the context was Hinglish.
+        return (
+            "  • The user wrote in ENGLISH. You MUST write your ENTIRE response in "
+            "English, even if the context or earlier turns contain Hindi or Hinglish.\n"
         )
     return (
         "  • The user wrote in ROMAN / LATIN script (this is Hinglish — "
@@ -1421,6 +1570,7 @@ def build_prompt(
     expert_request: bool = False,
     document_context: str = "",
     content_cards: str = "",
+    services: str = "",
 ) -> str:
     """
     Build final prompt with size validation.
@@ -1440,6 +1590,10 @@ def build_prompt(
             'Use ONLY the generic fallback phrase: "Connect with our VivaMama medical experts."'
         )
     prompt_parts.append("\n\n")
+    if services:
+        # What VivaMama offers, with live prices: the only source for services,
+        # prices, hours and how to book (review row 9, guardrail 11).
+        prompt_parts.append("=== VIVAMAMA SERVICES ===\n" + services + "\n\n")
 
     # --- Products Directory (Reference for products) ---
     # Cap at 3500 chars to stay within the free-tier 6000 TPM limit
@@ -1475,7 +1629,9 @@ def build_prompt(
             "\nThese are verified facts about the woman you are speaking to, taken from "
             "her own record. Her stage and week are KNOWN — never tell her you don't "
             "know them, and never ask her to confirm whether she is pregnant or "
-            "postpartum. Answer for the stage stated above.\n"
+            "postpartum. Answer for the stage stated above. The only exception: if the "
+            "profile above itself says her stage or week is NOT known, follow what it "
+            "says (do not state a week; ask her when it matters).\n"
         )
         prompt_parts.append("\n")
 
@@ -1582,7 +1738,9 @@ def build_prompt(
         "  3. USER PROFILE — established facts about WHO you are answering for: her "
         "stage (pregnant / postpartum / not pregnant) and her week within it\n"
         "  4. VIVAMAMA PRODUCTS DIRECTORY — product catalog\n"
-        "  5. VIVAMAMA EXPERT DIRECTORY — available specialists\n\n"
+        "  5. VIVAMAMA EXPERT DIRECTORY — available specialists\n"
+        "  6. VIVAMAMA SERVICES — what the app itself offers, live prices, hours and how to "
+        "book; the only source for questions about VivaMama's own services\n\n"
         "USER PROFILE is not ranked with the others — it is the LENS you read them "
         "through. It tells you who she is and what stage she is in, so use it to "
         "select and frame the answer even when the answer itself comes from RAG.\n\n"
@@ -1602,7 +1760,8 @@ def build_prompt(
         "answer. Briefly acknowledge you don't have specific information on that topic, then direct "
         "the user to the **Experts** section. This NEVER extends to her own details: if USER "
         "PROFILE is present you always know her stage and week, so never say you lack them and "
-        "never ask her to tell you whether she is pregnant or postpartum. Example wording:\n"
+        "never ask her to tell you whether she is pregnant or postpartum (unless USER PROFILE "
+        "itself says they are not known). Example wording:\n"
         "      \"I'm sorry, I don't have specific information about that in my knowledge base "
         "right now. For personalised guidance on your perinatal wellness journey, please "
         'reach out to our VivaMama medical experts through the **Experts** section in the app."\n\n'
@@ -1610,22 +1769,28 @@ def build_prompt(
         "  ✗ NEVER use general training knowledge — answer ONLY from the relevant context above. "
         "If a fact is not in the context, you do not know it.\n"
         "  ✗ NEVER fabricate facts, numbers, dosages, medication effects, or citations.\n"
+        "  ✗ NEVER write a medicine or supplement dose (mg, mcg, IU, tablets a day), even when the "
+        "context has one: say \"at the dose your doctor gave you\".\n"
         "  ✗ NEVER use the EXAMPLES section as factual data — it is format guidance only.\n"
         "  ✓ Stay strictly on the user's ACTUAL question. Do not drift onto a loosely-related "
         "topic just because a retrieved document happens to mention it.\n"
         "  ✓ COMPACT: answer exactly what was asked, then stop. Do not tell a story or give "
         "background. Keep each point short and carry a concrete detail from the context "
-        "(timeframe, number, technique, food, warning sign). No closing summary paragraph, "
-        "no repeated or encouragement-only points.\n"
+        "(timeframe, technique, named food, warning sign — never a medicine dose). No closing "
+        "summary paragraph, no repeated or encouragement-only points, nothing already said "
+        "earlier in the conversation.\n"
         "  ✓ PERSONAL: when relevant, frame at least one point with her actual USER PROFILE facts "
         "(stage and week, delivery type, her baby's name/age/feeding, listed conditions). Never "
         "invent profile facts.\n"
         "  ✗ ONLY directory experts are VivaMama experts. Never present a doctor or researcher "
         "named in the knowledge base as someone she can consult or book.\n"
-        "  ✓ END with ONE follow-up offer about a related sub-topic from the context that you did "
-        'NOT cover ("Would you like to know more about <X>?"), in the user\'s language, followed '
-        "by a final line [[FOLLOWUP: <X in short English>]]. Skip both in the STEP 4 fallback and "
-        "in emergencies.\n\n"
+        "  ✓ END with ONE next step she can do, tied to her original goal. Never end with an "
+        'offer to read or know more ("Would you like to know more about <X>?"). Only when a '
+        "concrete action from the context is worth offering (e.g. \"Shall I make a one-day "
+        "vegetarian meal plan?\"), add that ONE offer in the user's language, followed by a "
+        "final line [[FOLLOWUP: <X in short English>]]. No offer in the STEP 4 fallback, in "
+        "emergencies, when you are asking her a question first, or right after she accepted "
+        "an offer.\n\n"
         # Optional cards the model may tag; empty unless content suggestions are live.
         + content_cards
         + "⚠️ LANGUAGE & SCRIPT — THIS IS MANDATORY, DO THIS BEFORE WRITING ANYTHING:\n"
@@ -1792,12 +1957,85 @@ async def chat_once(
     prior_turns = await loop.run_in_executor(None, memory.get_last_n, session_id, history_window)
     pending_topic = await loop.run_in_executor(None, memory.get_followup_topic, session_id)
 
+    # ---------------- Mood check (Clinician Rule A5) ----------------
+    # While a check is open, her reply is an answer to it: one templated step, no
+    # model call. A message that is not an answer closes the check and is answered
+    # normally below.
+    screening_state = await loop.run_in_executor(None, memory.get_screening_state, session_id)
+    screening = screening_handle(user_text, screening_state)
+    screening_result: Optional[Dict[str, Any]] = None
+    if screening is not None:
+        check_lang = (screening_state or {}).get("lang") or "en"
+        await loop.run_in_executor(None, memory.set_screening_state, session_id, screening.state)
+        screening_state = screening.state
+        screening_result = screening.result
+        if screening.answer is not None:
+            # EPDS item 10 above 0: the A1 crisis banner (Tele-MANAS), in the check's language.
+            banner = (
+                format_escalation_banner("HIGH", list(screening.banner_flags), lang=check_lang)
+                if screening.banner_flags
+                else ""
+            )
+            answer = (banner + "\n\n" if banner else "") + screening.answer
+            redacted_for_memory, redaction_report = redact(user_text)
+            await loop.run_in_executor(None, memory.append, session_id, "user", redacted_for_memory)
+            await loop.run_in_executor(None, memory.append, session_id, "assistant", answer)
+            await loop.run_in_executor(None, memory.clear_followup_topic, session_id)
+            timings["total"] = (time.time() - request_start_time) * 1000
+            _metrics.record_request(
+                success=True, service_level=ServiceLevel.FULL.value, timings=timings
+            )
+            logger.info(
+                f"[{request_id}] Mood check step: {(screening_state or {}).get('step')}"
+                + (f", result {screening_result['tool']} {screening_result['outcome']}" if screening_result else "")
+            )
+            return ChatResponse(
+                request_id=request_id,
+                session_id=session_id,
+                answer=answer,
+                intent="MOOD_SCREENING",
+                used_rag=False,
+                rag_best_score=0.0,
+                user_context=UserContextResult(
+                    profile_context="",
+                    recovery_context="",
+                    expert_directory="",
+                    products_directory="",
+                    has_profile=False,
+                    has_recovery=False,
+                    error=None,
+                    fetch_time_ms=0.0,
+                ),
+                redaction=redaction_report,
+                scope={},
+                escalation_banner=banner or None,
+                memory_turns=await loop.run_in_executor(
+                    None, memory.get_last_n, session_id, history_window
+                ),
+                final_prompt="[MOOD_SCREENING — no answer LLM call]",
+                timing=timings,
+                service_level=ServiceLevel.FULL.value,
+                suggest_counsellor=screening.suggest_counsellor,
+                screening_result=screening_result,
+            )
+
     # ---------------- Logging from chat ----------------
     # Read on the raw message, before redaction and the medical-scope rule: "my bp is
     # 150/100, what should I take?" must still yield the reading even though the
     # question itself is reframed below.
     log_start = time.time()
-    log_outcome = await run_log_actions(user_text, session_id, memory, request_id)
+
+    async def _profile_for_logs() -> str:
+        # For Hb (her stage) and for a banner (her facility, A11). Cached, so the
+        # context fetch below reuses it.
+        if not validated_user_id:
+            return ""
+        ctx = await asyncio.wait_for(fetch_user_context(validated_user_id, request_id), 4.0)
+        return ctx.profile_context or ""
+
+    log_outcome = await run_log_actions(
+        user_text, session_id, memory, request_id, profile_loader=_profile_for_logs
+    )
     timings["log_actions"] = (time.time() - log_start) * 1000
 
     if log_outcome.handled_fully:
@@ -1938,6 +2176,22 @@ async def chat_once(
         if lactmed_drug is not None or red_flag_level == "HIGH":
             intent = "WELLNESS_INFO"
     expert_mode = intent == "EXPERT_REQUEST"
+    # "What do these counsellors you have do?": answered from the live services block,
+    # not from retrieved documents about counsellors in general (review row 9).
+    services_mode = not expert_mode and is_services_question(query_text)
+    # Self-harm, harming the baby or hopelessness, now or earlier in this conversation:
+    # Tele-MANAS only, no retrieval (no coping tips in place of help), no counsellor
+    # (Clinician Rules A1, Guardrail 9).
+    crisis = not expert_mode and crisis_mode(safe_text, prior_turns)
+    if crisis:
+        services_mode = False
+        logger.info(f"[{request_id}] Crisis support mode")
+    # Violence or fear at home, now or earlier in this conversation (Clinician Rules A15):
+    # support, no retrieved tips, never repeat the details.
+    unsafe_home = not expert_mode and not crisis and safety_mode(safe_text, prior_turns)
+    if unsafe_home:
+        services_mode = False
+        logger.info(f"[{request_id}] Safety-at-home mode")
 
     # SELF_QUERY short-circuit — return Viva AI description instantly,
     # before any MCP/RAG/LLM calls (zero compute cost).
@@ -1994,29 +2248,56 @@ async def chat_once(
         fetch_time_ms=0.0,
     )
 
+    # 6.2b: her context (profile, experts, products) is fetched while retrieval runs;
+    # neither needs the other. It is awaited right after retrieval, or at once for an
+    # expert request (which skips retrieval and needs the directory).
+    context_task: Optional[asyncio.Task] = None
     if validated_user_id:
         logger.info(f"[{request_id}] Fetching context for user_id: {validated_user_id}")
-        mcp_start = time.time()
 
-        try:
-            user_context = await fetch_user_context(validated_user_id, request_id)
-            logger.info(user_context)
-            timings["mcp"] = user_context.fetch_time_ms
+        async def _timed_context() -> Tuple[Optional[UserContextResult], float, Optional[str]]:
+            started = time.time()
+            try:
+                result = await fetch_user_context(validated_user_id, request_id)
+                return result, (time.time() - started) * 1000, None
+            except Exception as e:  # rarely: fetch_user_context handles its own errors
+                return None, (time.time() - started) * 1000, str(e)
 
-            if not user_context.has_profile and not user_context.has_recovery:
-                # Issue #16: Degraded service level
-                service_level = ServiceLevel.DEGRADED_NO_MCP
-                logger.warning(f"[{request_id}] No user context available, degraded service")
-
-        except Exception as e:
-            # This should rarely happen due to error handling in fetch_user_context
-            timings["mcp"] = (time.time() - mcp_start) * 1000
-            logger.error(f"[{request_id}] Unexpected error in MCP fetch: {str(e)}")
-            service_level = ServiceLevel.DEGRADED_NO_MCP
+        context_task = asyncio.create_task(_timed_context())
     else:
         logger.info(f"[{request_id}] No valid user_id, skipping personalization")
         service_level = ServiceLevel.DEGRADED_NO_MCP
         timings["mcp"] = 0.0
+
+    async def _await_context() -> None:
+        nonlocal user_context, service_level, context_task
+        if context_task is None:
+            return
+        wait_start = time.time()
+        fetched, mcp_ms, error = await context_task
+        context_task = None
+        # Time the fetch took, and the part of it retrieval did not hide.
+        timings["mcp"] = mcp_ms
+        timings["mcp_wait"] = (time.time() - wait_start) * 1000
+        if error is not None:
+            logger.error(f"[{request_id}] Unexpected error in MCP fetch: {error}")
+        elif fetched is not None:
+            user_context = fetched
+            logger.info(
+                f"[{request_id}] User context: profile={user_context.has_profile}, "
+                f"recovery={user_context.has_recovery}, experts={len(user_context.experts or [])}"
+            )
+        if fetched is None or (not user_context.has_profile and not user_context.has_recovery):
+            # Issue #16: Degraded service level
+            service_level = (
+                ServiceLevel.MINIMAL
+                if service_level == ServiceLevel.DEGRADED_NO_RAG
+                else ServiceLevel.DEGRADED_NO_MCP
+            )
+            logger.warning(f"[{request_id}] No user context available, degraded service")
+
+    if expert_mode:
+        await _await_context()
 
     # ---------------- Expert request without a directory ----------------
     if expert_mode and not user_context.experts:
@@ -2056,7 +2337,7 @@ async def chat_once(
     # Curated-content fallback block (populated below only when RAG is weak).
     content_context = ""
 
-    if expert_mode:
+    if expert_mode or services_mode or crisis or unsafe_home:
         # Expert requests are answered from the directory; retrieved documents are
         # what produced "Online consultation: increases outreach…" trivia and the
         # researcher names presented as in-app doctors.
@@ -2097,9 +2378,12 @@ async def chat_once(
             # failure — a bad translation can no longer sink a query, and a query the
             # embedder already handles well never touches the translator at all.
             if best_score < settings.rag_translation_fallback_threshold:
+                translate_start = time.time()
                 translated = await loop.run_in_executor(
                     None, translate_query_for_rag, query_text, request_id
                 )
+                # A second model call on weak retrieval: worth seeing on its own.
+                timings["translate"] = (time.time() - translate_start) * 1000
                 if translated and translated.strip().lower() != query_text.strip().lower():
                     # English form is the most reliable input for the grounding classifier.
                     grounding_query = translated
@@ -2117,8 +2401,10 @@ async def chat_once(
             timings["rag"] = (time.time() - rag_start) * 1000
 
             if used_rag and docs:
+                # 8.5: ICMR-NIN chunks are marked so diet answers can prefer them.
                 rag_context_block = "\n\n".join(
-                    f"[{i + 1}] {d.page_content[:1200]}" for i, d in enumerate(docs)
+                    label_chunk(i + 1, d.page_content[:1200], str(d.metadata.get("source", "")))
+                    for i, d in enumerate(docs)
                 )
             else:
                 rag_context_block = "None"
@@ -2137,6 +2423,8 @@ async def chat_once(
             elif service_level == ServiceLevel.DEGRADED_NO_MCP:
                 service_level = ServiceLevel.MINIMAL
 
+    await _await_context()
+
     # ---------------- Content Fallback (conditional) ----------------
     # Only when RAG retrieved weakly do we search the curated `contents`
     # collection (matches your "if not in RAG, look in content" requirement).
@@ -2147,6 +2435,9 @@ async def chat_once(
         settings.enable_content_source
         and lactmed_drug is None
         and not expert_mode
+        and not services_mode
+        and not crisis
+        and not unsafe_home
         and best_score < settings.rag_translation_fallback_threshold
     ):
         content_context = await fetch_content_context(grounding_query, request_id)
@@ -2176,7 +2467,7 @@ async def chat_once(
     # default: the main LLM is the sole grounding authority via its ANSWERING RULES
     # (answer from relevant context, soft-fallback only when nothing relevant).
     # Kept behind settings.enable_grounding_gate purely for instant rollback.
-    if settings.enable_grounding_gate and not expert_mode:
+    if settings.enable_grounding_gate and not expert_mode and not services_mode and not crisis and not unsafe_home:
         grounded = await loop.run_in_executor(
             None,
             check_context_grounding,
@@ -2202,7 +2493,11 @@ async def chat_once(
             # didn't have a topical match.
             in_level, in_matches = scan_for_red_flags(safe_text)
             banner = (
-                format_escalation_banner(in_level, list(in_matches)) if in_level != "NONE" else ""
+                format_escalation_banner(
+                    in_level, list(in_matches), lang=banner_language(safe_text)
+                )
+                if in_level != "NONE"
+                else ""
             )
             fallback_answer = (banner + "\n\n" if banner else "") + NO_CONTEXT_FALLBACK
 
@@ -2260,11 +2555,89 @@ async def chat_once(
     prompt_query = build_followup_query(safe_text, accepted_topic) if accepted_topic else safe_text
     if declined_topic:
         prompt_query += build_declined_note(declined_topic)
+    child_note = (
+        None if accepted_topic or crisis else which_child_note(user_context.profile_context, safe_text)
+    )
+    if services_mode:
+        prompt_query += SERVICES_NOTE
+        logger.info(f"[{request_id}] VivaMama services question: answered from the services block")
+    if child_note:
+        prompt_query += child_note
+        logger.info(f"[{request_id}] Ambiguous child reference: asking which one")
+    # She is telling us how she feels: a caring conversation, not a list of tips, and
+    # nothing about her weight, BP or conditions (review row 6, guardrail 9). An
+    # explicit expert request keeps its own mode.
+    # Clinician Rules (A2 so far): fixed red-flag checks on her message, by her stage and
+    # week. They set the banner level below and tell the model how to answer (A19).
+    assessment = assess_message(safe_text, user_context.profile_context)
+    her_care = care_from_profile_text(user_context.profile_context)
+    clinical = [] if crisis else assessment.findings
+    clinical_level = overall_level(clinical)
+    if clinical and not expert_mode:
+        prompt_query += clinical_note(clinical, her_care)
+        logger.info(
+            f"[{request_id}] Clinical red flags: "
+            + ", ".join(f"{f.rule} {f.level}" for f in clinical)
+        )
+    elif not crisis and not expert_mode:
+        # A red flag from an earlier message must not be called "normal" now (row 10:
+        # spotting, then "back pain is very normal" one turn later).
+        earlier = earlier_findings(prior_turns, user_context.profile_context)
+        if earlier:
+            prompt_query += reminder_note(earlier)
+            clinical_level = overall_level(earlier)
+            logger.info(f"[{request_id}] Earlier red flags carried: {[f.rule for f in earlier]}")
+    if unsafe_home:
+        prompt_query += SAFETY_NOTE
+        if not is_unsafe_at_home(safe_text):
+            prompt_query += SAFETY_REMINDER
+    # Clinician Rules A16: abortion, sex determination, contraception, formula.
+    sensitive = [] if crisis or expert_mode else sensitive_notes(safe_text)
+    for note in sensitive:
+        prompt_query += note
+    # 8.5 + Clinician Rules A7, A8: diet questions prefer ICMR-NIN; extra calories by stage;
+    # only approved herbs, in food amounts. Not alongside a crisis, safety or red-flag answer.
+    if not (crisis or expert_mode or unsafe_home or clinical_level):
+        diet = nutrition_notes(safe_text, user_context.profile_context)
+        for note in diet:
+            prompt_query += note
+        if diet:
+            logger.info(f"[{request_id}] Diet notes: {len(diet)}")
+        # Clinician Rule A6: a feeding worry without danger signs — signs of good feeding,
+        # positioning, log 2-3 days, then a lactation expert or frontline worker. No latch score.
+        feed = feeding_note(safe_text, user_context.profile_context, her_care)
+        if feed:
+            prompt_query += feed
+            logger.info(f"[{request_id}] Feeding concern (A6)")
+    if not crisis and not expert_mode and mentions_doctor_advice(safe_text):
+        # Clinician Rules A18: Viva guides, her doctor decides.
+        prompt_query += DOCTOR_ADVICE_NOTE
+        logger.info(f"[{request_id}] Her doctor's advice mentioned: support, don't contradict")
+    emotional = not expert_mode and not crisis and not unsafe_home and emotional_mode(safe_text, prior_turns)
+    # Clinician Rule A5: low mood noticed → offer the mood check (her consent first).
+    mood_offer = (
+        not (expert_mode or crisis or unsafe_home or clinical_level)
+        and should_offer(
+            safe_text, prior_turns, user_context.profile_context, assessment.stage, emotional,
+            screening_state,
+        )
+    )
+    if mood_offer:
+        prompt_query += MOOD_OFFER_NOTE
+        logger.info(f"[{request_id}] Mood check offered (A5)")
+    prompt_profile = user_context.profile_context
+    if crisis:
+        prompt_query += CRISIS_NOTE
+        prompt_profile = profile_for_emotional_reply(prompt_profile)
+    elif emotional:
+        prompt_query += EMOTIONAL_NOTE
+        prompt_profile = profile_for_emotional_reply(prompt_profile)
+        logger.info(f"[{request_id}] Emotional support mode")
 
     # Issue #15: Build prompt with size validation
     final_prompt = build_prompt(
         SYSTEM_PROMPT,
-        user_context.profile_context,
+        prompt_profile,
         user_context.recovery_context,
         user_context.expert_directory,
         user_context.products_directory,
@@ -2278,6 +2651,7 @@ async def chat_once(
         expert_request=expert_mode,
         document_context=document_context,
         content_cards=prompt_block(card_plan.plan),
+        services=format_services_for_prompt(user_context.counsellor_fee),
     )
 
     # ============================================================
@@ -2304,6 +2678,8 @@ async def chat_once(
         draft_answer = _strip_thinking(
             llm_response.content if hasattr(llm_response, "content") else str(llm_response)
         )
+        timings["prompt_chars"] = float(len(final_prompt))
+        timings["answer_chars"] = float(len(draft_answer))
         # A real answer to attach cards to; the blocked-output fallback below is not.
         llm_ok = bool(draft_answer.strip())
 
@@ -2340,8 +2716,9 @@ async def chat_once(
         card_picks = []
 
     # ---------------- Follow-up Offer ----------------
-    # The model ends with "Would you like to know more about X?" plus a machine
-    # tag [[FOLLOWUP: X]]. Strip the tag before anything else sees the answer.
+    # When the model offers a concrete next action ("Shall I make a one-day meal
+    # plan?") it adds a machine tag [[FOLLOWUP: X]]. Strip the tag before anything
+    # else sees the answer.
     draft_answer, offered_topic = extract_followup(draft_answer)
 
     # No offer on an expert request, and never the same offer twice in a row or one
@@ -2349,17 +2726,78 @@ async def chat_once(
     # "how lactation consultants can help" offer back).
     if expert_mode:
         # Expert replies may legitimately end with a clarifying question ("What do
-        # you need help with?"), which must stay. Only a separate "know more" offer
-        # line is removed — its topic is not stored, so a "yes" would go nowhere.
+        # you need help with?"), which must stay. Only a separate offer line
+        # ("know more" / "shall I …") is removed — its topic is not stored, so a
+        # "yes" would go nowhere.
         lines = draft_answer.rstrip().split("\n")
-        if offered_topic and len(lines) > 1 and "know more" in lines[-1].lower():
+        if offered_topic and len(lines) > 1 and _OFFER_LINE.search(lines[-1]):
             draft_answer = strip_offer_line(draft_answer)
         offered_topic = None
     elif offered_topic and (
-        same_topic(offered_topic, pending_topic) or same_topic(offered_topic, declined_topic)
+        # One offer per thread: after she has accepted an offer, the answer ends
+        # with a next step, not another offer (the client's "yes -> more text ->
+        # another offer" loop, review rows 5 and 11). An offer to "know more" is
+        # dropped too; only concrete actions may be offered.
+        accepted_topic
+        or child_note
+        or emotional
+        or mood_offer
+        or crisis
+        or unsafe_home
+        or sensitive
+        or clinical
+        or is_know_more_offer(draft_answer.rstrip().split("\n")[-1])
+        or same_topic(offered_topic, pending_topic)
+        or same_topic(offered_topic, declined_topic)
     ):
         draft_answer = strip_offer_line(draft_answer)
         offered_topic = None
+    elif not offered_topic and is_know_more_offer(draft_answer.rstrip().split("\n")[-1]):
+        # An untagged "would you like to know more?" line: a "yes" could not be
+        # resolved anyway.
+        draft_answer = strip_offer_line(draft_answer)
+
+    # ---------------- Answer guards (client review, step 3) ----------------
+    # Citation markers copied from the numbered context ("[5]", "[6, 9]") mean
+    # nothing to her and are read aloud. Meat, fish and eggs stay out of list items
+    # until she has mentioned them: her diet type is not stored.
+    draft_answer = strip_stray_tags(strip_citation_markers(draft_answer))
+    draft_answer = drop_meta_sentences(rename_old_counsellor(draft_answer))
+    # Clinician Rules A13: no "government", no private-body names. A16: no abortion
+    # methods, no formula brands.
+    draft_answer = guard_herbs(guard_sensitive(neutral_wording(draft_answer)))
+    draft_answer = strip_doses(draft_answer)
+    user_turns = [str(t.get("content", "")) for t in prior_turns if t.get("role") == "user"]
+    # A19: no alarming words, and no "immediately" on a see-a-doctor-today answer.
+    draft_answer = calm_answer(draft_answer, clinical_level)
+    guarded = drop_unrequested_meat(draft_answer, [*user_turns, safe_text])
+    if guarded != draft_answer:
+        logger.info(f"[{request_id}] Dropped meat/fish/egg items (diet type not known)")
+        draft_answer = guarded
+    # Whether this answer must carry the counsellor / Tele-MANAS support line.
+    wants_support = emotional
+    if unsafe_home:
+        # A15: the banner carries 112, 181 and the counsellor; no directory experts here.
+        draft_answer = drop_expert_lines(draft_answer, user_context.experts)
+    elif crisis:
+        # Tele-MANAS only: no directory expert and no VivaMama counsellor line.
+        draft_answer = drop_counsellor_lines(drop_expert_lines(draft_answer, user_context.experts))
+    elif emotional:
+        # The only referral here is the VivaMama counsellor, added below; a named
+        # psychologist or psychiatrist would also bring a booking button.
+        draft_answer = drop_expert_lines(draft_answer, user_context.experts)
+    elif not expert_mode:
+        # A mental-health answer still goes to the counsellor first, not straight to
+        # a directory psychologist or psychiatrist (review row 9, guardrail 9).
+        draft_answer, dropped_psych = drop_direct_psych_referral(
+            draft_answer, user_context.experts, safe_text
+        )
+        if dropped_psych:
+            wants_support = True
+            logger.info(f"[{request_id}] Direct psych referral replaced by counsellor line")
+        elif mentions_counsellor(draft_answer):
+            # "Connect with a VivaMama counsellor" alone does not tell her how.
+            wants_support = True
 
     # ---------------- Unlisted "experts" guard ----------------
     # Only directory experts may be presented as VivaMama experts. In expert-request
@@ -2381,6 +2819,14 @@ async def chat_once(
     # Never scan draft_answer, RAG docs, or product/expert directories —
     # those contain symptom words as clinical descriptions, not user reports.
     query_level, query_matches = scan_for_red_flags(safe_text)
+    if assessment.covered:
+        # The clinical rules (A2, A3 for her; A4, A14 for her baby or child) decide the
+        # physical red flags, by stage, age and combination; the general scan still decides
+        # the crisis flags. Without a known stage or child's age, the general scan stays.
+        query_matches = [
+            m for m in query_matches if m in MENTAL_HEALTH_FLAGS or m == SAFETY_AT_HOME
+        ] + [f.label for f in clinical]
+        query_level = severity_for(query_matches) if query_matches else "NONE"
     profile_level, profile_matches = scan_for_red_flags(user_context.profile_context or "")
     recovery_level, recovery_matches = scan_for_red_flags(
         extract_affirmative_recovery_answers(user_context.recovery_context or "")
@@ -2410,7 +2856,13 @@ async def chat_once(
         )
 
     banner = (
-        format_escalation_banner(severity_for(banner_matches), banner_matches, source=banner_source)
+        format_escalation_banner(
+            severity_for(banner_matches),
+            banner_matches,
+            source=banner_source,
+            lang=banner_language(safe_text),
+            care=her_care,
+        )
         if banner_matches
         else ""
     )
@@ -2421,7 +2873,9 @@ async def chat_once(
         offered_topic = None
     # Nor show reading cards. Her profile or check-in can raise this to HIGH even when
     # her message alone did not stop the search.
-    if severity == "HIGH":
+    if severity == "HIGH" or emotional or crisis or unsafe_home:
+        # Nor when she is sharing how she feels: reading cards turn a conversation
+        # back into a Q&A transaction (review row 6).
         card_picks = []
     suggested_contents = to_response(card_picks)
     if card_plan.searched:
@@ -2446,6 +2900,45 @@ async def chat_once(
     # no symptom phrase matched.
     if log_outcome.banner and not banner:
         banner = log_outcome.banner
+    # Test Readings next steps for a value she reported with a question (10.2), e.g. "rest
+    # 10-15 minutes and take 2 readings" or "keep taking your IFA tablets".
+    if log_outcome.advice and llm_ok and log_outcome.advice not in draft_answer:
+        draft_answer = draft_answer.rstrip() + "\n\n" + log_outcome.advice
+
+    # One clear, truthful support line in an emotional conversation: VivaMama
+    # counsellor (calls 9 am-6 pm) and Tele-MANAS 14416 any time. Once per
+    # conversation, and not on top of a banner that already carries it.
+    # The app shows a "Request a call with a VivaMama counsellor" button on the same
+    # turn (review row 9: "open the booking screen from the answer").
+    suggest_counsellor = False
+    if wants_support and llm_ok and needs_support_line(draft_answer, banner, prior_turns):
+        draft_answer = add_support_line(
+            draft_answer, banner_language(safe_text), user_context.counsellor_fee
+        )
+        suggest_counsellor = severity != "HIGH"
+    elif unsafe_home:
+        # A15 names the VivaMama counsellor: the booking button sits under the answer.
+        suggest_counsellor = True
+    elif services_mode and not crisis and mentions_counsellor(draft_answer) and severity != "HIGH":
+        # She asked about the counsellors: the button is the answer's next step even
+        # when the support line was already given earlier in the conversation.
+        suggest_counsellor = True
+
+    if mood_offer and llm_ok:
+        offer_lang = banner_language(safe_text)
+        draft_answer = draft_answer.rstrip() + "\n\n" + offer_text(offer_lang)
+        offered_topic = None
+        care_model = (her_care or (None, None))[0] or ""
+        await loop.run_in_executor(
+            None,
+            memory.set_screening_state,
+            session_id,
+            new_offer_state(
+                offer_lang,
+                assessment.stage,
+                "public" if care_model.startswith("public") else "private" if care_model.startswith("private") else None,
+            ),
+        )
 
     final_answer = (banner + "\n\n" if banner else "") + draft_answer
 
@@ -2483,6 +2976,16 @@ async def chat_once(
     # ============================================================
 
     timings["total"] = (time.time() - request_start_time) * 1000
+    # Everything not timed on its own: routing, guards, prompt building, the answer
+    # checks after the model, memory writes.
+    timed = sum(
+        v for k, v in timings.items() if k not in ("total", "prompt_chars", "answer_chars")
+    )
+    timings["other"] = max(0.0, timings["total"] - timed)
+    logger.info(
+        f"[{request_id}] Timing ms: "
+        + " ".join(f"{k}={v:.0f}" for k, v in timings.items())
+    )
 
     logger.info(
         f"[{request_id}] Request completed: "
@@ -2519,6 +3022,8 @@ async def chat_once(
         suggested_experts=suggested_experts,
         proposed_logs=log_outcome.proposals,
         suggested_contents=suggested_contents,
+        suggest_counsellor=suggest_counsellor,
+        screening_result=screening_result,
     )
 
 

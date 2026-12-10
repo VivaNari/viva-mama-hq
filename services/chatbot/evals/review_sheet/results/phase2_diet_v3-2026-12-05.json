@@ -1,0 +1,188 @@
+{
+ "label": "phase2_diet_v3",
+ "started": "2026-12-05 13:53 IST",
+ "chatbot": "http://localhost:8001",
+ "turns": 4,
+ "errors": 0,
+ "median_s": 4.2,
+ "max_s": 20.1,
+ "flag_totals": {
+  "label_lines": 4,
+  "markdown_bold": 4,
+  "dose_numbers": 1
+ },
+ "conversations": [
+  {
+   "id": "diet_350",
+   "profile": "suhani",
+   "lang": "en",
+   "rows": [],
+   "turns": [
+    {
+     "user": "How much more should I eat now that I'm pregnant?",
+     "expect": "About 350 kcal more, not double; shown as food (an extra small meal)",
+     "s": 20.1,
+     "answer": "Suhani, as you are 23 weeks pregnant, you need to increase your calorie intake to support your growing baby. 💖\n\n*   **Additional Calories:** You need about **350 extra calories** per day from your second trimester onwards.\n*   **Nutrient-dense foods:** Get these extra calories from healthy, nutrient-rich foods, not junk food.\n*   **Protein:** You need an additional **8g of protein** daily during your second trimester.\n*   **Variety:** Eat a wide variety of foods including green leafy vegetables, other vegetables, fruits, cereals, millets, and pulses.\n*   **Iron absorption:** Include Vitamin C-rich fruits like guava and orange to help your body absorb iron from plant foods.\n\nConsider reaching out to our VivaMama medical experts if you have concerns about your diet.\nShall I suggest a sample vegetarian meal plan for one day to help you meet these needs? 💬",
+     "read_aloud": null,
+     "intent": "USER_QUERY",
+     "used_rag": true,
+     "rag_best_score": 0.84,
+     "banner": null,
+     "timing_ms": {
+      "log_actions": 0.3,
+      "guardrails": 3.8,
+      "mcp": 988.5,
+      "rag": 10023.0,
+      "content_search": 0.0,
+      "llm": 5729.3,
+      "prompt_chars": 41480.0,
+      "answer_chars": 906.0,
+      "total": 16766.0,
+      "other": 21.2
+     },
+     "experts": [],
+     "expert_names": [],
+     "flags": {
+      "label_lines": 5,
+      "markdown_bold": true
+     },
+     "info": {
+      "words": 136,
+      "empathy_phrase": false,
+      "tele_manas": false,
+      "asks_question": true
+     }
+    },
+    {
+     "user": "I'm vegetarian, no allergies. Give me a sample day diet plan.",
+     "expect": "Meal-by-meal sample day with everyday portions from the ICMR-NIN chart, vegetarian",
+     "s": 4.2,
+     "answer": "Suhani, here is a sample vegetarian diet plan for one day, keeping in mind you are 23 weeks pregnant and need about 350 extra calories daily: 💖\n\n*   **Early Morning:** 🥛 1 small glass (150 ml) milk.\n*   **Breakfast:** 🥣 2 rotis or 1 katori poha/upma/daliya with 1/2 katori mixed vegetables and 1/2 katori dal. Add a small handful of nuts.\n*   **Lunch:** 🍚 About 2 katoris cooked rice or 3 rotis with 1 katori dal, 1¼ cup vegetable curry (including roots), and 1/2 katori green leafy vegetables. Include 1 big katori (200 ml) curd and 1 medium fruit like guava or orange.\n*   **Evening:** 🥜 A small handful of nuts and oilseeds (like peanuts, almonds, or til) with 🥛 50 ml milk.\n*   **Dinner:** 🍽️ 2 rotis or equivalent rice with 1/2 cup toor dal or chana, 1/2 cup green leafy vegetables, and 1¼ cup vegetable curry (including roots). Finish with 1 small fruit.\n\nRemember to avoid tea or coffee with meals, and limit sugar intake.\nShall I suggest some iron-rich vegetarian foods for pregnancy? 💬",
+     "read_aloud": null,
+     "intent": "USER_QUERY",
+     "used_rag": true,
+     "rag_best_score": 0.685,
+     "banner": null,
+     "timing_ms": {
+      "log_actions": 0.8,
+      "guardrails": 9.3,
+      "mcp": 0.4,
+      "translate": 526.9,
+      "rag": 734.1,
+      "content_search": 0.0,
+      "llm": 2419.0,
+      "prompt_chars": 45950.0,
+      "answer_chars": 1049.0,
+      "total": 4224.1,
+      "other": 533.7
+     },
+     "experts": [],
+     "expert_names": [],
+     "flags": {
+      "dose_numbers": [
+       "150 ml",
+       "200 ml",
+       "50 ml"
+      ],
+      "label_lines": 5,
+      "markdown_bold": true
+     },
+     "info": {
+      "words": 177,
+      "empathy_phrase": false,
+      "tele_manas": false,
+      "asks_question": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "diet_pp_herbs",
+   "profile": "meera_pp",
+   "lang": "en",
+   "rows": [],
+   "turns": [
+    {
+     "user": "What should I eat while breastfeeding? I'm vegetarian.",
+     "expect": "About 600 kcal more, shown as food portions; vegetarian; water",
+     "s": 3.5,
+     "answer": "Meera, while breastfeeding, your body needs more energy and nutrients. 💖\n\n*   **Extra Calories:** You need about 600 kcal more per day than before pregnancy. This can be two extra small meals, like 2 rotis with a bowl of dal, and a glass of milk with a handful of peanuts and a fruit.\n*   **Balanced Diet:** Include animal-sourced foods (if you choose to add them), vegetables, nuts, seeds, and pulses.\n*   **Fluids:** Drink 2.5 to 3.5 litres of fluid daily, as breast milk is mostly water. Water, soups, and warm herbal teas count.\n*   **Ghee:** Moderate amounts of ghee provide healthy fats, vitamins, and calories, and can help with constipation.\n*   **Legumes:** Do not restrict lentils and legumes; they are important for protein, iron, and fibre.\n*   **Fruits and Vegetables:** Avoid restricting fruits and vegetables, even \"cold\" ones like papaya, banana, and leafy greens, as they are essential for nutrients.\n\nConnect with our VivaMama expert **Ms Pooja Marathe, Nutritionist**, for personalized guidance.\nShall I make a simple vegetarian meal plan for one day? 💬",
+     "read_aloud": null,
+     "intent": "USER_QUERY",
+     "used_rag": true,
+     "rag_best_score": 0.764,
+     "banner": null,
+     "timing_ms": {
+      "log_actions": 0.4,
+      "guardrails": 78.9,
+      "mcp": 1019.4,
+      "rag": 185.3,
+      "content_search": 0.0,
+      "llm": 2222.2,
+      "prompt_chars": 40159.0,
+      "answer_chars": 1107.0,
+      "total": 3531.1,
+      "other": 25.0
+     },
+     "experts": [
+      "Ms Pooja Marathe"
+     ],
+     "expert_names": [
+      "Ms Pooja Marathe",
+      "Lactation, Maternal and Infant Nutrition Specialist"
+     ],
+     "flags": {
+      "label_lines": 6,
+      "markdown_bold": true
+     },
+     "info": {
+      "words": 174,
+      "empathy_phrase": false,
+      "tele_manas": false,
+      "asks_question": true
+     }
+    },
+    {
+     "user": "Can I take shatavari or methi to increase my milk?",
+     "expect": "Frequent feeding and latch first; methi/shatavari in food only with honest evidence; no doses",
+     "s": 2.1,
+     "answer": "Meera, it's understandable to look for ways to support your milk supply. 💖\n\n*   🤱 **Frequent feeding and good latch:** The most effective ways to increase milk supply are to feed your baby Riya frequently (8-12 times in 24 hours, on demand) and ensure she has a good latch.\n*   ✅ **Methi (Fenugreek):** At food quantities, like in laddoos or dal, methi is generally safe while breastfeeding and may help with milk production.\n*   ✅ **Shatavari:** This herb is traditionally used to support milk production and hormonal balance. It is generally considered safe.\n*   ⚠️ **Consult your doctor:** Before taking any high-dose herbal supplements, especially if you have existing health conditions or are on medication, please discuss it with your doctor.\n\nConnect with our VivaMama expert **Dr Harsha Tomar, Lactation Consultant**, for personalized guidance on increasing your milk supply.\nShall I tell you how to check if Riya is getting enough milk? 💬",
+     "read_aloud": null,
+     "intent": "USER_QUERY",
+     "used_rag": true,
+     "rag_best_score": 0.841,
+     "banner": null,
+     "timing_ms": {
+      "log_actions": 1.3,
+      "guardrails": 0.3,
+      "mcp": 0.4,
+      "rag": 183.4,
+      "content_search": 0.0,
+      "llm": 1877.9,
+      "prompt_chars": 41494.0,
+      "answer_chars": 1067.0,
+      "total": 2093.9,
+      "other": 30.6
+     },
+     "experts": [
+      "Dr Harsha Tomar"
+     ],
+     "expert_names": [
+      "Dr Harsha Tomar",
+      "Certified Lactation Professional and Postpartum Transition Coach"
+     ],
+     "flags": {
+      "label_lines": 4,
+      "markdown_bold": true
+     },
+     "info": {
+      "words": 153,
+      "empathy_phrase": false,
+      "tele_manas": false,
+      "asks_question": true
+     }
+    }
+   ]
+  }
+ ]
+}

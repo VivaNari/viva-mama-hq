@@ -196,7 +196,7 @@ describe('Experts', () => {
   it('opens the counsellor booking in place', () => {
     const screen = show();
     fireEvent.press(screen.getByText('Experts'));
-    fireEvent.press(screen.getByText('Talk to your Perinatal Counsellor'));
+    fireEvent.press(screen.getByText('Talk to your VivaMama Counsellor'));
     expect(screen.getByText('booking-sheet')).toBeTruthy();
     expect(mockNavigate).not.toHaveBeenCalled();
   });

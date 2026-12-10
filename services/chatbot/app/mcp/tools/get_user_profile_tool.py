@@ -294,6 +294,9 @@ def get_user_profile(user_id: str) -> Dict[str, Any]:
             # Perinatal timeline — always read `stage` before `week`
             "user_category": user_category,
             "stage": stage,
+            # False when onboarding never reached the stage question (no category, no
+            # date): `stage` then defaults to not_pregnant, which must not be stated.
+            "stage_known": bool(user_category) or isinstance(delivery_date, datetime),
             "week": week,
             "days": days,
             "delivery_date": date_str if stage == STAGE_POSTPARTUM else None,
@@ -327,6 +330,8 @@ def get_user_profile(user_id: str) -> Dict[str, Any]:
             # Lifestyle factors (relevant for recommendations)
             "tobacco_use": _text(onboarding.get("tobacco_use")),
             "alcohol_use": _text(onboarding.get("alcohol_use")),
+            # Clinician Rule A5: when her last mood check was done (the date only).
+            "last_mood_check": _last_mood_check(user_doc.get("mood_screenings")),
         }
 
         return profile
@@ -403,6 +408,48 @@ def _format_children_sentence(children: List[Dict[str, Any]]) -> str:
     return f"{label}: " + "; ".join(descriptions) + "."
 
 
+# Below week 3 she cannot know she is pregnant (conception is around week 2, a test
+# turns positive around week 4), and the server flips her to postpartum at the due
+# date, so a stored gestational week outside this range is bad data.
+MIN_PLAUSIBLE_PREGNANCY_WEEK = 3
+MAX_PLAUSIBLE_PREGNANCY_WEEK = 42
+
+
+def pregnancy_week_plausible(week: Any) -> bool:
+    try:
+        w = int(week)
+    except (TypeError, ValueError):
+        return False
+    return MIN_PLAUSIBLE_PREGNANCY_WEEK <= w <= MAX_PLAUSIBLE_PREGNANCY_WEEK
+
+
+# From six months a baby eats solid food alongside milk; newborn facts (meconium,
+# first-week stools, newborn feed counts) no longer apply. The knowledge base is mostly
+# newborn material, so the age has to be spelled out (client review row 11).
+OLDER_BABY_DAYS = 6 * 30
+
+
+def _child_guidance(children: List[Dict[str, Any]], stage: Optional[str]) -> List[str]:
+    out: List[str] = []
+    for c in children:
+        age_days = c.get("age_days")
+        if age_days is not None and age_days >= OLDER_BABY_DAYS:
+            name = c.get("name") or "Her baby"
+            pronoun = {"male": "he", "female": "she"}.get(c.get("sex") or "", "the baby")
+            out.append(
+                f"{name} is {c.get('age_text') or 'over 6 months old'}, NOT a newborn: {pronoun} "
+                f"eats solid foods alongside milk, and newborn-only facts (meconium, first-week "
+                f"stool colours, newborn feeding counts or weight gain) do not apply."
+            )
+    if children and (stage == STAGE_PREGNANCY or len(children) > 1):
+        who = "is pregnant and also has a child" if stage == STAGE_PREGNANCY else "has more than one child"
+        out.append(
+            f"She {who}: when she says \"my baby\" / \"मेरा बच्चा\" / \"mera baccha\" and "
+            f"it could mean either, ask which one before child-specific advice."
+        )
+    return out
+
+
 def _format_stage_sentence(profile: Dict[str, Any], name: str) -> str:
     """
     The opening sentence, branched on stage.
@@ -415,6 +462,31 @@ def _format_stage_sentence(profile: Dict[str, Any], name: str) -> str:
     stage = profile.get("stage")
     week = profile.get("week") or 0
     days = profile.get("days") or 0
+
+    if not profile.get("stage_known", True):
+        # No category and no date: onboarding never reached the stage question. Saying
+        # "not pregnant" here would fabricate a fact.
+        return (
+            f"You are assisting {name}. Her stage is NOT known: we do not know whether she "
+            f"is pregnant, has delivered, or neither. Do not assume one. If the answer "
+            f"depends on it, ask her first (for example, whether she is pregnant and how "
+            f"many weeks, or how old her baby is)."
+        )
+
+    if stage == STAGE_PREGNANCY and not pregnancy_week_plausible(week):
+        # A due date about 40 weeks away (or a last period entered as today) stores
+        # week 0. Stating it ("you are 0 weeks pregnant") is wrong and was flagged by
+        # the client review; asking is right.
+        due_date = _text(profile.get("due_date"))
+        due_clause = f" Her saved expected delivery date is {due_date}." if due_date else ""
+        return (
+            f"You are assisting {name}, who is currently PREGNANT, but her pregnancy week is "
+            f"NOT known reliably (the saved data gives week {week}, which is not possible).{due_clause} "
+            f"Do NOT state any week number or trimester for her. If her week matters for the "
+            f"answer, ask her how many weeks pregnant she is, or her due date, before giving "
+            f"week-specific advice. She has NOT delivered yet — postpartum recovery and "
+            f"newborn-care guidance do not apply to her."
+        )
 
     if stage == STAGE_PREGNANCY:
         due_date = _text(profile.get("due_date"))
@@ -442,6 +514,45 @@ def _format_stage_sentence(profile: Dict[str, Any], name: str) -> str:
         f"You are assisting {name}. She is not currently pregnant and has no active "
         f"pregnancy or postpartum week."
     )
+
+
+def _clean_facility(name: str) -> str:
+    """Her care facility as she typed it, made safe to show: one line, no markup, short."""
+    for ch in "*_[].;:\n\r\"`":
+        name = (name or "").replace(ch, " ")
+    name = " ".join(name.split())
+    return name.strip(" .,")[:60]
+
+
+def _format_care_sentence(profile: Dict[str, Any]) -> str:
+    """
+    e.g. "Her care: public health facility, PHC Rampur. For referrals, send her there."
+    Read back by app.escalation.clinical_rules.care_from_profile_text — keep in step.
+    """
+    model = _text(profile.get("care_model")).lower()
+    facility = _clean_facility(_text(profile.get("care_facility")))
+    if model == "public":
+        where = f", {facility}" if facility else ""
+        return (
+            f"Her care: public health facility{where}. For referrals, send her to "
+            f"{facility or 'her health facility'}; for routine questions, her ANM or ASHA."
+        )
+    if model == "private":
+        # No facility name: a private hospital is not named in replies (Clinician Rules A13).
+        return "Her care: private, with her own doctor. For referrals, send her to her own doctor."
+    return ""
+
+
+def _last_mood_check(screenings: Any) -> Optional[str]:
+    """ISO date of her latest saved mood check, or None."""
+    dates = []
+    for item in screenings or []:
+        when = item.get("completed_at") if isinstance(item, dict) else None
+        if isinstance(when, datetime):
+            dates.append(when.date().isoformat())
+        elif isinstance(when, str) and len(when) >= 10:
+            dates.append(when[:10])
+    return max(dates) if dates else None
 
 
 def format_profile_for_prompt(profile: Dict[str, Any]) -> str:
@@ -490,9 +601,16 @@ def format_profile_for_prompt(profile: Dict[str, Any]) -> str:
         parts.append("The delivery resulted in a live birth.")
 
     # Her baby / babies — the single most useful fact for postpartum questions.
-    children_sentence = _format_children_sentence(profile.get("children") or [])
+    children = profile.get("children") or []
+    children_sentence = _format_children_sentence(children)
     if children_sentence:
         parts.append(children_sentence)
+    parts.extend(_child_guidance(children, stage))
+
+    # Where she gets care (Clinician Rules A11: referrals go to her own facility or doctor).
+    care_sentence = _format_care_sentence(profile)
+    if care_sentence:
+        parts.append(care_sentence)
 
     # Breastfeeding status
     is_bf = profile.get("is_breastfeeding")
@@ -545,6 +663,17 @@ def format_profile_for_prompt(profile: Dict[str, Any]) -> str:
     if location:
         parts.append(f"Location: {location}.")
 
+    # Scores stay out of the prompt; the date tells the mood-check offer to wait two weeks.
+    last_check = profile.get("last_mood_check")
+    if last_check:
+        parts.append(f"Mood check: last completed on {last_check} (do not mention it unless she asks).")
+
+    # Not collected anywhere in the app today. Saying so stops the model assuming she
+    # eats meat (client review rows 2, 5).
+    parts.append(
+        "Her diet type (vegetarian or non-vegetarian) and any food allergies are NOT known."
+    )
+
     return " ".join(parts)
 
 
@@ -596,3 +725,4 @@ def print_user_profile(user_id: str) -> None:
     print(f"{'=' * 60}\n")
     print(format_profile_for_prompt(profile))
     print()
+

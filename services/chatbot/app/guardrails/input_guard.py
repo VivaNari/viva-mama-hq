@@ -144,7 +144,8 @@ SCOPE_BLOCK_PATTERNS = [
     r"\b(can\s+you\s+)?(diagnose|diagnosis)\b(?!.*\b(app|issue|problem|situation)\b)",
     # Prescription/medication requests
     r"\b(prescrib(e|ing|ed|tion)|medication|medicine|drug)\s+(for|dosage|amount)\b",
-    r"\b(how\s+much|what\s+dose)\s+(of\s+)?\w+\s+(should|can|to\s+take)\b",
+    # "how much more should I eat" / "how much water should I drink" are not dose questions.
+    r"\b(how\s+much|what\s+dose)\s+(of\s+)?(?!(?:more|extra|less|food|water|milk|weight|time|sleep|rest|exercise|protein|fluid|fluids|calories)\b)\w+\s+(should|can|to\s+take)\b",
     # Treatment plans
     r"\btreatment\s+plan\s+for\b",
     # Specific drugs/antibiotics

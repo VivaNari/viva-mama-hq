@@ -23,6 +23,7 @@ import {
   speechLangForAppLanguage,
   toSpeakableText,
   withBrandPronunciation,
+  withSpokenNumbers,
 } from "../src/utils/messageHelpers";
 import en from "../src/i18n/locales/en.json";
 import hi from "../src/i18n/locales/hi.json";
@@ -56,7 +57,100 @@ beforeEach(() => {
 describe("speech text helpers", () => {
   it("strips markdown so the voice doesn't read symbols", () => {
     const md = "## Tips\n**Rest** well and *drink water*.\n* Eat iron-rich food\n1. See [your doctor](https://x.y/z) 😊";
-    expect(toSpeakableText(md)).toBe("Tips. Rest well and drink water. Eat iron-rich food. See your doctor");
+    expect(toSpeakableText(md)).toBe("Rest well and drink water. Eat iron-rich food. See your doctor");
+  });
+
+  describe("headings and labels are not read out (11.1)", () => {
+    it("drops headings and heading-only bold lines", () => {
+      const md = "**What this is**\nA blood test.\n\n**Questions to ask your doctor:**\n- When do I test again?";
+      expect(toSpeakableText(md)).toBe("A blood test. When do I test again?");
+    });
+
+    it("keeps a bold line that says where to go", () => {
+      const md = "**Please see a doctor now**\n\nPlease go to the nearest hospital now.";
+      expect(toSpeakableText(md)).toBe("Please see a doctor now. Please go to the nearest hospital now.");
+      expect(toSpeakableText("**कृपया आज ही डॉक्टर को दिखाएँ**\nआज ही जाएँ।")).toBe(
+        "कृपया आज ही डॉक्टर को दिखाएँ. आज ही जाएँ।",
+      );
+    });
+
+    it("drops a label its sentence already says", () => {
+      const md = "*   **Re-measure:** It's important to measure your blood pressure again after rest.";
+      expect(toSpeakableText(md)).toBe("It's important to measure your blood pressure again after rest.");
+      expect(toSpeakableText("- **Dosage**: Follow the dosage your doctor gave.")).toBe(
+        "Follow the dosage your doctor gave.",
+      );
+    });
+
+    it("turns any other label into a pause, so the meaning stays", () => {
+      expect(toSpeakableText("- **Weight:** At birth, about 3 kg.")).toBe("Weight, At birth, about 3 kg.");
+    });
+
+    it("skips the fine print, which stays on screen", () => {
+      const md =
+        "**Please see a doctor today**\n\nPlease visit PHC Rampur today.\n\n" +
+        "This assistant shares wellness information only and does not provide diagnosis.\n\n" +
+        "Some text.\n\n_This is a plain-language explanation, not a diagnosis. Please don't start, stop or change any medicine._";
+      expect(toSpeakableText(md)).toBe("Please see a doctor today. Please visit PHC Rampur today. Some text.");
+    });
+
+    it("finds a label behind an emoji, and reads no clock or hourglass (live check)", () => {
+      const md =
+        "*   🍼 **बार-बार दूध पिलाना:** रिया को 8 से 12 बार दूध पिलाने की ज़रूरत होगी।\n" +
+        "*   ⏰ **मांग पर दूध पिलाना:** जब रिया भूख के संकेत दे, तभी दूध पिलाएँ।";
+      expect(toSpeakableText(md)).toBe(
+        "रिया को 8 से 12 बार दूध पिलाने की ज़रूरत होगी। मांग पर दूध पिलाना, जब रिया भूख के संकेत दे, तभी दूध पिलाएँ।",
+      );
+    });
+
+    it("drops a bold heading on a bullet line", () => {
+      expect(toSpeakableText("*   **Iron-rich foods:**\n    *   **Cereals:** Whole wheat flour, ragi.")).toBe(
+        "Cereals, Whole wheat flour, ragi.",
+      );
+    });
+
+    it("keeps a label only partly said by its sentence", () => {
+      expect(toSpeakableText("- **Calcium aur Vitamin D:** Inki kami se kamar mein dard ho sakta hai.")).toBe(
+        "Calcium aur Vitamin D, Inki kami se kamar mein dard ho sakta hai.",
+      );
+      expect(toSpeakableText("- **Halke movements:** Halke movements se circulation theek rehta hai.")).toBe(
+        "Halke movements se circulation theek rehta hai.",
+      );
+    });
+
+    it("keeps the name of a value", () => {
+      expect(toSpeakableText("- **Haemoglobin (Hb)**: 9.6 g/dL — lower than the range.")).toBe(
+        "Haemoglobin (Hb), 9.6 g/dL — lower than the range.",
+      );
+    });
+  });
+
+  describe("numbers and words as she would say them (11.2, 11.3)", () => {
+    it("reads a Hindi range as 'से', not a fraction or a date", () => {
+      expect(withSpokenNumbers("हर 1-2 घंटे में दूध पिलाएँ।", "hi-IN")).toBe("हर 1 से 2 घंटे में दूध पिलाएँ।");
+      expect(withSpokenNumbers("18–22 हफ़्ते", "hi-IN")).toBe("18 से 22 हफ़्ते");
+      expect(withSpokenNumbers("every 1-2 hours", "en-IN")).toBe("every 1 to 2 hours");
+    });
+
+    it("leaves dates and phone numbers alone", () => {
+      expect(withSpokenNumbers("Report of 06-12-2026", "en-IN")).toBe("Report of 06-12-2026");
+      expect(withSpokenNumbers("Call 1800-180-1104", "en-IN")).toBe("Call 1800-180-1104");
+      expect(withSpokenNumbers("on 06/12/2026", "en-IN")).toBe("on 06/12/2026");
+    });
+
+    it("reads blood pressure and units", () => {
+      expect(withSpokenNumbers("Your BP was 146/94 mmHg.", "en-IN")).toBe("Your BP was 146 over 94.");
+      expect(withSpokenNumbers("बीपी 146/94 mmHg है।", "hi-IN")).toBe("बीपी 146 बटा 94 है।");
+      expect(withSpokenNumbers("Hb 9.6 g/dL", "en-IN")).toBe("haemoglobin 9.6 grams per decilitre");
+      expect(withSpokenNumbers("बुखार 100.4°F", "hi-IN")).toBe("बुखार 100.4 डिग्री फ़ारेनहाइट");
+    });
+
+    it("says words the voice gets wrong", () => {
+      expect(withSpokenNumbers("postpartum में आराम करें", "hi-IN")).toBe("प्रसव के बाद में आराम करें");
+      expect(withSpokenNumbers("पोस्टपार्टम देखभाल", "hi-IN")).toBe("प्रसव के बाद देखभाल");
+      expect(withSpokenNumbers("IFA की गोली, अपनी ANM से पूछें", "hi-IN")).toBe("आई एफ ए की गोली, अपनी ए एन एम से पूछें");
+      expect(withSpokenNumbers("Ask your ANM about IFA.", "en-IN")).toBe("Ask your A N M about I F A.");
+    });
   });
 
   it("keeps Hindi text intact and ends lines on the danda", () => {
@@ -182,16 +276,34 @@ describe("ChatInputBar mic", () => {
       expect(queryByLabelText(SEND)).toBeNull();
     });
 
-    it("shows only send as soon as something is written, and swaps back", () => {
+    it("keeps the mic next to send once something is written, so she can add to it (12.2)", () => {
+      const onMicPress = jest.fn();
       const { getByLabelText, queryByLabelText, rerender } = render(
-        <ChatInputBar {...base} inputText="h" voice={voice} />,
+        <ChatInputBar {...base} inputText="my back" voice={{ ...voice, onMicPress }} />,
       );
       expect(getByLabelText(SEND)).toBeTruthy();
-      expect(queryByLabelText(en.chat.voice.micA11y)).toBeNull();
+      fireEvent.press(getByLabelText(en.chat.voice.micA11y));
+      expect(onMicPress).toHaveBeenCalled();
 
       rerender(<ChatInputBar {...base} inputText="" voice={voice} />);
       expect(getByLabelText(en.chat.voice.micA11y)).toBeTruthy();
       expect(queryByLabelText(SEND)).toBeNull();
+    });
+
+    it("offers to clear the box to say it again, but not while listening (12.2)", () => {
+      const onInputChange = jest.fn();
+      const { getByLabelText, queryByLabelText, rerender } = render(
+        <ChatInputBar {...base} inputText="my back" onInputChange={onInputChange} voice={voice} />,
+      );
+      fireEvent.press(getByLabelText(en.chat.voice.clearA11y));
+      expect(onInputChange).toHaveBeenCalledWith("");
+
+      rerender(
+        <ChatInputBar {...base} inputText="my back" onInputChange={onInputChange} voice={{ ...voice, isListening: true }} />,
+      );
+      expect(queryByLabelText(en.chat.voice.clearA11y)).toBeNull();
+      rerender(<ChatInputBar {...base} inputText="my back" onInputChange={onInputChange} />);
+      expect(queryByLabelText(en.chat.voice.clearA11y)).toBeNull();
     });
 
     it("keeps the mic for spaces alone, which cannot be sent", () => {
@@ -205,7 +317,7 @@ describe("ChatInputBar mic", () => {
       const { getByLabelText, queryByLabelText } = render(
         <ChatInputBar {...base} onSend={onSend} voice={voice} attachments={files({ hasReady: true })} />,
       );
-      expect(queryByLabelText(en.chat.voice.micA11y)).toBeNull();
+      expect(queryByLabelText(en.chat.voice.micA11y)).toBeTruthy();
       fireEvent.press(getByLabelText(SEND));
       expect(onSend).toHaveBeenCalled();
     });
@@ -260,7 +372,7 @@ describe("useSpeechToText", () => {
     await act(() => hook.current.start());
     expect(onBeforeStart).toHaveBeenCalled();
     expect(ExpoSpeechRecognitionModule.start).toHaveBeenCalledWith(
-      expect.objectContaining({ lang: "hi-IN", interimResults: true, continuous: false }),
+      expect.objectContaining({ lang: "hi-IN", interimResults: true, continuous: true }),
     );
     expect(hook.current.isListening).toBe(true);
   });
@@ -272,8 +384,101 @@ describe("useSpeechToText", () => {
     emit("result", result("पीठ में दर्द है", true));
     expect(onTranscript).toHaveBeenNthCalledWith(1, "मुझे पीठ");
     expect(onTranscript).toHaveBeenLastCalledWith("मुझे पीठ में दर्द है");
+    act(() => hook.current.stop());
     emit("end");
     expect(hook.current.isListening).toBe(false);
+  });
+
+  describe("listening until she stops (12.1)", () => {
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => jest.useRealTimers());
+    const start = ExpoSpeechRecognitionModule.start as jest.Mock;
+
+    it("adds each finished phrase after the last one", async () => {
+      const { result: hook, onTranscript } = setup();
+      await act(() => hook.current.start());
+      emit("result", result("my back hurts", true));
+      emit("result", result("since"));
+      emit("result", result("since yesterday", true));
+      expect(onTranscript).toHaveBeenLastCalledWith("my back hurts since yesterday");
+    });
+
+    it("does not repeat a phrase the recognizer sends again", async () => {
+      const { result: hook, onTranscript } = setup();
+      await act(() => hook.current.start());
+      emit("result", result("my back hurts", true));
+      emit("result", result("my back hurts since yesterday"));
+      expect(onTranscript).toHaveBeenLastCalledWith("my back hurts since yesterday");
+    });
+
+    it("listens on when the phone ends at a pause, and stops after a silent stretch", async () => {
+      const { result: hook, onTranscript } = setup();
+      await act(() => hook.current.start());
+      emit("result", result("help me understand", true));
+      emit("end");
+      expect(hook.current.isListening).toBe(true);
+      act(() => jest.advanceTimersByTime(200));
+      expect(start).toHaveBeenCalledTimes(2);
+      emit("result", result("what happens during pregnancy", true));
+      expect(onTranscript).toHaveBeenLastCalledWith("help me understand what happens during pregnancy");
+      emit("end");
+      act(() => jest.advanceTimersByTime(200));
+      expect(start).toHaveBeenCalledTimes(3);
+      // A whole session with nothing said: she has finished.
+      emit("error", { error: "no-speech", message: "" });
+      emit("end");
+      expect(hook.current.isListening).toBe(false);
+      expect(Toast.show).not.toHaveBeenCalled();
+    });
+
+    it("her stop ends it, even between two sessions", async () => {
+      const { result: hook } = setup();
+      await act(() => hook.current.start());
+      emit("result", result("hello", true));
+      emit("end");
+      act(() => hook.current.stop());
+      expect(hook.current.isListening).toBe(false);
+      act(() => jest.advanceTimersByTime(500));
+      expect(start).toHaveBeenCalledTimes(1);
+    });
+
+    it("a long silence stops it", async () => {
+      const { result: hook } = setup();
+      await act(() => hook.current.start());
+      emit("result", result("hello"));
+      act(() => jest.advanceTimersByTime(9_000));
+      expect(ExpoSpeechRecognitionModule.stop).not.toHaveBeenCalled();
+      act(() => jest.advanceTimersByTime(1_500));
+      expect(ExpoSpeechRecognitionModule.stop).toHaveBeenCalled();
+      emit("end");
+      expect(hook.current.isListening).toBe(false);
+    });
+
+    it("a network error ends it", async () => {
+      const { result: hook } = setup();
+      await act(() => hook.current.start());
+      emit("result", result("hello", true));
+      emit("error", { error: "network", message: "" });
+      emit("end");
+      expect(hook.current.isListening).toBe(false);
+      act(() => jest.advanceTimersByTime(500));
+      expect(start).toHaveBeenCalledTimes(1);
+    });
+
+    it("uses one session per phrase on Android 12 and below", async () => {
+      const os = Platform.OS;
+      const version = Platform.Version;
+      Object.defineProperty(Platform, "OS", { value: "android", configurable: true });
+      Object.defineProperty(Platform, "Version", { value: 31, configurable: true });
+      try {
+        const { result: hook } = setup();
+        await act(() => hook.current.start());
+        expect(start).toHaveBeenLastCalledWith(expect.objectContaining({ continuous: false }));
+      } finally {
+        Object.defineProperty(Platform, "OS", { value: os, configurable: true });
+        Object.defineProperty(Platform, "Version", { value: version, configurable: true });
+      }
+    });
   });
 
   it("explains when nothing was heard", async () => {

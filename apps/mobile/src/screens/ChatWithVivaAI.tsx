@@ -55,9 +55,12 @@ import {
     determineInputMode,
     isSkippableNode,
     getDateBoundsForNode,
+    getPregnancyDateBounds,
     isAiMessage,
     isChildDobNode,
+    isDeliveryDateNode,
     isDobNode,
+    isOutsideBounds,
     getMaxDateOfBirth,
     validateMeasurement,
 } from '../utils/messageHelpers';
@@ -224,9 +227,13 @@ const ChatWithVivaAI: React.FC = () => {
     );
 
     const datePickerBounds = useMemo(() => {
-        // The Last Menstrual Period date can never be in the future.
+        // Pregnancy dates must give a real gestational age: a last period entered as
+        // today, or a due date ~40 weeks out, was stored as "0 weeks pregnant".
         if (isLmpDatePicker) {
-            return { minimumDate: undefined, maximumDate: new Date() };
+            return getPregnancyDateBounds().lmp;
+        }
+        if (lastMessage && isDeliveryDateNode(lastMessage)) {
+            return getPregnancyDateBounds().dueDate;
         }
         if (lastMessage && (isDobNode(lastMessage) || isChildDobNode(lastMessage))) {
             return getDateBoundsForNode(lastMessage);
@@ -372,6 +379,7 @@ const ChatWithVivaAI: React.FC = () => {
                     conversationId: reply.conversationId || '',
                     suggestedExperts: reply.suggestedExperts || [],
                     suggestedContents: reply.suggestedContents || [],
+                    suggestCounsellor: reply.suggestCounsellor === true,
                     pendingLogs: reply.pendingLogs || [],
                     replyTo: id,
                 });
@@ -602,6 +610,25 @@ const ChatWithVivaAI: React.FC = () => {
 
     const handleDateSelected = useCallback(
         (date: Date) => {
+            // Same bounds as the picker, in case its limits are bypassed on any platform.
+            const pregnancyBounds = isLmpDatePicker
+                ? getPregnancyDateBounds().lmp
+                : lastMessage && isDeliveryDateNode(lastMessage)
+                  ? getPregnancyDateBounds().dueDate
+                  : null;
+            if (pregnancyBounds && isOutsideBounds(date, pregnancyBounds)) {
+                setShowDatePicker(false);
+                Toast.show({
+                    type: 'error',
+                    text1: t('chat.invalidPregnancyDate'),
+                    text2: t(
+                        isLmpDatePicker ? 'chat.lmpDateRange' : 'chat.dueDateRange',
+                    ),
+                    position: 'bottom',
+                });
+                return;
+            }
+
             // Last Menstrual Period: backend derives the expected delivery date.
             if (isLmpDatePicker) {
                 setSelectedDate(date);

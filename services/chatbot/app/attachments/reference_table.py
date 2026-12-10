@@ -5,9 +5,8 @@ The analysis prompt allows exactly two sources for a range: the one printed on
 her report, or a row of this table. Never the model's general knowledge. Each
 row names its published source.
 
-CLINICAL SIGN-OFF IS PENDING. `reviewed_by` stays None until a clinician has
-checked the row; the release checklist requires every row reviewed before the
-feature leaves the internal allowlist.
+Every row comes from the clinical team's "Test Readings" sheet (final review file,
+2026-12-02), which answers Clinician Rule A9.
 """
 
 from __future__ import annotations
@@ -19,7 +18,7 @@ from typing import List, Optional
 @dataclass(frozen=True)
 class ReferenceRow:
     analyte: str
-    stage: str  # "pregnancy" | "postpartum" | "any"
+    stage: str  # who and when, in words
     normal: str
     note: str
     source: str
@@ -27,62 +26,85 @@ class ReferenceRow:
     reviewed_on: Optional[str] = None
 
 
+_TEST_READINGS = "VivaMama clinical team (Test Readings sheet)"
+_SHEET_DATE = "2026-12-02"
+
+# Tracker 10.2: only the tests the clinical team approved in the "Test Readings" sheet
+# (Clinician Rule A9). For any other test Viva uses the range printed on the report, or
+# none. The code applies the same values (app.attachments.test_readings), so the model's
+# reading and the banner agree.
 REFERENCE_TABLE: List[ReferenceRow] = [
     ReferenceRow(
         "Haemoglobin (Hb)",
-        "pregnancy",
+        "pregnancy, months 1-3 and 7-9",
         "11.0 g/dL or more",
-        "10.0–10.9 mild, 7.0–9.9 moderate, below 7.0 severe anaemia",
-        "WHO, Haemoglobin cut-offs to define anaemia (2024)",
+        "below 11.0 is low; below 7.0 is very low",
+        "Anemia Mukt Bharat; " + _TEST_READINGS,
+        _TEST_READINGS,
+        _SHEET_DATE,
     ),
     ReferenceRow(
         "Haemoglobin (Hb)",
-        "postpartum",
+        "pregnancy, months 4-6",
+        "10.5 g/dL or more",
+        "below 10.5 is low; below 7.0 is very low",
+        "Anemia Mukt Bharat; " + _TEST_READINGS,
+        _TEST_READINGS,
+        _SHEET_DATE,
+    ),
+    ReferenceRow(
+        "Haemoglobin (Hb)",
+        "after delivery and while breastfeeding",
         "12.0 g/dL or more",
-        "cut-off for non-pregnant women",
-        "WHO, Haemoglobin cut-offs to define anaemia (2024)",
+        "non-pregnant women's cut-off; below 8.0 is very low",
+        _TEST_READINGS,
+        _TEST_READINGS,
+        _SHEET_DATE,
     ),
     ReferenceRow(
-        "Platelet count",
-        "any",
-        "150,000–450,000 per µL",
-        "100,000–149,999 can be seen in normal pregnancy; below 100,000 needs review",
-        "ACOG Practice Bulletin 207, Thrombocytopenia in Pregnancy",
+        "Haemoglobin (Hb)",
+        "child 6 to 23 months",
+        "10.5 g/dL or more",
+        "below 7.0 is very low",
+        "Anemia Mukt Bharat; " + _TEST_READINGS,
+        _TEST_READINGS,
+        _SHEET_DATE,
     ),
     ReferenceRow(
-        "Blood pressure",
-        "pregnancy",
-        "below 140/90 mmHg",
-        "140/90 or more is high; 160/110 or more is severe",
-        "ACOG Practice Bulletin 222, Gestational Hypertension and Preeclampsia",
-    ),
-    ReferenceRow(
-        "Fasting plasma glucose (pregnancy, 75 g OGTT)",
-        "pregnancy",
-        "below 92 mg/dL",
-        "1-hour below 180 mg/dL; 2-hour below 153 mg/dL",
-        "IADPSG consensus criteria (2010)",
-    ),
-    ReferenceRow(
-        "2-hour glucose after 75 g (non-fasting, DIPSI)",
+        "Plasma glucose 2 hours after a 75 g glucose drink (no fasting needed)",
         "pregnancy",
         "below 140 mg/dL",
-        "140 mg/dL or more is used to diagnose GDM in India",
-        "Govt. of India, National Guidelines for Diagnosis & Management of GDM (2018)",
+        "140 or more needs a doctor; done at the first visit and again at 24-28 weeks",
+        "National Guidelines for Diagnosis & Management of GDM; " + _TEST_READINGS,
+        _TEST_READINGS,
+        _SHEET_DATE,
     ),
     ReferenceRow(
         "TSH",
         "pregnancy",
-        "upper limit about 4.0 mIU/L when the lab gives no trimester range",
-        "lab trimester-specific ranges take priority",
-        "ATA Guidelines for Thyroid Disease During Pregnancy (2017)",
+        "months 1-3: 0.1-2.5; months 4-6: 0.2-3.0; months 7-9: 0.3-3.0 mIU/L",
+        "tested only in women at high risk",
+        _TEST_READINGS,
+        _TEST_READINGS,
+        _SHEET_DATE,
     ),
     ReferenceRow(
-        "Urine protein (dipstick)",
+        "Blood pressure",
+        "pregnancy and up to 6 weeks after delivery",
+        "below 140/90 mmHg",
+        "140/90 or more is high; lower number 110 or more needs a hospital now",
+        _TEST_READINGS,
+        _TEST_READINGS,
+        _SHEET_DATE,
+    ),
+    ReferenceRow(
+        "Urine albumin (protein)",
         "pregnancy",
-        "nil or trace",
-        "1+ or more should be discussed with the doctor",
-        "ACOG Practice Bulletin 222",
+        "nil",
+        "2+ or more is significant; trace or 1+ is discussed at the next visit",
+        _TEST_READINGS,
+        _TEST_READINGS,
+        _SHEET_DATE,
     ),
 ]
 

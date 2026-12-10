@@ -88,7 +88,7 @@ class TestRender(unittest.TestCase):
         self.assertIn("**What this is**", text)
         self.assertIn("Complete Blood Count (2026-10-28)", text)
         self.assertIn("**Haemoglobin**: 9.8 g/dL (range: 11.0–15.0) — lower than the range.", text)
-        self.assertIn("1 other value(s) are within the range", text)
+        self.assertIn("1 other value(s) are within their range", text)
         self.assertNotIn("WBC", text)  # normal values are folded into one line
         self.assertIn("**Questions to ask your doctor**", text)
         self.assertTrue(text.endswith("go over these results with your doctor._"))
@@ -126,7 +126,9 @@ class TestReferenceTable(unittest.TestCase):
     def test_every_row_names_its_source(self) -> None:
         for row in REFERENCE_TABLE:
             self.assertTrue(row.source.strip(), row.analyte)
-            self.assertIn(row.stage, ("pregnancy", "postpartum", "any"))
+            self.assertTrue(row.stage.strip(), row.analyte)
+            # Tracker 10.2: every row comes from the clinical team's Test Readings sheet.
+            self.assertTrue(row.reviewed_by, row.analyte)
 
 
 if __name__ == "__main__":

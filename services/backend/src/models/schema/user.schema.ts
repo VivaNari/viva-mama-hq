@@ -499,6 +499,30 @@ const userSchema = new Schema<IUser>(
             ],
             default: [],
         },
+        // Mood checks from the chat (Clinician Rule A5: PHQ-2, then EPDS). Scores and
+        // outcome only, never her answers. The chatbot reads the latest date so she is
+        // not asked again within two weeks.
+        mood_screenings: {
+            type: [
+                {
+                    tool: { type: String, enum: ["PHQ-2", "EPDS"] },
+                    score: Number,
+                    outcome: {
+                        type: String,
+                        enum: ["support", "watch", "refer", "refer_anxiety", "self_harm"],
+                    },
+                    stage: { type: String, default: null },
+                    anxiety_score: { type: Number, default: null },
+                    self_harm: { type: Boolean, default: null },
+                    phq2_score: { type: Number, default: null },
+                    language: String,
+                    version: String,
+                    completed_at: { type: Date, default: Date.now },
+                    _id: false,
+                },
+            ],
+            default: [],
+        },
     },
     {
         timestamps: true,

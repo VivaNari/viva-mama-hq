@@ -142,12 +142,17 @@ class PipelineTestCase(unittest.TestCase):
             mock.patch.object(pipeline, "fetch_user_context", fake_context),
             # Weak retrieval triggers a translation LLM call; keep the fake LLM for answers.
             mock.patch.object(pipeline, "translate_query_for_rag", lambda q, rid: q),
+            # Every pipeline test chats as the same user; the per-minute limit would
+            # start refusing them once the suite grows past it.
+            mock.patch.object(pipeline._rate_limiter, "check_user_limit", lambda user_id: True),
         ]
         for p in self.patches:
             p.start()
 
     def tearDown(self) -> None:
-        for p in self.patches:
+        # Reverse order: a subclass that patches the same name again (fetch_user_context)
+        # must be undone first, or the base fake is left in place for later test files.
+        for p in reversed(self.patches):
             p.stop()
 
     def chat(self, text: str, session: str = "s1"):
@@ -203,15 +208,52 @@ class TestExpertRequestPipeline(PipelineTestCase):
 
     def test_declined_offer_is_not_repeated(self) -> None:
         self.replies = [
-            "Answer one.\nWould you like to know more about how lactation consultants can help? 💬\n"
+            "Answer one.\nShall I explain how lactation consultants can help? 💬\n"
             "[[FOLLOWUP: how lactation consultants can help]]",
-            "Answer two about feeds.\nWould you like to know more about how lactation consultants "
+            "Answer two about feeds.\nShall I explain how lactation consultants "
             "can help? 💬\n[[FOLLOWUP: How lactation consultants can help]]",
         ]
         self.chat("my baby is not latching well")
         r = self.chat("no, my nipples are also sore")
         self.assertIn("declined your previous offer", self.prompts[1])
-        self.assertNotIn("Would you like to know more", r.answer)
+        self.assertNotIn("Shall I explain", r.answer)
+
+    def test_no_offer_right_after_an_accepted_offer(self) -> None:
+        # Client review rows 5 and 11: "yes" -> more text -> another offer, four times.
+        self.replies = [
+            "Eat palak and chana.\nShall I make a one-day vegetarian meal plan? 💬\n"
+            "[[FOLLOWUP: one-day vegetarian meal plan]]",
+            "Breakfast: poha with peanuts.\nAdd rajma to lunch today.\n"
+            "Shall I list iron-rich snacks too? 💬\n[[FOLLOWUP: iron-rich snacks]]",
+            "Snacks: roasted chana.\nShall I suggest drinks? 💬\n[[FOLLOWUP: drinks]]",
+        ]
+        self.chat("what should I eat for iron?")
+        r = self.chat("yes")
+        self.assertIn("one-day vegetarian meal plan", self.prompts[1])
+        self.assertIn("do NOT make another offer", self.prompts[1])
+        self.assertNotIn("Shall I", r.answer)
+        self.assertTrue(r.answer.endswith("Add rajma to lunch today."))
+        # The offer was dropped, so a second "yes" is not a new acceptance.
+        self.chat("yes")
+        self.assertNotIn("accepting your previous offer", self.prompts[2])
+
+    def test_know_more_offer_markers_and_liver_removed(self) -> None:
+        self.replies = [
+            "Folate foods:\n* Palak and methi. [5]\n* Liver is a source of folate. [6, 9]\n"
+            "Add palak to lunch today.\n"
+            "Would you like to know more about cooking greens? 💬\n[[FOLLOWUP: cooking greens]]"
+        ]
+        r = self.chat("which foods have folate?")
+        self.assertEqual(r.answer, "Folate foods:\n* Palak and methi.\nAdd palak to lunch today.")
+
+    def test_expert_reply_drops_action_offer(self) -> None:
+        self.replies = [
+            "You can book **Ms Pooja Marathe, Lactation, Maternal and Infant Nutrition "
+            "Specialist** in **Experts**.\nShall I share latch tips? 💬\n"
+            "[[FOLLOWUP: latch tips]]"
+        ]
+        r = self.chat("How can I connect with a viva mama lactation expert")
+        self.assertNotIn("Shall I", r.answer)
 
 
 if __name__ == "__main__":

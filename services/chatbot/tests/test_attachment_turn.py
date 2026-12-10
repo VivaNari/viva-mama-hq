@@ -103,8 +103,12 @@ class AttachmentTurnCase(unittest.TestCase):
                 raise test.analysis_result
             return test.analysis_result
 
+        self.profile = ""
+
         async def fake_context(user_id, request_id):
-            return turn._empty_context()
+            ctx = turn._empty_context()
+            ctx.profile_context = test.profile
+            return ctx
 
         self.patches = [
             mock.patch.object(RedisSessionMemory, "__init__", init),
@@ -227,14 +231,56 @@ class TestAccepted(AttachmentTurnCase):
         self.log_actions.assert_not_called()
 
     def test_critical_value_raises_the_banner(self) -> None:
+        # Test Readings (10.2), stage unknown -> non-pregnant cut-offs: below 5.0 is "now".
+        self.analysis_result = cbc(hb="4.6")
+        res = self.send()
+        self.assertTrue(res.answer.startswith("**Please see a doctor now**"))
+        self.assertIn("The report you shared shows Haemoglobin 4.6 g/dL", res.answer)
+
+    def test_very_low_hb_is_a_doctor_today(self) -> None:
         self.analysis_result = cbc(hb="6.4")
         res = self.send()
-        self.assertTrue(res.answer.startswith("**Urgent Care Advised**"))
+        self.assertNotIn("see a doctor now", res.answer)
         self.assertIn("The report you shared shows Haemoglobin 6.4 g/dL", res.answer)
+        self.assertIn("**What to do next**", res.answer)
+
+    def test_report_banner_points_to_her_facility(self) -> None:
+        # Tracker 10.1 / Clinician Rules A11: "today" goes to her mapped facility.
+        self.profile = "Her care: public health facility at PHC Rampur."
+        self.analysis_result = cbc(hb="6.4")
+        res = self.send()
+        self.assertIn("PHC Rampur", res.answer.split("**What this is**")[0])
+
+    def test_scan_report_quotes_the_doctor_and_drops_measurements(self) -> None:
+        # Tracker 10.1: Guardrail 8 and Clinician Rules A10, A12.
+        self.triage_result = TriageBatch(files=[triage_file(document_type="ultrasound_report")])
+        self.analysis_result = AnalysisOutput(
+            out_of_scope=False,
+            document_title="Obstetric ultrasound",
+            summary="This is a scan report of your baby. The BPD is 48 mm.",
+            doctor_impression="Single live intrauterine fetus of 20 weeks. Liquor reduced (AFI 6 cm).",
+            report_flags=["low_fluid", "marked_abnormal"],
+            findings=[
+                Finding(
+                    name="BPD",
+                    value="48",
+                    unit="mm",
+                    range_source="none",
+                    status="not_stated",
+                    plain_explanation="The width of the baby's head.",
+                )
+            ],
+        )
+        res = self.send("what does my scan say")
+        self.assertTrue(res.answer.startswith("**Please see a doctor today**"))
+        self.assertIn("low fluid around the baby", res.answer)
+        self.assertIn("> Single live intrauterine fetus of 20 weeks. Liquor reduced (AFI 6 cm).", res.answer)
+        self.assertNotIn("48 mm", res.answer)
+        self.assertNotIn("**BPD**", res.answer)
 
     def test_symptom_in_caption_raises_the_banner_too(self) -> None:
         res = self.send("I am soaking a pad an hour, see my report")
-        self.assertIn("Urgent Care Advised", res.answer)
+        self.assertIn("Please see a doctor now", res.answer)
 
     def test_lint_runs_on_the_model_text(self) -> None:
         self.analysis_result = cbc(summary="A blood test. This means you have anaemia.")
@@ -269,7 +315,7 @@ class TestFollowUp(AttachmentTurnCase):
             return turn._empty_context()
 
         self.log_actions.return_value = types.SimpleNamespace(
-            handled_fully=False, proposals=[], banner=None, reply=None
+            handled_fully=False, proposals=[], banner=None, reply=None, advice=""
         )
         with (
             mock.patch.object(pipeline, "get_llm", lambda model=None, **kw: FakeLLM()),

@@ -17,6 +17,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from app.attachments.reference_table import render_reference_table
 from app.attachments.schemas import AnalysisOutput, Finding
 from app.llm.factory import get_llm
+from app.llm.retry import invoke_with_backoff
 from app.settings import settings
 from langchain_core.messages import HumanMessage
 
@@ -24,6 +25,7 @@ logger = logging.getLogger(__name__)
 
 MAX_FINDINGS = 25
 MAX_QUESTIONS = 4
+MAX_IMPRESSION = 500
 
 
 class AnalysisError(Exception):
@@ -57,15 +59,35 @@ RANGES
   (range_source="vivamama_table"), choosing the row for her stage.
 - Otherwise range_source="none" and status="not_stated". Never use any other
   knowledge for ranges or for deciding a value is abnormal.
+- For the tests in the table (haemoglobin, glucose 2 hours after a 75 g drink, TSH
+  in pregnancy, blood pressure), the table row for her stage is the range, even when
+  the report prints a different one: printed ranges are often for non-pregnant adults.
+- HIV, syphilis (VDRL, RPR, TPHA) and hepatitis B (HBsAg): put them in findings
+  exactly as printed, but never mention, explain or ask about them anywhere else
+  (summary, narrative_points, questions_for_doctor).
 
-BOUNDARIES
-- Never diagnose. Never say she or her baby "has" a condition. Say a value is
-  above or below the range on the report, and that her doctor will explain what
-  it means for her.
+BOUNDARIES: EXPLAIN, NEVER INTERPRET
+- Say what the report says and what each test or word means. Never diagnose. Never
+  say she or her baby "has" a condition.
+- Never call a result, scan or report normal, abnormal, fine, good, healthy, common,
+  reassuring or worrying, and never say what it may indicate, suggest or be a sign of,
+  for her or the baby. Whether a value is above or below its range is shown from
+  status: do not repeat or judge it in text.
+- Decode medical words in brackets, in plain words: fetus = baby, gestation =
+  weeks of pregnancy, liquor = the fluid around the baby, placenta = the afterbirth,
+  iron deficiency anaemia = low iron in the blood.
 - Never suggest starting, stopping, or changing any medicine or dose.
 - Never predict how her pregnancy or her baby will turn out.
-- Ultrasound images: explain only the text and measurements printed on them,
-  never what the picture itself shows.
+- Ultrasound reports and images: never list or comment on measurements (BPD, HC, AC,
+  FL, CRL, NT, AFI, heart rate, estimated weight, weeks by size, percentiles): leave
+  findings empty. Explain what kind of scan it is and the words in the doctor's
+  impression. Never describe what the picture itself shows.
+- doctor_impression: the impression, conclusion, opinion or advice line written by
+  the doctor or sonologist, copied word for word in its printed language. Never
+  reword it.
+- report_flags: only for what the report itself prints (low or high fluid, a
+  low-lying placenta, growth restriction or growth behind the weeks, or the doctor's
+  text marking a finding abnormal or unclear).
 - Prescriptions: list each medicine exactly as written (name, strength, how
   often) in medicines_as_written; mark illegible ones legible=false. Do not
   explain what to change.
@@ -74,10 +96,12 @@ BOUNDARIES
   urgent=true with a short urgent_reason.
 
 OUTPUT
-- findings: at most {max_findings}, abnormal ones first; plain_explanation is one
-  or two short sentences on what the test measures.
-- narrative_points: the key printed conclusions of report text (impressions,
-  ultrasound findings, discharge advice), max 6.
+- summary: one or two sentences on what kind of document this is and what it covers
+  (which tests, which scan, which visit). No judgement of the results.
+- findings: at most {max_findings}, out-of-range ones first; plain_explanation is one
+  or two short sentences on what the test measures and why it matters.
+- narrative_points: the key printed points of report text (findings in words,
+  discharge advice), in plain words and without judging them, max 6.
 - questions_for_doctor: 2 to {max_questions} short questions she could ask.
 - Write every text field in {language}.
 
@@ -124,13 +148,16 @@ async def analyze(
     llm = get_llm(settings.attachment_analysis_model, analyzer=True)
     structured = llm.with_structured_output(AnalysisOutput)
     message = build_analysis_message(caption, media_parts, lang, profile, record_hint)
-    loop = asyncio.get_event_loop()
     last_error = "empty"
     for attempt in range(2):
         try:
-            result = await asyncio.wait_for(
-                loop.run_in_executor(None, structured.invoke, [message]),
-                timeout=settings.attachment_analysis_timeout_s,
+            # Tracker 6.4: a 429 is waited out within the same time limit.
+            result = await invoke_with_backoff(
+                structured.invoke,
+                [message],
+                timeout_s=settings.attachment_analysis_timeout_s,
+                request_id=request_id,
+                label="Attachment analysis",
             )
         except asyncio.TimeoutError as e:
             raise AnalysisError("timeout") from e
@@ -166,16 +193,41 @@ _FORBIDDEN = [
     r"(दवा|दवाई|गोली|खुराक)[^।.!?\n]{0,20}(बंद|शुरू|बढ़ा|घटा|बदल|कम|ज़्यादा)",
     r"आपको[^।.!?\n]{0,30}(बीमारी|रोग)\s+है",
 ]
+# Explain, never interpret (Guardrail 8, Clinician Rules A12, tracker 10.1): Viva's own
+# words never judge a result. The doctor's impression line is quoted as printed and is
+# not checked here.
+_INTERPRET = [
+    r"\b(ab)?normal(ly)?\b|\bnormalcy\b|\babnormalit(y|ies)\b",
+    r"\bcommon\b|\busual (in|during|for)\b",
+    r"\b(nothing|no need) to worry\b|\bdon'?t worry\b|\b(not|no) (a )?(cause for )?(concern|worry)\b",
+    r"\b(reassuring|healthy|fine|good news|looks good|good sign|well within)\b",
+    r"\b(indicates?|indicating|suggests?|suggesting|signs? of|points? to|due to)\b",
+    r"\b(may|might|can|could) (mean|be a sign|lead to|cause)\b",
+    r"\b(risk|risks|danger|dangerous|serious|worrying|alarming|complications?)\b",
+    r"\blooks like\b",
+    r"\b(is|are|was|were|considered|seems?|appears?)\s+(very\s+|too\s+|quite\s+)?(high|low|raised|elevated|reduced)\b",
+    r"\bneeds?\s+(medical\s+|urgent\s+|immediate\s+)?(attention|monitoring|treatment)\b|\bneeds? to be (monitored|treated)\b",
+    r"\b(slightly|a bit|a little|mildly|very|quite|significantly)\s+(low|high|raised|elevated|increased|decreased|reduced)\b",
+    # Hindi
+    r"सामान्य|असामान्य|नॉर्मल|एबनॉर्मल|आम (है|बात|तौर)|चिंता (की|न|ना)|घबरा",
+    r"संकेत|ख़?तरा|ख़?तरे|जोखिम|गंभीर|जटिलता|स्वस्थ|ठीक है|अच्छी ख़?बर",
+    r"थोड़ा\s+(कम|ज़्यादा|ज्यादा|बढ़)|बहुत\s+(कम|ज़्यादा|ज्यादा)",
+    r"(कम|ज़्यादा|ज्यादा|बढ़ा हुआ|बढ़ी हुई|ऊँचा|ऊंचा)\s+(है|हैं|था|थी)",
+]
 _FORBIDDEN_RE = [re.compile(p, re.IGNORECASE) for p in _FORBIDDEN]
+_INTERPRET_RE = [re.compile(p, re.IGNORECASE) for p in _INTERPRET]
 _SENTENCE_SPLIT = re.compile(r"(?<=[.!?।])\s+")
 
 
-def lint_text(text: str) -> Tuple[str, int]:
+def lint_text(text: str, interpret: bool = False) -> Tuple[str, int]:
+    """Drop sentences that diagnose or change a medicine; with `interpret`, also those
+    that judge a result (report answers, tracker 10.1)."""
     if not text:
         return text, 0
+    rules = _FORBIDDEN_RE + _INTERPRET_RE if interpret else _FORBIDDEN_RE
     kept, hits = [], 0
     for sentence in _SENTENCE_SPLIT.split(text):
-        if any(r.search(sentence) for r in _FORBIDDEN_RE):
+        if any(r.search(sentence) for r in rules):
             hits += 1
             continue
         kept.append(sentence)
@@ -183,18 +235,19 @@ def lint_text(text: str) -> Tuple[str, int]:
 
 
 def lint(analysis: AnalysisOutput) -> Tuple[AnalysisOutput, int]:
-    """Drop every sentence that diagnoses or changes a medicine. Returns (clean, hits)."""
+    """Drop every sentence that diagnoses, changes a medicine or judges a result.
+    The doctor's impression is quoted as printed and left alone. Returns (clean, hits)."""
     hits = 0
     a = analysis.model_copy(deep=True)
-    a.summary, h = lint_text(a.summary)
+    a.summary, h = lint_text(a.summary, interpret=True)
     hits += h
     for f in a.findings:
-        f.plain_explanation, h = lint_text(f.plain_explanation)
+        f.plain_explanation, h = lint_text(f.plain_explanation, interpret=True)
         hits += h
     for field_name in ("narrative_points", "questions_for_doctor"):
         cleaned = []
         for item in getattr(a, field_name):
-            text, h = lint_text(item)
+            text, h = lint_text(item, interpret=True)
             hits += h
             if text:
                 cleaned.append(text)
@@ -210,14 +263,16 @@ def lint(analysis: AnalysisOutput) -> Tuple[AnalysisOutput, int]:
 _COPY = {
     "en": {
         "what": "What this is",
+        "impression": "What your doctor wrote",
         "key": "Key points",
         "outside": "Values outside the range on your report",
-        "others_ok": "{n} other value(s) are within the range printed on your report.",
-        "all_ok": "All the values I could read are within the range printed on your report.",
+        "others_ok": "{n} other value(s) are within their range.",
+        "all_ok": "All the values I could read are within their range.",
         "no_range": "Values without a printed range",
         "medicines": "Medicines as written",
         "unclear": "not clear — please confirm with your doctor or pharmacist",
         "questions": "Questions to ask your doctor",
+        "next": "What to do next",
         "partial": "Some parts of this file were hard to read, so I have left them out.",
         "range": "range",
         "from_table": "usual range",
@@ -235,17 +290,19 @@ _COPY = {
     },
     "hi": {
         "what": "यह क्या है",
+        "impression": "डॉक्टर ने क्या लिखा है",
         "key": "मुख्य बातें",
         "outside": "रिपोर्ट की रेंज से बाहर की वैल्यू",
-        "others_ok": "बाकी {n} वैल्यू रिपोर्ट पर छपी रेंज के अंदर हैं।",
-        "all_ok": "जो वैल्यू मैं पढ़ पाई, वे सभी रिपोर्ट पर छपी रेंज के अंदर हैं।",
+        "others_ok": "बाकी {n} वैल्यू अपनी रेंज के अंदर हैं।",
+        "all_ok": "जो वैल्यू मैं पढ़ पाई, वे सभी अपनी रेंज के अंदर हैं।",
         "no_range": "जिन वैल्यू की रेंज नहीं छपी है",
         "medicines": "पर्ची पर लिखी दवाइयाँ",
         "unclear": "साफ़ नहीं — कृपया डॉक्टर या फ़ार्मासिस्ट से पूछें",
         "questions": "डॉक्टर से पूछने के लिए सवाल",
+        "next": "आगे क्या करें",
         "partial": "इस फ़ाइल के कुछ हिस्से साफ़ नहीं पढ़े जा सके, इसलिए मैंने उन्हें छोड़ दिया है।",
         "range": "रेंज",
-        "from_table": "सामान्य रेंज",
+        "from_table": "तय रेंज",
         "status": {
             "low": "रेंज से कम",
             "high": "रेंज से ज़्यादा",
@@ -267,7 +324,8 @@ def _value(f: Finding) -> str:
     return f"{f.value}{(' ' + f.unit) if f.unit else ''}".strip()
 
 
-def render(analysis: AnalysisOutput, lang: str) -> str:
+def render(analysis: AnalysisOutput, lang: str, next_steps: Optional[List[str]] = None) -> str:
+    """The answer under fixed headings. `next_steps`: the Test Readings lines (fixed text)."""
     c = _COPY.get(lang, _COPY["en"])
     out: List[str] = []
 
@@ -276,6 +334,11 @@ def render(analysis: AnalysisOutput, lang: str) -> str:
         title = f"{title} ({analysis.report_date})" if title else analysis.report_date
     out.append(f"**{c['what']}**")
     out.append(" — ".join(p for p in (title, analysis.summary.strip()) if p))
+
+    if analysis.doctor_impression and analysis.doctor_impression.strip():
+        quoted = " ".join(analysis.doctor_impression.split())[:MAX_IMPRESSION]
+        out.append(f"\n**{c['impression']}**")
+        out.append(f"> {quoted}")
 
     if analysis.narrative_points:
         out.append(f"\n**{c['key']}**")
@@ -310,6 +373,10 @@ def render(analysis: AnalysisOutput, lang: str) -> str:
             detail = ", ".join(p for p in (m.strength, m.frequency) if p)
             out.append(f"- {m.name}" + (f" — {detail}" if detail else ""))
 
+    if next_steps:
+        out.append(f"\n**{c['next']}**")
+        out.extend(f"- {step}" for step in next_steps)
+
     if analysis.questions_for_doctor:
         out.append(f"\n**{c['questions']}**")
         out.extend(f"- {q}" for q in analysis.questions_for_doctor)
@@ -325,6 +392,8 @@ def to_session_context(analysis: AnalysisOutput, category: Optional[str]) -> str
     lines = [f"Document: {analysis.document_title or category or 'health document'}"]
     if analysis.report_date:
         lines.append(f"Date: {analysis.report_date}")
+    if analysis.doctor_impression:
+        lines.append(f"Doctor wrote (word for word): {analysis.doctor_impression[:MAX_IMPRESSION]}")
     for f in analysis.findings:
         rng = f", range {f.reference_range} ({f.range_source})" if f.reference_range else ""
         lines.append(f"- {f.name}: {_value(f)}{rng}; status {f.status}")

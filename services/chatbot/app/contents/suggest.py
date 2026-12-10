@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Sequence, Tuple
 
 from app.contents.search import Candidate
+from app.escalation.policy import scan_for_red_flags
 
 logger = logging.getLogger(__name__)
 
@@ -39,21 +40,6 @@ _SMALL_TALK = frozenset(
 )
 
 
-# Crisis wording in English, Hinglish and Hindi. Only used to withhold cards, so it is
-# deliberately broad: a false match costs a card, a miss would put a reading list
-# under a crisis answer. The escalation scan (app.escalation.policy) matches exact
-# phrases only and misses messages like "I want to kill myself".
-_CRISIS = re.compile(
-    r"suicid|kill (?:my ?self|me)|\bend (?:my life|it all)|self[- ]?harm|hurt(?:ing)? myself|"
-    r"want to die|don'?t want to live|marna chah|mar jaun|mar jaa|khud ?kushi|jaan de|"
-    r"आत्महत्या|मरना|मर जा|खुदकुशी|"
-    r"heavy bleeding|bleeding (?:heavily|a lot)|soak(?:ing|ed)? (?:a |through )?pads?|"
-    r"large clots|bahut (?:zyada |jyada )?(?:khoon|bleeding)|बहुत (?:ज़्यादा |ज्यादा )?खून|"
-    r"unconscious|faint|behosh|बेहोश|seizure|\bfits?\b|convulsion|daura|दौरा|"
-    r"can'?t breathe|not breathing|saans nahi|सांस नहीं|chest pain|seene (?:mein|me) dard|"
-    r"turn(?:ing|ed)? blue|neela pad",
-    re.IGNORECASE,
-)
 
 
 def skip_reason(
@@ -74,8 +60,9 @@ def skip_reason(
         return "expert_request"
     if lactmed:
         return "lactmed"
-    if red_flag_level == "HIGH" or _CRISIS.search(query or ""):
-        # An emergency answer must send her to care, not to reading.
+    if red_flag_level == "HIGH" or scan_for_red_flags(query or "")[0] == "HIGH":
+        # An emergency answer must send her to care, not to reading. The scan covers
+        # English, Hinglish and Hindi crisis wording (app.escalation.policy).
         return "emergency"
     words = [w.casefold() for w in _WORD.findall(query or "")]
     if not words or all(w in _SMALL_TALK for w in words):

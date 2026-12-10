@@ -124,12 +124,21 @@ class ChatResponse(BaseModel):
     # only from `allowed_contents`. The core server re-checks them before the app
     # shows a card.
     suggested_contents: List[Dict[str, Any]] = []
+    # Show a "Request a call with a VivaMama counsellor" button under this answer.
+    suggest_counsellor: bool = False
     # Logs read from her message ("today my bp is 118/80"), as
     # {logType, fields, mode?, medicineRef?}. The core server validates them and
     # asks her to confirm before anything is saved.
     proposed_logs: List[Dict[str, Any]] = []
+    # A finished mood check (Clinician Rule A5): {tool, score, outcome, stage,
+    # anxiety_score?, self_harm?, phq2_score?, language, version, completed_at}. The
+    # core server saves it on the user. Scores only, never her answers.
+    screening_result: Optional[Dict[str, Any]] = None
     escalation_banner: Optional[str] = None
     latency_seconds: Optional[float] = None
+    # Per-step milliseconds (mcp, rag, translate, content_search, llm, other, total)
+    # plus prompt/answer sizes. Numbers only, nothing about her.
+    timing_ms: Optional[Dict[str, float]] = None
     request_id: Optional[str] = None
     final_prompt: Optional[str] = None
     # Attachment turns: {verdict, category, subject, reason_code, per_item}. Never
@@ -220,6 +229,53 @@ _MODEL_READY = False
 _WARMUP_ERROR: Optional[str] = None
 
 
+WARM_EXTRAS_TIMEOUT_S = 45.0
+
+
+async def _warm_extras() -> None:
+    """Gemini clients, the shared MCP session and the content index, in parallel.
+    Each failure is logged and ignored: the first question then pays that cost."""
+    import asyncio
+
+    loop = asyncio.get_event_loop()
+
+    async def timed(name: str, coro) -> None:
+        started = time.time()
+        try:
+            await coro
+            logger.info(f"Warmup: {name} ready in {time.time() - started:.1f}s")
+        except Exception as e:
+            logger.warning(f"Warmup: {name} failed ({type(e).__name__}: {e})")
+
+    def ping(**role) -> None:
+        from app.llm.factory import get_llm
+
+        model = role.pop("model", None)
+        get_llm(model, **role).invoke("Reply with the single word OK.")
+
+    async def mcp() -> None:
+        from app.chains.mcp_session import shared_mcp
+
+        if await shared_mcp.get() is None:
+            raise RuntimeError("MCP session did not start")
+
+    def content_index() -> None:
+        from app.contents.search import get_content_index
+
+        get_content_index().refresh()
+
+    jobs = [
+        timed("main model", loop.run_in_executor(None, lambda: ping())),
+        # The retrieval translation (16 s on a cold client) and the log-from-chat extractor.
+        timed("translation model", loop.run_in_executor(None, lambda: ping(model=settings.translation_model))),
+        timed("extractor model", loop.run_in_executor(None, lambda: ping(extractor=True))),
+        timed("MCP session", mcp()),
+    ]
+    if settings.content_suggestions_mode != "off":
+        jobs.append(timed("content index", loop.run_in_executor(None, content_index)))
+    await asyncio.gather(*jobs)
+
+
 async def _warmup_model() -> None:
     """Download + load the model and index once, then flip readiness on."""
     global _MODEL_READY, _WARMUP_ERROR
@@ -232,6 +288,13 @@ async def _warmup_model() -> None:
     try:
         logger.info("Warmup: provisioning embedding model + loading index ...")
         await loop.run_in_executor(None, get_shared_retriever)
+        # 6.2b: the first question on a new instance took 12-30 s (first Gemini call per
+        # client, first content-index load, a new MCP subprocess). Done here instead,
+        # inside the startup-probe window, capped so a slow extra never blocks readiness.
+        try:
+            await asyncio.wait_for(_warm_extras(), WARM_EXTRAS_TIMEOUT_S)
+        except asyncio.TimeoutError:
+            logger.warning(f"Warmup extras not finished in {WARM_EXTRAS_TIMEOUT_S:.0f}s; serving anyway")
         _MODEL_READY = True
         logger.info(f"Warmup complete in {time.time() - start:.1f}s — ready to serve.")
     except Exception as e:
@@ -277,6 +340,9 @@ async def readyz():
 @app.on_event("shutdown")
 async def shutdown_event():
     """Log application shutdown"""
+    from app.chains.mcp_session import shared_mcp
+
+    await shared_mcp.close()
     logger.info("=" * 60)
     logger.info("🏥 Viva Mama API Shutting Down")
     logger.info("=" * 60)
@@ -382,9 +448,15 @@ async def chat_endpoint(req: ChatRequest, request: Request, ok: bool = Depends(r
             products=getattr(result, "products", []),
             suggested_experts=getattr(result, "suggested_experts", []),
             suggested_contents=getattr(result, "suggested_contents", []),
+            suggest_counsellor=bool(getattr(result, "suggest_counsellor", False)),
             proposed_logs=getattr(result, "proposed_logs", []),
+            screening_result=getattr(result, "screening_result", None),
             escalation_banner=result.escalation_banner or None,
             latency_seconds=round(elapsed, 3),
+            timing_ms={
+                k: round(float(v), 1) for k, v in (getattr(result, "timing", None) or {}).items()
+            }
+            or None,
             request_id=request_id,
             # The prompt carries her profile and context: only for local debugging.
             final_prompt=getattr(result, "final_prompt", None) if settings.is_development else None,

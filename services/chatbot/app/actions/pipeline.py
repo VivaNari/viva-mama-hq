@@ -19,27 +19,27 @@ from __future__ import annotations
 import asyncio
 import logging
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional
+from typing import Any, Awaitable, Callable, Dict, List, Optional
 
 from app.actions import replies
 from app.actions.extractor import extract_logs
+from app.actions.fallback import fallback_extract
 from app.actions.prefilter import may_contain_log
 from app.actions.schemas import to_proposals
-from app.attachments.critical_values import (
-    bp_level,
-    glucose_level,
-    hb_level,
-    urine_protein_level,
-)
+from app.attachments import test_readings as tr
+from app.attachments.critical_values import glucose_level
+from app.escalation.clinical_rules import care_from_profile_text
 from app.escalation.policy import format_escalation_banner
 from app.guardrails.input_guard import check_prompt_injection
 from app.memory.redis_memory import RedisSessionMemory
 
 logger = logging.getLogger(__name__)
 
-# BP, Hb, sugar and urine protein use the same cut-offs as a report she uploads
-# (app.attachments.critical_values). Fever has no report rule; to be confirmed
-# with the clinical advisors.
+# BP, Hb and urine protein follow the clinical team's "Test Readings" sheet, as on a
+# report she uploads (app.attachments.test_readings, tracker 10.2). Home BP readings
+# follow Dr Harsha's protocol: one reading of 140/90 or above -> rest 10-15 minutes and
+# take 2 readings; their average decides. Sugar (home fasting / after-meal readings) and
+# fever are not in the sheet and keep the earlier rules.
 FEVER_F = 100.4
 
 
@@ -51,47 +51,121 @@ class LogActionOutcome:
     handled_fully: bool = False
     # Escalation banner for a dangerous value, "" when none.
     banner: str = ""
+    # Fixed next-step lines (Test Readings), "" when none. Added under the reply or the answer.
+    advice: str = ""
 
 
-def danger_banner(proposals: List[Dict[str, Any]]) -> str:
-    """A red-flag banner for dangerous values she reported, or ""."""
-    high: List[str] = []
-    medium: List[str] = []
+@dataclass
+class LogAssessment:
+    level: str = "NONE"  # NONE | MEDIUM | HIGH
+    matches: List[str] = field(default_factory=list)
+    advice: List[str] = field(default_factory=list)  # action keys, in order
+    ask_bp_recheck: bool = False  # one high home reading: ask her to rest and recheck
+    bp_recheck_done: bool = False  # the recheck she was asked for has come in
 
-    def add(level: str, label: str) -> None:
-        if level == "HIGH":
-            high.append(label)
-        elif level == "MEDIUM":
-            medium.append(label)
 
-    bp_raised = False
+_ORDER = {"NONE": 0, "MEDIUM": 1, "HIGH": 2}
+
+
+def assess_logs(
+    proposals: List[Dict[str, Any]],
+    who: Optional[tr.Who] = None,
+    text: str = "",
+    bp_recheck_pending: bool = False,
+) -> LogAssessment:
+    """Test Readings on the values she typed: banner level, labels and next steps."""
+    who = who or tr.Who()
+    out = LogAssessment()
+
+    def raise_to(level: str, label: str) -> None:
+        if level == "NONE":
+            return
+        if _ORDER[level] > _ORDER[out.level]:
+            out.level = level
+        out.matches.append(label)
+
+    def advise(key: Optional[str]) -> None:
+        if key and key not in out.advice:
+            out.advice.append(key)
+
+    readings = [
+        (p["fields"]["systolic"], p["fields"]["diastolic"])
+        for p in proposals
+        if p.get("logType") == "bp" and {"systolic", "diastolic"} <= set(p.get("fields", {}))
+    ]
+    bp_high = any(tr.bp_class(s, d) != "ok" for s, d in readings)
+    if readings:
+        danger = [(s, d) for s, d in readings if tr.bp_class(s, d) == "danger"]
+        symptoms = tr.bp_symptoms(text) if bp_high else []
+        high = [(s, d) for s, d in readings if tr.bp_class(s, d) != "ok"]
+        if danger:
+            for s, d in danger:
+                raise_to("HIGH", f"blood pressure {s}/{d}")
+        elif symptoms:
+            s, d = high[0]
+            raise_to("HIGH", f"blood pressure {s}/{d} with {', '.join(symptoms)}")
+        elif len(readings) >= 2:
+            # The average of her 2 repeat readings decides.
+            last = readings[-2:]
+            avg_s = round(sum(s for s, _ in last) / 2)
+            avg_d = round(sum(d for _, d in last) / 2)
+            out.bp_recheck_done = bp_recheck_pending
+            if tr.bp_class(avg_s, avg_d) != "ok":
+                raise_to("MEDIUM", f"average blood pressure {avg_s}/{avg_d}")
+                advise("bp_again")
+            else:
+                advise("bp_ok_after_recheck" if bp_recheck_pending else "bp_ok")
+        elif bp_high:
+            if bp_recheck_pending:
+                s, d = readings[0]
+                out.bp_recheck_done = True
+                raise_to("MEDIUM", f"blood pressure {s}/{d} again after resting")
+                advise("bp_again")
+            else:
+                out.ask_bp_recheck = True
+                advise("bp_recheck")
+        elif bp_recheck_pending:
+            out.bp_recheck_done = True
+            advise("bp_ok_after_recheck")
+
     for proposal in proposals:
         fields = proposal.get("fields", {})
         log_type = proposal.get("logType")
-        if log_type == "bp" and "systolic" in fields and "diastolic" in fields:
-            level = bp_level(fields["systolic"], fields["diastolic"])
-            bp_raised = bp_raised or level != "NONE"
-            add(level, f"blood pressure {fields['systolic']}/{fields['diastolic']}")
-        elif log_type == "hb" and "value" in fields:
-            add(hb_level(fields["value"]), f"haemoglobin {fields['value']} g/dL")
+        if log_type == "hb" and "value" in fields:
+            r = tr.hb(fields["value"], tr.Who("mother", who.stage, who.week))
+            if r.level in tr.BANNER_LEVEL:
+                raise_to(tr.BANNER_LEVEL[r.level], f"haemoglobin {fields['value']} g/dL")
+            advise(r.action)
         elif log_type == "sugar" and "value" in fields:
-            add(glucose_level(fields["value"]), f"blood sugar {fields['value']} mg/dL")
+            raise_to(glucose_level(fields["value"]), f"blood sugar {fields['value']} mg/dL")
         elif log_type == "temperature" and fields.get("valueF", 0) >= FEVER_F:
-            medium.append(f"fever {fields['valueF']}°F")
+            raise_to("MEDIUM", f"fever {fields['valueF']}°F")
     # Protein in urine is graded against BP, as on a report: read it after BP.
     for proposal in proposals:
         fields = proposal.get("fields", {})
         if proposal.get("logType") == "urine_protein" and "value" in fields:
-            add(
-                urine_protein_level(int(fields["value"]), bp_raised),
-                f"urine protein {fields['value']}+",
-            )
+            r = tr.urine_albumin(int(fields["value"]), bp_high)
+            if r.level in tr.BANNER_LEVEL:
+                raise_to(tr.BANNER_LEVEL[r.level], f"urine protein {fields['value']}+")
+            advise(r.action)
+    return out
 
-    if high:
-        return format_escalation_banner("HIGH", high + medium)
-    if medium:
-        return format_escalation_banner("MEDIUM", medium)
-    return ""
+
+def _banner(a: LogAssessment, lang: str = "en", care=None) -> str:
+    if a.level == "NONE":
+        return ""
+    return format_escalation_banner(a.level, a.matches, lang=lang, care=care)
+
+
+def _advice(a: LogAssessment, lang: str) -> str:
+    if a.level == "HIGH":
+        return ""  # the banner is the next step
+    return "\n\n".join(tr.action_text(k, lang) for k in a.advice)
+
+
+def danger_banner(proposals: List[Dict[str, Any]], who: Optional[tr.Who] = None) -> str:
+    """A red-flag banner for dangerous values she reported, or ""."""
+    return _banner(assess_logs(proposals, who))
 
 
 async def run_log_actions(
@@ -99,8 +173,12 @@ async def run_log_actions(
     session_id: str,
     memory: RedisSessionMemory,
     request_id: str,
+    profile_loader: Optional[Callable[[], Awaitable[str]]] = None,
 ) -> LogActionOutcome:
-    """Read `user_text` for loggable values and decide how to reply."""
+    """
+    Read `user_text` for loggable values and decide how to reply. `profile_loader` gives
+    her formatted profile, read only when a value's cut-off depends on her stage (Hb).
+    """
     loop = asyncio.get_event_loop()
     pending = await loop.run_in_executor(None, memory.get_pending_log, session_id)
 
@@ -116,6 +194,11 @@ async def run_log_actions(
     # that prompted the question.
     text = f"{pending}\n{user_text}" if pending else user_text
     result = await extract_logs(text, request_id)
+    if result is None:
+        # Tracker 6.4: the model failed (429, timeout). BP and Hb still get the fixed step.
+        result = fallback_extract(text)
+        if result is not None:
+            logger.warning(f"[{request_id}] Log extraction fell back to fixed patterns")
 
     async def clear_pending() -> None:
         if pending:
@@ -137,13 +220,43 @@ async def run_log_actions(
             return LogActionOutcome()
         return LogActionOutcome(reply=replies.past_day_reply(user_text), handled_fully=True)
 
-    banner = danger_banner(proposals.logs)
+    lang = "hi" if replies.is_devanagari(user_text) else "en"
+    who = tr.Who()
+    profile_text: Optional[str] = None
+
+    async def load_profile() -> str:
+        nonlocal profile_text
+        if profile_text is None:
+            try:
+                profile_text = (await profile_loader()) if profile_loader else ""
+            except Exception:  # noqa: BLE001 - only sharpens the check and the banner
+                profile_text = ""
+        return profile_text
+
+    if profile_loader and any(p["logType"] == "hb" for p in proposals.logs):
+        # Stage unknown: the stricter cut-offs apply.
+        who = tr.who_from_profile(await load_profile())
+    has_bp = any(p["logType"] == "bp" for p in proposals.logs)
+    recheck_pending = bool(
+        has_bp and await loop.run_in_executor(None, memory.get_bp_recheck, session_id)
+    )
+    assessment = assess_logs(proposals.logs, who, text, recheck_pending)
+    if assessment.ask_bp_recheck:
+        await loop.run_in_executor(None, memory.set_bp_recheck, session_id, True)
+    elif assessment.bp_recheck_done or (has_bp and assessment.level == "HIGH"):
+        await loop.run_in_executor(None, memory.set_bp_recheck, session_id, False)
+    care = None
+    if assessment.level != "NONE" and profile_loader:
+        # A11 (tracker 9.9b): "today" / "now" to her facility or her own doctor.
+        care = care_from_profile_text(await load_profile())
+    banner = _banner(assessment, lang, care)
+    advice = _advice(assessment, lang)
 
     if proposals.missing:
         if pending:
             # Asked once already and still not filled: let it go and answer normally.
             await clear_pending()
-            return LogActionOutcome(proposals=proposals.logs, banner=banner)
+            return LogActionOutcome(proposals=proposals.logs, banner=banner, advice=advice)
         kind, missing_field = proposals.missing[0]
         await loop.run_in_executor(None, memory.set_pending_log, session_id, user_text)
         question = replies.ask_reply(user_text, kind, missing_field)
@@ -152,6 +265,8 @@ async def run_log_actions(
             if proposals.logs
             else question
         )
+        if advice:
+            reply = f"{reply}\n\n{advice}"
         return LogActionOutcome(
             proposals=proposals.logs, reply=reply, handled_fully=True, banner=banner
         )
@@ -169,11 +284,12 @@ async def run_log_actions(
         return LogActionOutcome()
 
     if result.has_question:
-        return LogActionOutcome(proposals=proposals.logs, banner=banner)
+        return LogActionOutcome(proposals=proposals.logs, banner=banner, advice=advice)
 
+    reply = replies.propose_reply(user_text, reminders_only)
     return LogActionOutcome(
         proposals=proposals.logs,
-        reply=replies.propose_reply(user_text, reminders_only),
+        reply=f"{advice}\n\n{reply}" if advice else reply,
         handled_fully=True,
         banner=banner,
     )

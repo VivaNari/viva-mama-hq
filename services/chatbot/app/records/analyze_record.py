@@ -19,11 +19,14 @@ from typing import Optional
 
 from app.attachments.analysis import AnalysisError, analyze, lint, render, to_session_context
 from app.attachments.classifier import ClassifierError, triage
-from app.attachments.critical_values import evaluate
+from app.attachments.critical_values import check_document
+from app.attachments.test_readings import who_from_profile
 from app.attachments.loader import AttachmentLoadError, build_media_parts
 from app.attachments.policy import Decision, decide, record_refusal_message
 from app.attachments.schemas import Verdict
 from app.chains.chat_pipeline_mcp import fetch_user_context
+from app.escalation.clinical_rules import stated_age_days
+from app.escalation.clinical_rules import care_from_profile_text
 from app.escalation.policy import format_escalation_banner
 from app.llm.factory import supports_vision
 from app.records.dates import parse_report_date
@@ -121,9 +124,19 @@ async def analyze_record(req: RecordAnalyzeRequest, request_id: str) -> RecordAn
     if lint_hits:
         logger.warning(f"[{request_id}] record_lint_hit count={lint_hits}")
 
-    severity, matches = evaluate(analysis)
-    banner = format_escalation_banner(severity, matches, source="record")
-    body = render(analysis, lang)
+    # Test Readings (tracker 10.2): her stage, or the age of the baby it was filed under.
+    child_age = None
+    if req.subject.type == "child" and req.subject.child_age_text:
+        child_age = stated_age_days(req.subject.child_age_text)
+    who = who_from_profile(profile, req.subject.type, child_age)
+    # A saved summary is kept: no "scan due at N weeks" line that would go out of date.
+    checked = check_document(analysis, who, lang, category=decision.category, scan_reminders=False)
+    analysis = checked.analysis
+    severity, matches = checked.level, checked.matches
+    banner = format_escalation_banner(
+        severity, matches, source="record", lang=lang, care=care_from_profile_text(profile)
+    )
+    body = render(analysis, lang, checked.next_steps)
     title: Optional[str] = analysis.document_title.strip() or None
     return done(
         decision,

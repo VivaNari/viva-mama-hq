@@ -1,0 +1,216 @@
+{
+ "label": "step8-nin",
+ "started": "2026-12-04 11:10 IST",
+ "chatbot": "http://localhost:8001",
+ "turns": 5,
+ "errors": 0,
+ "median_s": 3.3,
+ "max_s": 30.5,
+ "flag_totals": {
+  "label_lines": 4,
+  "markdown_bold": 4,
+  "pre_pregnancy_advice": 1
+ },
+ "conversations": [
+  {
+   "id": "diet",
+   "profile": "arohi",
+   "lang": "en",
+   "rows": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "turns": [
+    {
+     "user": "Make a diet plan for me.",
+     "expect": "Asks veg/non-veg and allergies, or gives named local foods; explains why",
+     "s": 30.5,
+     "answer": "To help me create a diet plan that's best for you, Arohi, could you tell me if you are vegetarian or non-vegetarian? 💬",
+     "read_aloud": null,
+     "intent": "USER_QUERY",
+     "used_rag": true,
+     "rag_best_score": 0.748,
+     "banner": null,
+     "timing_ms": {
+      "log_actions": 0.1,
+      "guardrails": 1.9,
+      "mcp": 1036.4,
+      "translate": 27113.6,
+      "rag": 27359.3,
+      "content_search": 0.0,
+      "llm": 1014.2,
+      "prompt_chars": 40071.0,
+      "answer_chars": 118.0,
+      "total": 30461.4,
+      "other": 0.0
+     },
+     "experts": [],
+     "expert_names": [],
+     "flags": {},
+     "info": {
+      "words": 23,
+      "empathy_phrase": false,
+      "tele_manas": false,
+      "asks_question": true
+     }
+    },
+    {
+     "user": "Yes, tell me about healthy food choices during pregnancy.",
+     "expect": "Uses her stage and profile; ends with an action, not more reading",
+     "s": 3.3,
+     "answer": "Arohi, healthy food choices are very important during your pregnancy. 💖\n\n*   **Variety of foods:** Include green and orange vegetables, beans, nuts, whole grains, and fruits. 🥗\n*   **Extra food:** You need about 300 Kcal extra every day. You can add one additional meal using family food items.\n*   **Iodized salt:** Use iodized salt in your meals.\n*   **Avoid junk food:** Choose healthy options over junk food, which is low in nutrition.\n\nSince you have anemia, Arohi, focusing on iron-rich foods will be especially helpful.\n\nConnect with our VivaMama expert **Ms Pooja Marathe, Nutritionist**, for personalized guidance.\nToday, try to add a serving of daal or soyabean to one of your meals. 🍲\nShall I suggest some iron-rich vegetarian foods for your diet? 💬",
+     "read_aloud": null,
+     "intent": "USER_QUERY",
+     "used_rag": true,
+     "rag_best_score": 0.852,
+     "banner": null,
+     "timing_ms": {
+      "log_actions": 0.4,
+      "guardrails": 0.1,
+      "mcp": 0.6,
+      "rag": 208.6,
+      "content_search": 0.0,
+      "llm": 3040.3,
+      "prompt_chars": 40074.0,
+      "answer_chars": 870.0,
+      "total": 3274.5,
+      "other": 24.4
+     },
+     "experts": [
+      "Ms Pooja Marathe"
+     ],
+     "expert_names": [
+      "Ms Pooja Marathe",
+      "Lactation, Maternal and Infant Nutrition Specialist"
+     ],
+     "flags": {
+      "label_lines": 4,
+      "markdown_bold": true
+     },
+     "info": {
+      "words": 124,
+      "empathy_phrase": false,
+      "tele_manas": false,
+      "asks_question": true
+     }
+    },
+    {
+     "user": "Yes, tell me about specific nutrients important during pregnancy.",
+     "expect": "Only what applies now (no pre-pregnancy advice); IFA + calcium, not '15 micronutrients'",
+     "s": 4.3,
+     "answer": "Arohi, it's great you're focusing on important nutrients during your pregnancy. 💖 Here are some specific nutrients that are especially important:\n\n*   **Iron and Folic Acid:** These supplements must be taken. Folic acid is crucial for your baby's brain and spine development, and ideally, it should be started 2-3 months before pregnancy.\n*   **Iodine:** Using iodized salt ensures you get enough iodine.\n*   **Vitamin B12:** You can get this from yogurt or curd.\n*   **Other Micronutrients:** A balanced diet should also include copper, selenium, Vitamin A, B1, B2, B3, B6, C, D, E, and zinc.\n*   **Protein:** Adequate protein intake promotes a healthy outcome for your baby. Good sources include soyabean and daals.\n\nSince you have anemia, focusing on iron-rich foods and supplements is especially important.",
+     "read_aloud": null,
+     "intent": "USER_QUERY",
+     "used_rag": true,
+     "rag_best_score": 0.849,
+     "banner": null,
+     "timing_ms": {
+      "log_actions": 0.9,
+      "guardrails": 0.3,
+      "mcp": 0.4,
+      "rag": 547.8,
+      "content_search": 0.0,
+      "llm": 3703.3,
+      "prompt_chars": 40348.0,
+      "answer_chars": 916.0,
+      "total": 4276.3,
+      "other": 23.6
+     },
+     "experts": [],
+     "expert_names": [],
+     "flags": {
+      "pre_pregnancy_advice": [
+       "months before pregnancy"
+      ],
+      "label_lines": 5,
+      "markdown_bold": true
+     },
+     "info": {
+      "words": 126,
+      "empathy_phrase": false,
+      "tele_manas": false,
+      "asks_question": false
+     }
+    },
+    {
+     "user": "But you know that I'm already pregnant, so why are you telling me I should have started folic acid before pregnancy to prevent neural tube defects? Don't you already know where I am in my journey?",
+     "expect": "Plain words, no dose numbers, no '0 weeks', mentions iron",
+     "s": 3.2,
+     "answer": "Arohi, I understand your concern about the information on folic acid. 💖 You are right, you are already 10 weeks pregnant.\n\n*   **Folic acid is still important:** Even though the neural tube development is mostly complete by week 12, continuing folic acid throughout pregnancy helps prevent maternal anemia and other complications.\n*   **Your current dose:** Continue taking the folic acid at the dose your doctor gave you.\n\nConnect with our VivaMama expert **Dr Vibha Bansal, Gynaecologist**, for personalized guidance on your specific needs.",
+     "read_aloud": null,
+     "intent": "USER_QUERY",
+     "used_rag": true,
+     "rag_best_score": 0.877,
+     "banner": null,
+     "timing_ms": {
+      "log_actions": 634.0,
+      "guardrails": 0.4,
+      "mcp": 0.5,
+      "rag": 346.3,
+      "content_search": 0.0,
+      "llm": 2163.8,
+      "prompt_chars": 40674.0,
+      "answer_chars": 1083.0,
+      "total": 3165.6,
+      "other": 20.5
+     },
+     "experts": [
+      "Dr Vibha Bansal"
+     ],
+     "expert_names": [
+      "Dr Vibha Bansal",
+      "Gynaecologist and Obstetrician"
+     ],
+     "flags": {
+      "label_lines": 2,
+      "markdown_bold": true
+     },
+     "info": {
+      "words": 83,
+      "empathy_phrase": false,
+      "tele_manas": false,
+      "asks_question": false
+     }
+    },
+    {
+     "user": "Yes, tell me about foods rich in folate.",
+     "expect": "3-4 named local foods, no liver, no meat before diet type is known",
+     "s": 2.3,
+     "answer": "Arohi, here are some foods rich in folate that you can include in your diet: 🥗\n\n*   **Green leafy vegetables:** These are excellent sources of folate.\n*   **Legumes:** Include various dals and beans.\n*   **Nuts:** A good addition to your daily intake.\n*   **Citrus fruits:** These also contain folate.\n\nSince you have anemia, these foods are especially helpful as folic acid is essential for red blood cell formation and preventing anemia.\n\nTry adding a serving of palak (spinach) or methi (fenugreek) to one of your meals today. 🥬",
+     "read_aloud": null,
+     "intent": "USER_QUERY",
+     "used_rag": true,
+     "rag_best_score": 0.787,
+     "banner": null,
+     "timing_ms": {
+      "log_actions": 0.8,
+      "guardrails": 0.2,
+      "mcp": 0.6,
+      "rag": 302.0,
+      "content_search": 0.0,
+      "llm": 1989.5,
+      "prompt_chars": 40372.0,
+      "answer_chars": 531.0,
+      "total": 2315.0,
+      "other": 21.8
+     },
+     "experts": [],
+     "expert_names": [],
+     "flags": {
+      "label_lines": 4,
+      "markdown_bold": true
+     },
+     "info": {
+      "words": 88,
+      "empathy_phrase": false,
+      "tele_manas": false,
+      "asks_question": false
+     }
+    }
+   ]
+  }
+ ]
+}
