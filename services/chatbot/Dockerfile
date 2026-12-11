@@ -3,7 +3,7 @@
 # no monorepo workspace dependencies.
 #
 # ── Stage 1: Dependency Builder ────────────────────────────────────
-FROM python:3.12-slim AS deps
+FROM python:3.13-slim AS deps
 
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends build-essential \
@@ -21,7 +21,7 @@ RUN pip install --no-cache-dir --prefix=/install \
 # name change. It is reused for BOTH the index build (CI runs ingest inside
 # this image) and the runtime image, so BAAI/bge-m3 (~2.3 GB) is downloaded
 # exactly once and never at request time.
-FROM python:3.12-slim AS base
+FROM python:3.13-slim AS base
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -66,7 +66,7 @@ RUN python3 -c "from langchain_community.embeddings import HuggingFaceEmbeddings
 # Fallback: if MODEL_GCS_URI is unset (e.g. local dev), the app loads the model
 # by name from HF instead — so this image still works without GCS, it just
 # downloads from HF at first use.
-FROM python:3.12-slim AS runtime
+FROM python:3.13-slim AS runtime
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
