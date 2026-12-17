@@ -80,6 +80,17 @@ def test_user_context_uses_the_shared_session(monkeypatch, one_off):
     ctx = asyncio.run(pipeline.fetch_user_context("6e7a00000000000000000006", "r1"))
     assert ctx.has_profile and ctx.experts[0]["id"] == "e1"
     assert one_off["count"] == 0
+    # BUG-014: her check-in answers (get_active_recommendations) are not fetched by default.
+    assert shared.session.calls == ["get_user_profile", "get_all_experts", "get_all_products"]
+
+
+def test_user_context_fetches_checkin_only_when_turned_on(monkeypatch, one_off):
+    from app.settings import settings
+
+    monkeypatch.setattr(settings, "use_checkin_context", True)
+    shared = FakeShared(FakeSession())
+    monkeypatch.setattr(pipeline, "shared_mcp", shared)
+    asyncio.run(pipeline.fetch_user_context("6e7a00000000000000000009", "r1b"))
     assert shared.session.calls == [
         "get_user_profile", "get_active_recommendations", "get_all_experts", "get_all_products"
     ]
@@ -106,3 +117,16 @@ def test_content_uses_shared_then_falls_back(monkeypatch, one_off):
     monkeypatch.setattr(pipeline, "shared_mcp", dead)
     assert asyncio.run(pipeline.fetch_content_context("latch", "r5")) == "Article: latch basics"
     assert one_off["count"] == 1 and dead.discarded
+
+
+def test_checkin_rule_only_in_prompt_with_checkin_data():
+    """BUG-014: without check-in data the prompt does not tell the model to cite one."""
+    def prompt(recovery: str) -> str:
+        return pipeline.build_prompt(
+            pipeline.SYSTEM_PROMPT, "The user is a mother who is in postpartum week 3.", recovery,
+            "", "", True, bool(recovery), "", "", "What should I eat?", "r6",
+        )
+
+    assert "RECOVERY CHECK-IN ATTRIBUTION" not in prompt("")
+    assert "recently logged recovery check-in" not in prompt("")
+    assert "RECOVERY CHECK-IN ATTRIBUTION" in prompt("Q: Fever? A: Yes")

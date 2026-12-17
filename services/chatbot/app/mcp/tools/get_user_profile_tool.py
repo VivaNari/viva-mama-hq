@@ -186,6 +186,39 @@ def _format_date(value: Any) -> str:
     return text[:10] if len(text) >= 10 else text
 
 
+def _age_years(value: Any, now: Optional[datetime] = None) -> Optional[int]:
+    """Her age in whole years from her date of birth, or None if missing or implausible."""
+    if isinstance(value, datetime):
+        dob = value.date()
+    else:
+        try:
+            dob = datetime.fromisoformat(_text(value)[:10]).date()
+        except ValueError:
+            return None
+    today = (now or datetime.now(timezone.utc)).date()
+    age = today.year - dob.year - ((today.month, today.day) < (dob.month, dob.day))
+    return age if 12 <= age <= 60 else None
+
+
+# BUG-015: her answers to "Have you ever been told you have any of these?" (onboarding
+# health_history), in the words of her health summary (app/records/health_summary.py).
+_HEALTH_HISTORY_LABELS = {
+    "prior_gdm": "diabetes in an earlier pregnancy",
+    "chronic_or_past_high_bp": "high blood pressure, now or in the past",
+    "pre_eclampsia": "pre-eclampsia",
+    "anaemia_or_low_hb": "anaemia or low haemoglobin",
+}
+_HEALTH_HISTORY_NONE = {"none", "history_conditions_none"}
+
+
+def _health_history_sentence(history: Any) -> str:
+    items = [str(h) for h in (history or []) if str(h).strip() and str(h) not in _HEALTH_HISTORY_NONE]
+    if not items:
+        return ""
+    labels = [_HEALTH_HISTORY_LABELS.get(h, h.replace("_", " ")) for h in items]
+    return f"Health history (she has been told she has or had): {'; '.join(labels)}."
+
+
 def get_user_profile(user_id: str) -> Dict[str, Any]:
     """
     Fetch user profile data from MongoDB and format it for the chatbot.
@@ -324,6 +357,15 @@ def get_user_profile(user_id: str) -> Dict[str, Any]:
             "health_history": onboarding.get("health_history") or [],
             # Body and care, for the profile at the top of her health summary
             "date_of_birth": _format_date(onboarding.get("date_of_birth")) or None,
+            # BUG-015: her age, for the prompt (e.g. 35+ matters in pregnancy).
+            "age_years": _age_years(onboarding.get("date_of_birth")),
+            # BUG-015: her onboarding answer on how the baby is fed. The app falls back to
+            # it when the child has no feeding method of its own; the prompt does too.
+            "onboarding_feeding_method": _text(onboarding.get("feeding_method")),
+            # BUG-015: living children only. The pregnancy count is NOT passed: with both,
+            # the model could work out a past loss, which is never shown to her or passed
+            # to the chatbot (backend deriveRiskFlags, previous_loss).
+            "living_children_count": onboarding.get("living_children_count"),
             "height_cm": onboarding.get("height_cm"),
             "care_model": _text(onboarding.get("care_model")),
             "care_facility": _text(onboarding.get("care_facility")),
@@ -605,6 +647,13 @@ def format_profile_for_prompt(profile: Dict[str, Any]) -> str:
     children_sentence = _format_children_sentence(children)
     if children_sentence:
         parts.append(children_sentence)
+    # BUG-015: no child has a feeding method of its own: use her onboarding answer,
+    # as the app does.
+    onboarding_feeding = _FEEDING_LABELS.get(_text(profile.get("onboarding_feeding_method")))
+    if onboarding_feeding and stage == STAGE_POSTPARTUM and not any(
+        c.get("feeding_method") for c in children
+    ):
+        parts.append(f"Her baby is {onboarding_feeding} (her onboarding answer).")
     parts.extend(_child_guidance(children, stage))
 
     # Where she gets care (Clinician Rules A11: referrals go to her own facility or doctor).
@@ -641,6 +690,28 @@ def format_profile_for_prompt(profile: Dict[str, Any]) -> str:
             if stage == STAGE_PREGNANCY
             else "This is her first birth."
         )
+
+    # BUG-015: onboarding answers that did not reach the prompt before.
+    living = profile.get("living_children_count")
+    if isinstance(living, (int, float)) and not isinstance(living, bool) and 0 <= living <= 20:
+        n = int(living)
+        parts.append(f"Living children: {n}.")
+
+    history_sentence = _health_history_sentence(profile.get("health_history"))
+    if history_sentence:
+        parts.append(history_sentence)
+
+    conception = _text(profile.get("conception_method")).lower()
+    if conception == "ivf":
+        parts.append("She conceived through IVF.")
+    elif conception == "natural":
+        parts.append("She conceived naturally.")
+    elif conception:
+        parts.append(f"Conception: {conception.replace('_', ' ')}.")
+
+    age = profile.get("age_years")
+    if isinstance(age, int):
+        parts.append(f"Her age: {age} years.")
 
     medications = profile.get("current_medications") or []
     if medications:

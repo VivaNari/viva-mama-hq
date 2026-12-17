@@ -404,6 +404,15 @@ class Settings(BaseSettings):
         ),
     )
 
+    use_checkin_context: bool = Field(
+        default=False,
+        description=(
+            "Give the chatbot her recovery check-in answers (prompt context and the "
+            "red-flag banner). OFF since 2026-12-17 (BUG-014): an old check-in answer "
+            "(e.g. fever) put a 'see a doctor' banner on unrelated questions, and the "
+            "weekly check-in is being stopped (BUG-013). Set true to bring it back."
+        ),
+    )
     disable_product_recommendations: bool = Field(
         default=True,
         description=(

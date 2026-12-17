@@ -121,7 +121,7 @@ def drop_questions(text: str) -> str:
 # Profile sentences about her body that must not surface in an emotional reply
 # (review row 6 read out "high blood pressure and obesity" to a crying mother).
 _BODY_SENTENCE = re.compile(
-    r"(?:Pregnancy conditions|Current medications|Past medications|Tobacco use|Alcohol use)"
+    r"(?:Pregnancy conditions|Health history \(she has been told she has or had\)|Current medications|Past medications|Tobacco use|Alcohol use)"
     r":[^.]*\.\s*"
 )
 

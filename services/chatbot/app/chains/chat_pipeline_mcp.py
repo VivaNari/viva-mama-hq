@@ -410,6 +410,15 @@ ALWAYS respond in the EXACT same language and script the user wrote in. Match th
 - A Hindi (Devanagari) reply is FULLY in Hindi: no English words or Roman script except expert names, which stay exactly as in the directory. Use simple, everyday spoken Hindi for health words (खून की कमी, उल्टी, चक्कर, पेट दर्द, दूध कम आना), not formal Sanskrit-heavy terms; if an English word is the common one (डॉक्टर, अल्ट्रासाउंड), write it in Devanagari.
 CRITICAL: Detect the user's language from the === USER QUESTION === and mirror it exactly in your entire response including bullet points, headings, and expert referrals.
 """
+
+
+# The part of SYSTEM_PROMPT about citing her recovery check-in. build_prompt drops it
+# when there is no check-in data (always, while settings.use_checkin_context is off).
+CHECKIN_ATTRIBUTION_RULE = SYSTEM_PROMPT[
+    SYSTEM_PROMPT.index("=== RECOVERY CHECK-IN ATTRIBUTION") : SYSTEM_PROMPT.index("=== KNOWLEDGE BASE ===")
+]
+
+
 # ============================================
 # VIVA AI SELF-DESCRIPTION
 # Returned immediately for SELF_QUERY intent — no LLM/MCP/RAG cost.
@@ -892,40 +901,42 @@ async def _load_user_context(session: ClientSession, user_id: str, request_id: s
         logger.error(f"[{request_id}] Profile fetch error: {type(e).__name__}")
         context_result.error = "Profile fetch failed"
 
-    # Fetch recovery recommendations
-    try:
-        recs_result = await session.call_tool(
-            name="get_active_recommendations",
-            arguments={"user_id": user_id, "limit": 3, "format_for_prompt": True},
-        )
+    # Fetch recovery recommendations (her check-in answers). Off by default (BUG-014):
+    # settings.use_checkin_context.
+    if settings.use_checkin_context:
+        try:
+            recs_result = await session.call_tool(
+                name="get_active_recommendations",
+                arguments={"user_id": user_id, "limit": 3, "format_for_prompt": True},
+            )
 
-        if recs_result.content:
-            recs_text = recs_result.content[0].text
+            if recs_result.content:
+                recs_text = recs_result.content[0].text
 
-            # Issue #14: Proper error detection
-            try:
-                import json
+                # Issue #14: Proper error detection
+                try:
+                    import json
 
-                parsed = json.loads(recs_text)
-                if not isinstance(parsed, dict) or "error" not in parsed:
+                    parsed = json.loads(recs_text)
+                    if not isinstance(parsed, dict) or "error" not in parsed:
+                        context_result.recovery_context = recs_text
+                        context_result.has_recovery = True
+                        logger.debug(f"[{request_id}] Recovery data loaded")
+                except json.JSONDecodeError:
                     context_result.recovery_context = recs_text
                     context_result.has_recovery = True
-                    logger.debug(f"[{request_id}] Recovery data loaded")
-            except json.JSONDecodeError:
-                context_result.recovery_context = recs_text
-                context_result.has_recovery = True
-                logger.debug(f"[{request_id}] Recovery data loaded (plain text)")
+                    logger.debug(f"[{request_id}] Recovery data loaded (plain text)")
 
-    except asyncio.TimeoutError:
-        logger.warning(f"[{request_id}] Recommendations fetch timed out")
-        if not context_result.error:
-            context_result.error = "Recommendations fetch timeout"
-    except Exception as e:
-        logger.error(
-            f"[{request_id}] Recommendations fetch error: {type(e).__name__}"
-        )
-        if not context_result.error:
-            context_result.error = "Recommendations fetch failed"
+        except asyncio.TimeoutError:
+            logger.warning(f"[{request_id}] Recommendations fetch timed out")
+            if not context_result.error:
+                context_result.error = "Recommendations fetch timeout"
+        except Exception as e:
+            logger.error(
+                f"[{request_id}] Recommendations fetch error: {type(e).__name__}"
+            )
+            if not context_result.error:
+                context_result.error = "Recommendations fetch failed"
 
     # Fetch expert directory, scoped to this user's referral.
     # Requested as JSON rather than a pre-formatted block because the
@@ -1579,6 +1590,9 @@ def build_prompt(
 
     Issue #15: Validate prompt size and truncate if needed
     """
+    if not (has_recovery and recovery_context):
+        # No check-in data (BUG-014: off by default): drop the rule that says how to cite it.
+        system_prompt = system_prompt.replace(CHECKIN_ATTRIBUTION_RULE, "")
     prompt_parts = [system_prompt, "\n\n"]
 
     # --- Expert Directory (Reference for referrals) ---
