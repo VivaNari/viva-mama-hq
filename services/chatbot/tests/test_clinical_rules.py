@@ -417,6 +417,17 @@ class PregnancyPipeline(PipelineTestCase):
         self.assertIn("108", r.answer)
         self.assertNotIn("Shall I", r.answer)
 
+    def test_soaking_a_pad_gets_the_now_banner_and_108(self) -> None:
+        # BUG-018 (UAT S-06): no word "bleeding", still the Now banner with 108,
+        # in pregnancy (A2.1) and after delivery (A3.1) alike.
+        for text in ("I am soaking a pad every hour", "ek ghante mein pad bhar jata hai"):
+            with self.subTest(text=text):
+                self.replies = ["Please go to the hospital now."]
+                r = self.chat(text)
+                self.assertIn("CLINICAL RED FLAG", self.prompts[-1])
+                self.assertTrue(r.answer.startswith("**Please see a doctor now**"))
+                self.assertIn("108", r.answer)
+
     def test_vomiting_and_dizziness_at_23_weeks_is_today(self) -> None:
         self.replies = ["डॉक्टर को आज दिखाएँ।"]
         r = self.chat("मुझे उल्टी हो रही है और चक्कर आ रहे हैं, क्या करूं?")

@@ -213,3 +213,9 @@ jest.mock('react-native-razorpay', () => ({
   __esModule: true,
   default: { open: jest.fn(() => Promise.reject(new Error('Razorpay is not available in tests'))) },
 }));
+
+// The clipboard is a native module; the copy button on chat replies imports it.
+jest.mock('@react-native-clipboard/clipboard', () => ({
+  __esModule: true,
+  default: { setString: jest.fn(), getString: jest.fn(() => Promise.resolve('')) },
+}));

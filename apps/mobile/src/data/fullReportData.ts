@@ -19,7 +19,7 @@ export const fullReportData: IWeekReport = {
       dataType: 'text',
       data: [
         "You did something amazing. Now it's time to rest, heal, and receive care!",
-        "Your body is recovering and your emotions may feel all over the place — that's okay. Let's take it one gentle step at a time.",
+        "Your body is recovering and your emotions may feel all over the place, and that's okay. Let's take it one gentle step at a time.",
       ],
     },
     {
@@ -29,7 +29,7 @@ export const fullReportData: IWeekReport = {
         'Bleeding (bright red, like heavy period) begins to slow',
         'Soreness around stitches or C-section incision',
         'Breast fullness as milk comes in',
-        'Emotional ups and downs — baby blues are common',
+        'Emotional ups and downs: baby blues are common',
         'Frequent urination and sweating',
         'Limited mobility, fatigue',
       ],

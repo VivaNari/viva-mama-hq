@@ -61,7 +61,9 @@ from app.chains.answer_guards import (
 from app.chains.emotional import (
     CRISIS_NOTE,
     EMOTIONAL_NOTE,
+    EMOTIONAL_NOTE_WITH_MOOD_OFFER,
     add_support_line,
+    drop_questions,
     crisis_mode,
     drop_counsellor_lines,
     drop_direct_psych_referral,
@@ -2622,17 +2624,21 @@ async def chat_once(
             screening_state,
         )
     )
-    if mood_offer:
-        prompt_query += MOOD_OFFER_NOTE
-        logger.info(f"[{request_id}] Mood check offered (A5)")
     prompt_profile = user_context.profile_context
     if crisis:
         prompt_query += CRISIS_NOTE
         prompt_profile = profile_for_emotional_reply(prompt_profile)
     elif emotional:
-        prompt_query += EMOTIONAL_NOTE
+        # BUG-008: with the mood check offer, the emotional note must not ask its own
+        # questions (it used to say "at most two gentle questions", and came after the
+        # offer note, so the model asked them and the offer: three questions at once).
+        prompt_query += EMOTIONAL_NOTE_WITH_MOOD_OFFER if mood_offer else EMOTIONAL_NOTE
         prompt_profile = profile_for_emotional_reply(prompt_profile)
         logger.info(f"[{request_id}] Emotional support mode")
+    if mood_offer:
+        # Last, so nothing after it asks for questions.
+        prompt_query += MOOD_OFFER_NOTE
+        logger.info(f"[{request_id}] Mood check offered (A5)")
 
     # Issue #15: Build prompt with size validation
     final_prompt = build_prompt(
@@ -2926,7 +2932,8 @@ async def chat_once(
 
     if mood_offer and llm_ok:
         offer_lang = banner_language(safe_text)
-        draft_answer = draft_answer.rstrip() + "\n\n" + offer_text(offer_lang)
+        # BUG-008: the offer is the only question she sees, even if the model asked some.
+        draft_answer = drop_questions(draft_answer).rstrip() + "\n\n" + offer_text(offer_lang)
         offered_topic = None
         care_model = (her_care or (None, None))[0] or ""
         await loop.run_in_executor(

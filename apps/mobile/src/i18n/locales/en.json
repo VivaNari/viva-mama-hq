@@ -109,7 +109,7 @@
       "sad": "Be gentle with yourself today.",
       "okay": "A steady, in-between kind of day.",
       "happy": "Glad you’re feeling good.",
-      "veryHappy": "Wonderful — soak it in!"
+      "veryHappy": "Wonderful, soak it in!"
     }
   },
   "about": {
@@ -349,7 +349,7 @@
     "guidelinesRule1": "Be kind. No bullying, harassment or hate.",
     "guidelinesRule2": "No sexual, graphic or advertising content.",
     "guidelinesRule3": "Share your experience, not medical advice. Always point people to a healthcare professional.",
-    "guidelinesRule4": "Respect privacy — do not share anyone else’s personal or health details.",
+    "guidelinesRule4": "Respect privacy. Do not share anyone else’s personal or health details.",
     "guidelinesReadFull": "Read the full community guidelines",
     "guidelinesAccept": "I agree",
     "bannedNotice": "Your access to Viva Club has been suspended. Contact connect@vivamama.in if you think this is a mistake."
@@ -380,7 +380,7 @@
     "checkinDaysLeft": "{{days}} days left to complete it",
     "logMood": "Log your Mood",
     "seeProgress": "See Progress",
-    "careManagerDisclaimer": "Your VivaMama Counsellor is a certified perinatal professional. She does not diagnose conditions or prescribe medication — for those, please consult a qualified healthcare professional.",
+    "careManagerDisclaimer": "Your VivaMama Counsellor is a certified perinatal professional. She does not diagnose conditions or prescribe medication. For those, please consult a qualified healthcare professional.",
     "connectHealthcare": "Connect with a healthcare professional",
     "consultationDisclaimer": "The consultation will be conducted by an independent healthcare professional. Any clinical advice, diagnosis, or treatment is provided by them, not by VivaMama. Please share relevant information clearly during the consultation.",
     "seeAllExperts": "See all experts",
@@ -442,7 +442,7 @@
       "available": "{{count}} available",
       "usage": "This booking uses 1 · {{remaining}} will remain",
       "payPerSession": "Pay ₹{{amount}} for this consultation",
-      "payHelper": "You have no consultation credits left — pay for this one, or subscribe for included calls.",
+      "payHelper": "You have no consultation credits left. Pay for this one, or subscribe for included calls.",
       "notApplicableHelper": "This expert sets their own fee, so your consultation credits can't be used here. They stay in your balance for the experts included in your plan.",
       "notApplicableHelperNoCredits": "This expert sets their own fee, so consultation credits can't be used here."
     }
@@ -454,7 +454,7 @@
     "submit": "Submit",
     "skip": "Skip for now",
     "successMessage": "Referral code applied",
-    "grantedMessage": "Your plan is active — no payment needed",
+    "grantedMessage": "Your plan is active. No payment needed",
     "errorMessage": "We couldn't apply that referral code"
   },
   "consultationRating": {
@@ -462,7 +462,7 @@
     "subtitle": "Help us to improve our service!",
     "headingWithName": "How was your session with {{name}}?",
     "headingGeneric": "How was your consultation?",
-    "privacyNote": "Your feedback goes only to our care team — it is never shown publicly.",
+    "privacyNote": "Your feedback goes only to our care team. It is never shown publicly.",
     "sessionOn": "Session on {{date}}",
     "tapToRate": "Tap a star to rate",
     "reviewLabel": "Tell us more (optional)",
@@ -475,7 +475,7 @@
     "loadError": "We couldn't load your consultation details. You can still rate it.",
     "alreadyReviewed": {
       "title": "You've already rated this session",
-      "body": "Thank you — your feedback helps us improve care for every mother.",
+      "body": "Thank you. Your feedback helps us improve care for every mother.",
       "yourRating": "You rated it {{rating}} out of 5",
       "done": "Back to home"
     },
@@ -557,6 +557,8 @@
     "babyOnboardingCompleteTitle": "Baby added",
     "babyOnboardingComplete": "You can now track growth, feeding, diapers, vaccinations and milestones from the Infant tab.",
     "measurementOutOfRange": "Please enter a value between {{min}} and {{max}} {{unit}}.",
+    "copyA11y": "Copy this reply",
+    "copiedA11y": "Copied",
     "voice": {
       "micA11y": "Speak your message",
       "stopMicA11y": "Stop listening",
@@ -606,7 +608,7 @@
         "purpose": "Viva reads the file only to explain it to you in this chat.",
         "storage": "It is stored securely and deleted automatically after {{days}} days.",
         "deletion": "You can delete a file at any time, and all of them go when you delete your account.",
-        "notDiagnosis": "Viva explains your results in simple words. It does not diagnose — please go over them with your doctor.",
+        "notDiagnosis": "Viva explains your results in simple words. It does not diagnose, so please go over them with your doctor.",
         "accept": "I agree",
         "decline": "Not now"
       },
@@ -633,8 +635,8 @@
         "ATTACHMENT_NOT_AVAILABLE": "This file can no longer be sent. Please attach it again.",
         "ATTACHMENT_TOO_MANY": "You can send up to 3 photos at a time.",
         "ATTACHMENT_MIXED_KINDS": "Please send either one PDF or up to 3 photos.",
-        "ATTACHMENT_PROCESSING_FAILED": "Viva couldn't read your file. Your question wasn't used — please try again.",
-        "AI_UNAVAILABLE": "Viva couldn't answer just now. Your question wasn't used — please try again."
+        "ATTACHMENT_PROCESSING_FAILED": "Viva couldn't read your file. Your question wasn't used. Please try again.",
+        "AI_UNAVAILABLE": "Viva couldn't answer just now. Your question wasn't used. Please try again."
       },
       "a11y": {
         "attach": "Attach a report, scan or prescription",
@@ -695,7 +697,7 @@
     "selectPlanMessage": "Please select a subscription plan to continue",
     "setupFailed": "Failed to complete setup. Please try again.",
     "paymentPendingTitle": "Payment in progress",
-    "paymentPendingMessage": "Google Play is still confirming your payment. Your plan activates as soon as it clears — no need to pay again.",
+    "paymentPendingMessage": "Google Play is still confirming your payment. Your plan activates as soon as it clears. No need to pay again.",
     "activatedSuccess": "Subscription activated successfully!",
     "verificationFailedTitle": "Verification Failed",
     "verificationFailedToast": "Payment successful but verification failed. Contact support.",
@@ -1034,7 +1036,7 @@
     "endsOnNoRenewal": "This plan does not renew automatically. Your access ends on {{date}}.",
     "accessUntil": "Cancelled. You keep full access until {{date}}.",
     "noEndDate": "Your plan is active.",
-    "haltedNotice": "We couldn't take the last payment. Your access continues for now — please check your payment method.",
+    "haltedNotice": "We couldn't take the last payment. Your access continues for now. Please check your payment method.",
     "creditsTitle": "Consultation credits",
     "creditsExpert": "Expert sessions",
     "creditsCareManager": "VivaMama Counsellor sessions",
@@ -1076,10 +1078,10 @@
         "firstRun": "Start logging {{name}}'s feeds, weight and vaccines, and this card will show how things are going at a glance.",
         "onTrack": "Everything {{name}} needs is up to date. Keep logging as you go.",
         "one": {
-          "growth": "{{name}} is doing well — one thing to look at under Growth.",
-          "feeding": "{{name}} is doing well — one thing to look at under Feeding.",
-          "vaccines": "{{name}} is doing well — one thing to look at under Vaccines.",
-          "milestones": "{{name}} is doing well — one thing to look at under Milestones."
+          "growth": "{{name}} is doing well. One thing to look at under Growth.",
+          "feeding": "{{name}} is doing well. One thing to look at under Feeding.",
+          "vaccines": "{{name}} is doing well. One thing to look at under Vaccines.",
+          "milestones": "{{name}} is doing well. One thing to look at under Milestones."
         },
         "several": "{{count}} things are worth a look for {{name}}."
       },
@@ -1088,7 +1090,7 @@
         "recorded": "Recorded",
         "none": "Not logged",
         "actionFirst": "Add {{name}}'s weight and length to start tracking growth.",
-        "actionStale": "It has been {{days}} days since {{name}} was weighed — time for a new measurement.",
+        "actionStale": "It has been {{days}} days since {{name}} was weighed. Time for a new measurement.",
         "actionDiscuss": "{{name}}'s {{measure}} is below the WHO reference range. Worth mentioning at your next clinic visit."
       },
       "feeding": {
@@ -1115,20 +1117,20 @@
     "tabMother": "Mother",
     "tabInfant": "Infant",
     "emptyTitle": "No baby added yet",
-    "emptyBody": "Add your baby to track growth against WHO standards, feeding, diapers, vaccines and milestones — all in one place.",
+    "emptyBody": "Add your baby to track growth against WHO standards, feeding, diapers, vaccines and milestones, all in one place.",
     "emptyCta": "Add your baby",
     "emptyCaption": "Takes about a minute · editable later",
     "add": "Add",
     "today": "Today",
     "dateChip": "{{day}} {{month}}",
     "pickDate": "Pick a date",
-    "beforeBirth": "Nothing to show — before {{name}} was born.",
+    "beforeBirth": "Nothing to show before {{name}} was born.",
     "statWeight": "WEIGHT",
     "statHeight": "HEIGHT",
     "statHead": "HEAD",
     "statMissing": "—",
     "checkinTitle": "Infant check-in",
-    "checkinCaption": "Log today — today's entries can be changed until midnight.",
+    "checkinCaption": "Log today. Today's entries can be changed until midnight.",
     "ageDay": "{{count}} day",
     "ageDays": "{{count}} days",
     "ageMonth": "{{count}} month",
@@ -1182,7 +1184,7 @@
         "weight_for_age": "How your baby's weight compares with other babies the same age.",
         "length_for_age": "How your baby's length compares with other babies the same age. It shows steady growth over months rather than day to day.",
         "head_circumference_for_age": "Head size tracks brain growth in the first two years, which is why it is measured at every visit.",
-        "weight_for_length": "Whether your baby's weight suits their length — useful because a long baby and a short baby of the same age are meant to weigh different amounts."
+        "weight_for_length": "Whether your baby's weight suits their length. Useful because a long baby and a short baby of the same age are meant to weigh different amounts."
       },
       "comparison": {
         "weight_for_age": "{{name}} weighs more than {{percentile}} of every 100 babies the same age and sex. Healthy babies sit anywhere across this range.",
@@ -1207,7 +1209,7 @@
     },
     "feeding": {
       "typeTitle": "Feeding type",
-      "typeCaption": "First six months — pick one; it decides which fields you log.",
+      "typeCaption": "First six months: pick one. It decides which fields you log.",
       "typeBreastfeeding": "Exclusively breastfeeding",
       "typeBreastfeedingHint": "Log side and duration",
       "typeFormula": "Formula fed",
@@ -1239,7 +1241,7 @@
       "statLongestGap": "LONGEST GAP",
       "gapNone": "—",
       "gapValue": "{{hours}}h {{minutes}}m",
-      "solidsBanner": "{{name}} is 6 months+ — solids and water are now part of the daily log.",
+      "solidsBanner": "{{name}} is 6 months+, so solids and water are now part of the daily log.",
       "stillBreastfeedingTitle": "Still breastfeeding?",
       "solidsTitle": "Solids",
       "foodPlaceholder": "Food",
@@ -1265,7 +1267,7 @@
       "waterCaption": "Small sips with meals are enough at this age.",
       "waterIncrement": "+{{amount}} ml",
       "stillBreastfeedingCaption": "Milk is still the main meal. Change this whenever it changes.",
-      "fromOnboarding": "From your onboarding answer — change it any time.",
+      "fromOnboarding": "From your onboarding answer. Change it any time.",
       "feedCount": "{{count}} today",
       "feedTime": "Feed time",
       "addFeed": "Add feed",
@@ -1286,19 +1288,19 @@
       "addSolid": "Add food",
       "noSolids": "No solids logged yet today.",
       "solidIncomplete": "Enter what was eaten.",
-      "solidsLockedNote": "Only milk for the first six months — no solids and no water. They appear here once your baby turns six months old.",
+      "solidsLockedNote": "Only milk for the first six months: no solids and no water. They appear here once your baby turns six months old.",
       "statSolids": "SOLIDS",
       "waterUndo": "Undo last",
       "loadFailed": "Could not load the feeding log",
-      "saveFailed": "Could not save that — please try again",
-      "removeFailed": "Could not remove that — please try again",
+      "saveFailed": "Could not save that. Please try again",
+      "removeFailed": "Could not remove that. Please try again",
       "noChild": "Add your baby before logging feeds",
       "settingsUnavailable": "We couldn't load how you're feeding your baby, so this page isn't showing the right options yet.",
       "retry": "Try again"
     },
     "diaper": {
       "quickLogTitle": "Quick log",
-      "quickLogCaption": "One tap — the time fills in automatically.",
+      "quickLogCaption": "One tap. The time fills in automatically.",
       "wet": "Wet",
       "wetHint": "Pee only",
       "dirty": "Dirty",
@@ -1332,9 +1334,9 @@
       "dueAround": "Due around {{date}}",
       "dueBetween": "Due between {{from}} and {{to}}",
       "givenOn": "Given {{date}}",
-      "supplement": "Supplement — not a vaccine",
+      "supplement": "Supplement, not a vaccine",
       "infoAbout": "About {{vaccine}}",
-      "infoDisclaimer": "General information, not medical advice. Your paediatrician decides what your baby needs and when — always follow what your clinic tells you.",
+      "infoDisclaimer": "General information, not medical advice. Your paediatrician decides what your baby needs and when. Always follow what your clinic tells you.",
       "loadFailed": "Could not load the vaccination log.",
       "saveFailed": "Could not save that. Please try again.",
       "noChild": "Select a child before recording a vaccination.",
@@ -1574,14 +1576,14 @@
       },
       "save": "Save changes",
       "saved": "Details updated",
-      "saveFailed": "Could not save that — please try again",
+      "saveFailed": "Could not save that. Please try again",
       "removeExplainer": "To correct a date of birth, sex or vaccination schedule, remove your baby and add them again.",
       "remove": "Remove {{name}}",
       "removeTitle": "Remove {{name}}?",
-      "removeBody": "This deletes everything logged for {{name}} — growth measurements, feeds, nappy changes, milestones and vaccinations. It cannot be undone.",
+      "removeBody": "This deletes everything logged for {{name}}: growth measurements, feeds, nappy changes, milestones and vaccinations. It cannot be undone.",
       "removeConfirm": "Remove",
       "removed": "Baby removed",
-      "removeFailed": "Could not remove that — please try again"
+      "removeFailed": "Could not remove that. Please try again"
     },
     "statValue": "{{value}} {{unit}}"
   },
@@ -1680,7 +1682,7 @@
       "bmiUnder": "Underweight range",
       "bmiNormal": "In the normal range",
       "bmiOver": "Overweight range",
-      "note": "Tracking weight in pregnancy and after delivery helps you and your care team spot trends early. This is for reference only — talk to your care team with any questions.",
+      "note": "Tracking weight in pregnancy and after delivery helps you and your care team spot trends early. This is for reference only. Talk to your care team with any questions.",
       "addHeight": "Add your height in Edit Profile to see your BMI ›"
     },
     "pumping": {
@@ -1745,7 +1747,7 @@
         "mch": "MCH card",
         "abha_card": "ABHA card"
       },
-      "mchNote": "Your Mother and Child Protection card. Photograph each filled page — Viva summarises it and adds it to your shareable health summary.",
+      "mchNote": "Your Mother and Child Protection card. Photograph each filled page. Viva summarises it and adds it to your shareable health summary.",
       "whichScan": "Which scan?",
       "scanTypes": {
         "dating": "Dating scan",
@@ -1831,7 +1833,7 @@
             "timing": "At registration"
           },
           "g1b": {
-            "label": "Blood tests — Hb, blood group, VDRL, HIV, HBsAg",
+            "label": "Blood tests: Hb, blood group, VDRL, HIV, HBsAg",
             "timing": "At registration"
           },
           "g1c": {
@@ -1942,7 +1944,7 @@
             "label": "Weekly BP, urine & NST as advised",
             "timing": "36+ weeks"
           },
-          "footnote": "A denser, commonly-followed private/standard schedule with additional scans and blood panels. Exact tests vary by clinic and risk profile — always follow your own care team's advice."
+          "footnote": "A denser, commonly-followed private/standard schedule with additional scans and blood panels. Exact tests vary by clinic and risk profile. Always follow your own care team's advice."
         }
       }
     },
@@ -1973,7 +1975,7 @@
       },
       "addOwn": "+ Add your own",
       "nutritionTitle": "Today's nutrition assessment",
-      "balanced": "Well balanced today — you've covered protein, carbs, vegetables, fruit and dairy.",
+      "balanced": "Well balanced today. You've covered protein, carbs, vegetables, fruit and dairy.",
       "missing": "Good so far. Today's log is missing {{groups}}. Try adding this at your next meal for a more balanced day.",
       "groups": {
         "protein": "protein",
@@ -2408,7 +2410,7 @@
       "purpose": "Viva reads your records only to summarise them for you and your baby, and to build your health summary.",
       "storage": "Your files are stored privately and securely. Only you can see them.",
       "deletion": "They are kept until you delete them. Deleting a record, or your account, removes the file and its summary for good.",
-      "notDiagnosis": "Viva explains what your records say. It does not diagnose — please go through them with your doctor.",
+      "notDiagnosis": "Viva explains what your records say. It does not diagnose, so please go through them with your doctor.",
       "accept": "I agree",
       "decline": "Not now"
     },
@@ -2419,7 +2421,7 @@
       "HEALTH_RECORD_NOT_DRAFT": "This record has already been saved.",
       "HEALTH_RECORD_NOT_RETRYABLE": "This record can't be read again.",
       "HEALTH_RECORD_TOO_MANY_FILES": "You can add up to 5 photos to one record.",
-      "HEALTH_RECORD_MIXED_KINDS": "Add one PDF, or up to 5 photos — not both.",
+      "HEALTH_RECORD_MIXED_KINDS": "Add one PDF, or up to 5 photos, not both.",
       "HEALTH_RECORD_NO_FILES": "Please add a photo or a PDF first.",
       "HEALTH_RECORD_INVALID_CHILD": "Please choose one of your babies.",
       "HEALTH_SUMMARY_NO_RECORDS": "Add a record first to create your health summary.",
@@ -2451,7 +2453,7 @@
     "generatingTitle": "Creating your health summary",
     "generatingBody_one": "Viva is putting together what your {{count}} record shows. This takes under a minute.",
     "generatingBody_other": "Viva is putting together what your {{count}} records show. This takes under a minute.",
-    "failed": "Your summary couldn't be created just now. It didn't count towards your limit — please try again.",
+    "failed": "Your summary couldn't be created just now. It didn't count towards your limit. Please try again.",
     "loadFailed": "Couldn't load this summary.",
     "noRecordsTitle": "No records yet",
     "noRecordsBody": "Add a scan, lab report, prescription or your MCH card, and Viva will build your health summary from it.",

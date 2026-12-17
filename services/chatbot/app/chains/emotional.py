@@ -66,14 +66,24 @@ def emotional_mode(user_text: str, prior_turns: Iterable[Dict[str, Any]]) -> boo
 
 # Appended to the prompt question. The support options are added by the code below,
 # so the model is told not to write them (they came out wrong: "psychiatrist").
-EMOTIONAL_NOTE = (
+_EMOTIONAL_OPEN = (
     "\n(EMOTIONAL SUPPORT MODE — she is telling you how she feels, not asking for facts. "
     "Reply like a caring friend who listens:\n"
     "- Open by acknowledging her feeling warmly, in her own words, and thank her for telling you.\n"
     "- NO bullet points, NO headings, NO bold labels, NO list of tips. Write 3-5 short, warm "
     "sentences as one or two small paragraphs.\n"
+)
+_EMOTIONAL_ASK = (
     "- Invite her to say more, with at most two gentle questions, e.g. what has been happening, "
     "and how long she has been feeling this way.\n"
+)
+# BUG-008: when the mood check is offered, the app adds the one question (yes / no).
+# Her reply must ask nothing else, or she gets three questions at once.
+_EMOTIONAL_NO_ASK = (
+    "- Ask her NO questions at all: the app adds one question (the mood check) after your "
+    "reply. Do not ask what has been happening, how long, or what triggers it.\n"
+)
+_EMOTIONAL_CLOSE = (
     "- Do NOT mention her weight, blood pressure, medical conditions, medicines, test results "
     "or scores.\n"
     "- Only if she asks how to cope, or has already told you more, share ONE way to cope from "
@@ -82,6 +92,30 @@ EMOTIONAL_NOTE = (
     "helpline numbers or booking steps: the app adds the support options after your reply.\n"
     "- No 'Today, …' action line, no follow-up offer and no [[FOLLOWUP]] tag.)"
 )
+EMOTIONAL_NOTE = _EMOTIONAL_OPEN + _EMOTIONAL_ASK + _EMOTIONAL_CLOSE
+EMOTIONAL_NOTE_WITH_MOOD_OFFER = _EMOTIONAL_OPEN + _EMOTIONAL_NO_ASK + _EMOTIONAL_CLOSE
+
+
+# A sentence that ends in a question mark (English, Hindi, Hinglish all use "?").
+_SENTENCE = re.compile(r"[^.!?।]*[.!?।]+[\"')\]]*|[^.!?।]+$")
+
+
+def drop_questions(text: str) -> str:
+    """
+    Remove her reply's own questions, keeping every other sentence and the line breaks.
+
+    Used when the mood check is offered (BUG-008): the offer is the only question she
+    should see. If nothing but questions is left, the text is returned unchanged.
+    """
+    kept_lines = []
+    for line in (text or "").split("\n"):
+        parts = [s for s in _SENTENCE.findall(line) if s.strip()]
+        kept = [s for s in parts if not s.rstrip(" \"')]").endswith("?")]
+        if parts and not kept:
+            continue
+        kept_lines.append("".join(kept).strip() if parts else line)
+    out = re.sub(r"\n{3,}", "\n\n", "\n".join(kept_lines)).strip()
+    return out or text
 
 
 # Profile sentences about her body that must not surface in an emotional reply

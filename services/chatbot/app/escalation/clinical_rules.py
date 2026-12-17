@@ -248,7 +248,11 @@ _A2: List[_Rule] = [
     _Rule(
         "A2.1", NOW, "bleeding during pregnancy", "गर्भावस्था में खून आना",
         "None: any bleeding needs a doctor. Rest and note the amount until seen.",
-        lambda t, w: _vaginal_bleeding(t),
+        # BUG-018 (UAT S-06): "I am soaking a pad every hour" names no bleeding word, so
+        # the pad and heavy-bleeding phrases of A3.1 count here too.
+        lambda t, w: _vaginal_bleeding(t)
+        or bool(_found(SOAKING_PAD, t))
+        or bool(_found(HEAVY_BLEEDING, t, negatable=False)),
     ),
     # A2.2 Baby movements: reduced or no movement → Now.
     _Rule(

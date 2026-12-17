@@ -965,3 +965,45 @@ describe("voice copy", () => {
     expect(Object.keys(hi.chat.voice).sort()).toEqual(Object.keys(en.chat.voice).sort());
   });
 });
+
+// BUG-002: bookmark and flag need a reply saved on the server (24-character id). The
+// greeting has a random id and is never saved, so it gets neither button.
+describe("bookmark and flag on a reply", () => {
+  const SAVED_ID = "65a1b2c3d4e5f6a7b8c9d0e1";
+  const props = (id: string) => ({
+    isLast: true,
+    isFirst: false,
+    isAnimating: false,
+    isFlowComplete: false,
+    shouldAnimate: false,
+    selectedMultiOptions: new Set<string>(),
+    onOptionSelect: jest.fn(),
+    onMultiOptionToggle: jest.fn(),
+    onDatePickerOpen: jest.fn(),
+    onLmpDatePickerOpen: jest.fn(),
+    onNotPregnantSelect: jest.fn(),
+    onConsultExpert: jest.fn(),
+    onChatWithViva: jest.fn(),
+    onBookmarkPress: jest.fn(),
+    onFlagPress: jest.fn(),
+    onAnimationComplete: jest.fn(),
+    onSpeakPress: jest.fn(),
+    message: { id, type: "ai", flowInstanceId: "chatbot", text: "Hello, Sumi.", options: [] } as any,
+  });
+
+  it("shows both on a saved reply", () => {
+    const p = props(SAVED_ID);
+    const { getByLabelText, UNSAFE_queryAllByProps } = render(<ChatBubble {...p} />);
+    expect(UNSAFE_queryAllByProps({ name: "bookmark-outline" }).length).toBeGreaterThan(0);
+    fireEvent.press(getByLabelText(en.chat.reportAccessibility));
+    expect(p.onFlagPress).toHaveBeenCalledWith(SAVED_ID);
+  });
+
+  it("hides both on the greeting, but keeps copy and read aloud", () => {
+    const p = props("3f1c9a2e-7b4d-4e8a-9c1f-2d3e4f5a6b7c");
+    const { queryByLabelText, getByLabelText, UNSAFE_queryAllByProps } = render(<ChatBubble {...p} />);
+    expect(UNSAFE_queryAllByProps({ name: "bookmark-outline" })).toHaveLength(0);
+    expect(queryByLabelText(en.chat.reportAccessibility)).toBeNull();
+    expect(getByLabelText(en.chat.voice.playA11y)).toBeTruthy();
+  });
+});

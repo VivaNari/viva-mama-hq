@@ -12,11 +12,13 @@ import {
     isChatbotMessage,
     isDeliveryDateNode,
     isMultiSelectMessage,
+    isSavedMessageId,
     isStillBirthNode,
     isTextInputMessage,
 } from '../../utils/messageHelpers';
 import { bubbleStyles } from './styles';
 import { ConnectExpertButton } from './ConnectExpertButton';
+import { CopyAnswerButton } from './CopyAnswerButton';
 import { CounsellorCallButton } from './CounsellorCallButton';
 import { SuggestedContentCards } from './SuggestedContentCards';
 import { LogProposalCard } from './LogProposalCard';
@@ -86,6 +88,9 @@ export const StaticBubble: React.FC<StaticBubbleProps> = ({
     const isMultiSelect = isAi && isMultiSelectMessage(message);
     const isDeliveryDate = isAi && isDeliveryDateNode(message);
     const isStillBirth = isAi && isStillBirthNode(message);
+    // Bookmark and flag need the reply saved on the server (a 24-character id). The
+    // greeting is never saved: it has a random id, so both always failed on it (BUG-002).
+    const isSavedReply = isSavedMessageId(message.id);
 
     const showOptions =
         isAi &&
@@ -275,26 +280,30 @@ export const StaticBubble: React.FC<StaticBubbleProps> = ({
                         gap: 14,
                     }}
                 >
-                    <TouchableOpacity
-                        onPress={() => onBookmarkPress(message.id)}
-                        activeOpacity={0.2}
-                    >
-                        {
-                            isBookmarked ? (
-                                <MaterialDesignIcons
-                                    name='bookmark'
-                                    size={20}
-                                    color={colors.darkPurple}
-                                />
-                            ) : (
-                                <MaterialDesignIcons
-                                    name='bookmark-outline'
-                                    size={20}
-                                    color={colors.darkPurple}
-                                />
-                            )
-                        }
-                    </TouchableOpacity>
+                    {isSavedReply ? (
+                        <TouchableOpacity
+                            onPress={() => onBookmarkPress(message.id)}
+                            activeOpacity={0.2}
+                        >
+                            {
+                                isBookmarked ? (
+                                    <MaterialDesignIcons
+                                        name='bookmark'
+                                        size={20}
+                                        color={colors.darkPurple}
+                                    />
+                                ) : (
+                                    <MaterialDesignIcons
+                                        name='bookmark-outline'
+                                        size={20}
+                                        color={colors.darkPurple}
+                                    />
+                                )
+                            }
+                        </TouchableOpacity>
+                    ) : null}
+
+                    {message.text?.trim() ? <CopyAnswerButton text={message.text} /> : null}
 
                     {onSpeakPress && message.text?.trim() ? (
                         <TouchableOpacity
@@ -323,7 +332,7 @@ export const StaticBubble: React.FC<StaticBubbleProps> = ({
                         model output to be reachable without leaving the app. Sits beside
                         the bookmark because that is where a reader's thumb already goes
                         after reading a reply. */}
-                    {onFlagPress ? (
+                    {onFlagPress && isSavedReply ? (
                         <TouchableOpacity
                             onPress={() => onFlagPress(message.id)}
                             activeOpacity={0.2}

@@ -619,7 +619,7 @@ describe('FeedingLog', () => {
         const { getByText } = render(<FeedingLog />);
         await waitFor(() => expect(getFeedingLogs).toHaveBeenCalled());
 
-        expect(getByText('From your onboarding answer — change it any time.')).toBeTruthy();
+        expect(getByText('From your onboarding answer. Change it any time.')).toBeTruthy();
     });
 
     /**
@@ -858,7 +858,7 @@ describe('FeedingLog', () => {
             expect(queryByText('Ready for solids?')).toBeNull();
             expect(
                 getByText(
-                    'Only milk for the first six months — no solids and no water. They appear here once your baby turns six months old.',
+                    'Only milk for the first six months: no solids and no water. They appear here once your baby turns six months old.',
                 ),
             ).toBeTruthy();
         });
@@ -1545,7 +1545,7 @@ describe('VaccinationLog', () => {
             fireEvent.press(getByLabelText('About Vitamin A'));
 
             const { getByText } = render(mockOpenSheet.mock.calls[0][0]);
-            expect(getByText('Supplement — not a vaccine')).toBeTruthy();
+            expect(getByText('Supplement, not a vaccine')).toBeTruthy();
             expect(getByText(/supplement rather than a vaccine/)).toBeTruthy();
         });
 

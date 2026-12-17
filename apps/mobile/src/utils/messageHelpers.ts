@@ -30,6 +30,13 @@ export const isAiMessage = (message: IChatMessage): message is IAiMessage => {
   return message.type === "ai";
 };
 
+/**
+ * True for a message the server has saved (a 24-character database id). Bookmark and
+ * flag only work on these: the greeting gets a random id and is never saved (BUG-002).
+ */
+export const isSavedMessageId = (id: string | undefined | null): boolean =>
+  typeof id === "string" && /^[0-9a-f]{24}$/i.test(id);
+
 export const isChatbotMessage = (message: IChatMessage): boolean => {
   return message.type === "ai" && message.flowInstanceId === "chatbot";
 };
@@ -535,6 +542,23 @@ export const toSpeakableText = (markdown: string): string =>
     .replace(/([^.!?।:;,\s])\s*\n+/g, '$1. ')
     .replace(/\s*\n+\s*/g, ' ')
     .replace(/[ \t]{2,}/g, ' ')
+    .trim();
+
+/**
+ * A reply as plain text to paste elsewhere (WhatsApp, notes): everything on screen
+ * stays, in the same order; only the Markdown symbols go.
+ */
+export const toCopyText = (markdown: string): string =>
+  markdown
+    .replace(/\r\n/g, '\n')
+    .replace(/\[([^\]]+)\]\((https?:[^)]*)\)/g, '$1 ($2)')
+    .replace(/^\s{0,3}#{1,6}\s+/gm, '')
+    .replace(/^([ \t]*)[*+-][ \t]+/gm, '$1• ')
+    .replace(/\*\*([^*\n]+)\*\*/g, '$1')
+    .replace(/\*([^*\s](?:[^*\n]*[^*\s])?)\*/g, '$1')
+    .replace(/^([ \t]*)_([^\n]+)_[ \t]*$/gm, '$1$2')
+    .replace(/[ \t]+$/gm, '')
+    .replace(/\n{3,}/g, '\n\n')
     .trim();
 
 // ── Tracker 11.2 / 11.3: numbers, units and words a voice gets wrong ──

@@ -11,6 +11,7 @@ import app.chains.chat_pipeline_mcp as pipeline
 from app.chains.emotional import (
     is_services_question,
     drop_expert_lines,
+    drop_questions,
     emotional_mode,
     is_emotional_distress,
     needs_support_line,
@@ -213,6 +214,88 @@ class EmotionalPipeline(PipelineTestCase):
         self.assertFalse(r.suggest_counsellor)
         self.assertNotIn("EMOTIONAL SUPPORT MODE", self.prompts[0])
         self.assertIn("high_bp", self.prompts[0])
+
+
+class MoodOfferAsksOneQuestion(PipelineTestCase):
+    """BUG-008: with the mood check offer, the offer is the only question in the reply."""
+
+    def setUp(self) -> None:
+        super().setUp()
+
+        # The offer needs a stage the rules can read (as in test_screening).
+        async def fake_context(user_id, request_id):
+            return pipeline.UserContextResult(
+                profile_context="The user is a mother who is in postpartum week 3.",
+                recovery_context="",
+                expert_directory=format_experts_for_prompt({"found": True, "experts": [*EXPERTS, PSYCH]}),
+                products_directory="",
+                has_profile=True,
+                has_recovery=False,
+                experts=[*EXPERTS, PSYCH],
+                counsellor_fee=99,
+            )
+
+        p = mock.patch.object(pipeline, "fetch_user_context", fake_context)
+        p.start()
+        self.patches.append(p)
+
+    def _second_turn(self, first: str, second: str, reply: str):
+        self.replies = ["I'm really sorry you're feeling this way. I'm here with you."]
+        self.chat(first)
+        self.replies = [reply]
+        return self.chat(second), self.prompts[1]
+
+    def test_english(self) -> None:
+        r, prompt = self._second_turn(
+            "I'm feeling like crying all the time. What do I do?",
+            "It's been two weeks, I feel low every day",
+            "It sounds like you have been carrying these feelings for a while. Thank you for "
+            "sharing this with me.\n\nWhat has been happening that makes you feel this way? "
+            "Is there anything specific that triggers these feelings?",
+        )
+        self.assertIn("MOOD CHECK OFFER", prompt)
+        self.assertIn("Ask her NO questions", prompt)
+        self.assertNotIn("at most two gentle questions", prompt)
+        # The offer note comes last, after the emotional note.
+        self.assertGreater(prompt.index("MOOD CHECK OFFER"), prompt.index("EMOTIONAL SUPPORT MODE"))
+        self.assertIn("Shall we do it? (yes / no)", r.answer)
+        self.assertNotIn("What has been happening", r.answer)
+        self.assertNotIn("triggers", r.answer)
+        self.assertEqual(r.answer.count("?"), 1)
+        self.assertIn("Thank you for sharing this with me.", r.answer)
+
+    def test_hindi(self) -> None:
+        r, _ = self._second_turn(
+            "मुझे बार-बार रोना आता है",
+            "दो हफ्ते से मन बहुत उदास रहता है",
+            "मुझे बहुत दुख है कि आप ऐसा महसूस कर रही हैं। आपने बताया, धन्यवाद। "
+            "क्या हो रहा है, मुझे बताइए? यह कब से है?",
+        )
+        self.assertIn("(हाँ / नहीं)", r.answer)
+        self.assertNotIn("क्या हो रहा है", r.answer)
+        self.assertEqual(r.answer.count("?"), 1)
+        self.assertIn("धन्यवाद।", r.answer)
+
+    def test_no_offer_keeps_her_questions(self) -> None:
+        # First emotional turn: no offer yet, so the gentle questions stay.
+        self.replies = ["I'm so sorry. What has been happening?"]
+        r = self.chat("I'm feeling like crying all the time. What do I do?")
+        self.assertNotIn("MOOD CHECK OFFER", self.prompts[0])
+        self.assertIn("at most two gentle questions", self.prompts[0])
+        self.assertIn("What has been happening?", r.answer)
+
+
+class DropQuestions(unittest.TestCase):
+    def test_keeps_statements_and_lines(self) -> None:
+        text = "I hear you. That sounds hard.\n\nWhat happened? How long has it been?"
+        self.assertEqual(drop_questions(text), "I hear you. That sounds hard.")
+
+    def test_hinglish(self) -> None:
+        text = "Aap akeli nahi hain. Kya hua, mujhe bataiye? Main yahan hoon."
+        self.assertEqual(drop_questions(text), "Aap akeli nahi hain. Main yahan hoon.")
+
+    def test_only_questions_left_unchanged(self) -> None:
+        self.assertEqual(drop_questions("How are you?"), "How are you?")
 
 
 class CrisisPipeline(EmotionalPipeline):
