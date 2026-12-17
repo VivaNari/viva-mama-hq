@@ -41,7 +41,7 @@ class ChatFlowController {
             const req = request as AuthenticatedRequest;
             const slug = req.params.slug as string;
             const userId = req.user._id;
-            const { flowType, lang } = req.query;
+            const { flowType, lang, skipIntro } = req.query;
 
             if (!userId || !slug) {
                 return sendResponse({
@@ -70,6 +70,9 @@ class ChatFlowController {
                 flowType as FlowType,
                 response,
                 lang as string | undefined,
+                // BUG-003: the app shows the intro slides before onboarding and asks the
+                // server to start at the first question instead of the intro message.
+                skipIntro === "1",
             );
         } catch (err) {
             next(err);

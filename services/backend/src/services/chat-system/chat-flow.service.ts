@@ -101,6 +101,25 @@ import FlowResponseService from "./flowResponse.service";
 
 const STOPPED_BREASTFEEDING_SCORE = -1;
 
+
+/** The onboarding flow's welcome message. It saves nothing; the app's slides say the same. */
+const INTRO_NODE_ID = "intro";
+
+/**
+ * Where onboarding starts when the app has already shown the intro slides (BUG-003): the
+ * node after the intro message. Any flow that does not start on that message, or whose
+ * intro has no next node, starts where it always did.
+ */
+export const firstNodeAfterIntro = (flowDefinition: IFlowDefinition): string => {
+    const start = flowDefinition.startNodeId;
+    if (start !== INTRO_NODE_ID) return start;
+    const intro = flowDefinition.nodes.find((n: IFlowNode) => n.id === INTRO_NODE_ID);
+    const next = intro?.next;
+    return typeof next === "string" && next && flowDefinition.nodes.some((n: IFlowNode) => n.id === next)
+        ? next
+        : start;
+};
+
 class ChatFlowService extends BaseService<IFlowDefinition> {
     private activeSessions = new Map<string, Response>();
     private pendingQuestions = new Map<string, { questionId: string }>();
@@ -144,6 +163,7 @@ class ChatFlowService extends BaseService<IFlowDefinition> {
         flowDefinition: IFlowDefinition,
         flowType: string,
         slug: string,
+        skipIntro = false,
     ) => {
         let flowInstance = await this.flowInstanceService.findOne({
             filter: {
@@ -157,7 +177,9 @@ class ChatFlowService extends BaseService<IFlowDefinition> {
                 userInstance,
                 flowType as FlowType,
             );
-            const startNodeId: string = flowDefinition.startNodeId;
+            const startNodeId: string = skipIntro
+                ? firstNodeAfterIntro(flowDefinition)
+                : flowDefinition.startNodeId;
             const currentWeek: number = userInstance.current_weekdays.weeks as number;
 
             flowInstance = await this.flowInstanceService.create({
@@ -173,6 +195,13 @@ class ChatFlowService extends BaseService<IFlowDefinition> {
                 outcome: null,
             });
             this.deletePendingQuestion(userInstance);
+        } else if (skipIntro && flowInstance.cursorNodeId === INTRO_NODE_ID) {
+            // Started on an older build, still on the intro: she has just seen the slides.
+            const next = firstNodeAfterIntro(flowDefinition);
+            if (next !== INTRO_NODE_ID) {
+                flowInstance.cursorNodeId = next;
+                await (flowInstance as any).save();
+            }
         }
         this.sendCurrentQuestion(
             userInstance,
@@ -189,6 +218,7 @@ class ChatFlowService extends BaseService<IFlowDefinition> {
         slug: string,
         flowType: FlowType,
         lang?: string,
+        skipIntro = false,
     ): Promise<boolean> => {
         const rawFlowDefinition = await this.findOne({
             filter: { slug: slug, status: "PUBLISHED" },
@@ -208,7 +238,7 @@ class ChatFlowService extends BaseService<IFlowDefinition> {
             );
             return false;
         }
-        this.sendGuidedFlowResponse(userInstance, res, flowDefinition, flowType, slug);
+        this.sendGuidedFlowResponse(userInstance, res, flowDefinition, flowType, slug, skipIntro);
         return true;
     };
 
@@ -281,6 +311,7 @@ class ChatFlowService extends BaseService<IFlowDefinition> {
         flowType: FlowType,
         res: Response,
         lang?: string,
+        skipIntro = false,
     ): Promise<void> => {
         try {
             await this.initInstanceVariables({ res });
@@ -300,7 +331,7 @@ class ChatFlowService extends BaseService<IFlowDefinition> {
                     break;
                 }
                 case FlowTypeEnum.ONBOARDING: {
-                    this.processGuidedFlowConnection(userInstance, res, slug, flowType, lang);
+                    this.processGuidedFlowConnection(userInstance, res, slug, flowType, lang, skipIntro);
                     break;
                 }
             }

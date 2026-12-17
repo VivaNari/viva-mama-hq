@@ -10,6 +10,7 @@ import i18n from '../src/i18n';
 import { track } from '../src/analytics';
 import { AuthProvider, useAuth, WELCOME_INTRO_STORAGE_KEY } from '../src/context/AuthContext';
 import AuthStack from '../src/navigators/stacks/AuthStack';
+import OnboardingStack from '../src/navigators/stacks/OnboardingStack';
 import WelcomeIntro from '../src/screens/WelcomeIntro';
 import { splitGraphemes } from '../src/utils/graphemes';
 import { fitArtScale, resolveSwipe } from '../src/utils/welcomeIntro';
@@ -18,6 +19,8 @@ const mockMarkSeen = jest.fn(() => Promise.resolve());
 const mockSetLanguage = jest.fn(() => Promise.resolve());
 let mockHasSeen = false;
 let mockLanguage = 'en';
+let mockHasSelectedLanguage = false;
+let mockQuestionnaireDone = false;
 
 jest.mock('react-native-safe-area-context', () => {
     const actual = jest.requireActual('react-native-safe-area-context');
@@ -28,7 +31,7 @@ jest.mock('../src/context/LanguageContext', () => ({
     useLanguage: () => ({
         language: mockLanguage,
         setLanguage: mockSetLanguage,
-        hasSelectedLanguage: false,
+        hasSelectedLanguage: mockHasSelectedLanguage,
         isLanguageReady: true,
     }),
 }));
@@ -58,6 +61,19 @@ jest.mock('../src/screens/Landing', () => {
     return () => <MockText>LANDING_SCREEN</MockText>;
 });
 jest.mock('../src/screens/LoginwithPhone', () => () => null);
+jest.mock('../src/screens/ChatWithVivaAI', () => {
+    const { Text: MockText } = require('react-native');
+    return () => <MockText>ONBOARDING_CHAT</MockText>;
+});
+jest.mock('../src/screens/LanguageSelection', () => {
+    const { Text: MockText } = require('react-native');
+    return () => <MockText>LANGUAGE_SELECTION</MockText>;
+});
+jest.mock('../src/screens/Subscription', () => () => null);
+jest.mock('../src/screens/ReferralCode', () => {
+    const { Text: MockText } = require('react-native');
+    return () => <MockText>REFERRAL_CODE</MockText>;
+});
 
 // GestureDetector needs Reanimated's native event hook. The stub keeps hold of the real
 // gesture object, so the swipe tests below can drive the screen's actual handlers.
@@ -101,9 +117,12 @@ beforeEach(() => {
     jest.clearAllMocks();
     mockHasSeen = false;
     mockLanguage = 'en';
+    mockHasSelectedLanguage = false;
+    mockQuestionnaireDone = false;
     (useAuth as jest.Mock).mockImplementation(() => ({
         hasSeenWelcomeIntro: mockHasSeen,
         markWelcomeIntroSeen: mockMarkSeen,
+        onboardingStatus: { is_questionnaire_completed: mockQuestionnaireDone },
     }));
 });
 
@@ -139,13 +158,13 @@ describe('the WelcomeIntro screen', () => {
         expect(track).toHaveBeenCalledWith('welcome_intro_skipped', { slide_number: 1 });
     });
 
-    it('saves the flag and only then replaces itself with Landing', async () => {
+    it('saves the flag and only then opens the onboarding questions', async () => {
         const navigation = renderIntro();
         fireEvent.press(screen.getByText(en.welcomeIntro.skip));
 
         fireEvent.press(screen.getByLabelText(en.welcomeIntro.begin));
 
-        await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('Landing'));
+        await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('ChatWithVivaAI'));
         expect(mockMarkSeen).toHaveBeenCalledTimes(1);
         expect(mockMarkSeen.mock.invocationCallOrder[0]).toBeLessThan(
             navigation.replace.mock.invocationCallOrder[0],
@@ -272,25 +291,47 @@ describe('the WelcomeIntro screen', () => {
     });
 });
 
-describe('the AuthStack entry point', () => {
-    const renderStack = () =>
+// BUG-003: the slides open onboarding (after login), in place of the chat's intro message.
+describe('where the intro shows', () => {
+    const renderStack = (Stack: React.ComponentType) =>
         render(
             <NavigationContainer>
-                <AuthStack />
+                <Stack />
             </NavigationContainer>,
         );
 
-    it('opens on the intro for a device that has not seen it', () => {
-        renderStack();
-        expect(screen.queryByText('LANDING_SCREEN')).toBeNull();
-        expect(screen.getByText(en.welcomeIntro.skip)).toBeTruthy();
-    });
-
-    it('opens on Landing once the device has seen it', () => {
-        mockHasSeen = true;
-        renderStack();
+    it('no longer stands before login', () => {
+        renderStack(AuthStack);
         expect(screen.getByText('LANDING_SCREEN')).toBeTruthy();
         expect(screen.queryByText(en.welcomeIntro.skip)).toBeNull();
+    });
+
+    it('opens onboarding for a device that has not seen it', () => {
+        mockHasSelectedLanguage = true;
+        renderStack(OnboardingStack);
+        expect(screen.getByText(en.welcomeIntro.skip)).toBeTruthy();
+        expect(screen.queryByText('ONBOARDING_CHAT')).toBeNull();
+    });
+
+    it('comes after the language choice, not before it', () => {
+        renderStack(OnboardingStack);
+        expect(screen.getByText('LANGUAGE_SELECTION')).toBeTruthy();
+        expect(screen.queryByText(en.welcomeIntro.skip)).toBeNull();
+    });
+
+    it('goes straight to the questions once the device has seen it', () => {
+        mockHasSeen = true;
+        mockHasSelectedLanguage = true;
+        renderStack(OnboardingStack);
+        expect(screen.getByText('ONBOARDING_CHAT')).toBeTruthy();
+        expect(screen.queryByText(en.welcomeIntro.skip)).toBeNull();
+    });
+
+    it('is not shown again once the questionnaire is done', () => {
+        mockHasSelectedLanguage = true;
+        mockQuestionnaireDone = true;
+        renderStack(OnboardingStack);
+        expect(screen.getByText('REFERRAL_CODE')).toBeTruthy();
     });
 });
 
@@ -342,19 +383,19 @@ describe('the seen flag in AuthProvider', () => {
         expect(screen.getByText('seen:true')).toBeTruthy();
     });
 
-    it('marks an already logged-in user as seen, so they skip it after a later sign-out', async () => {
+    it('does not mark a new user as seen just for logging in, so onboarding still shows it', async () => {
         seedStorage({ userToken: 'header.e30.signature' });
         await renderProvider();
-        expect(screen.getByText('seen:true')).toBeTruthy();
-        expect(AsyncStorage.setItem).toHaveBeenCalledWith(WELCOME_INTRO_STORAGE_KEY, 'true');
+        expect(screen.getByText('seen:false')).toBeTruthy();
+        expect(AsyncStorage.setItem).not.toHaveBeenCalledWith(WELCOME_INTRO_STORAGE_KEY, 'true');
     });
 
-    it('goes to Landing rather than blocking login when the flag cannot be read', async () => {
+    it('shows the (skippable) slides when the flag cannot be read', async () => {
         (AsyncStorage.getItem as jest.Mock).mockImplementation((key: string) =>
             key === WELCOME_INTRO_STORAGE_KEY ? Promise.reject(new Error('storage down')) : Promise.resolve(null),
         );
         await renderProvider();
-        expect(screen.getByText('seen:true')).toBeTruthy();
+        expect(screen.getByText('seen:false')).toBeTruthy();
     });
 
     it('keeps the flag through sign-out', async () => {

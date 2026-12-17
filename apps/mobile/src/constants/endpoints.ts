@@ -23,7 +23,10 @@ export const CHAT_SESSION_URL = (
   }
   // SSE streams bypass the axios interceptor, so append the active language
   // here to localize the streamed onboarding/guided-chat questions.
-  return `${BASE_API_URL}${API_VERSION_URL}/chat-session/${flowSlug}?token=${token}&flowType=${flowType}&lang=${i18n.language}`;
+  // BUG-003: onboarding is preceded by the intro slides, so the server starts at the
+  // first question instead of the intro message (which says the same as the slides).
+  const skipIntro = flowType === "ONBOARDING" ? "&skipIntro=1" : "";
+  return `${BASE_API_URL}${API_VERSION_URL}/chat-session/${flowSlug}?token=${token}&flowType=${flowType}&lang=${i18n.language}${skipIntro}`;
 };
 
 // Auth endpoints

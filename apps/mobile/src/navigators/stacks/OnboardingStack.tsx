@@ -13,18 +13,25 @@ import Services from "../../screens/Subscription";
 // The legacy hardcoded-plan screen is replaced by the server-driven catalog.
 import SubscriptionDetails from "../../screens/Subscription";
 import ReferralCode from "../../screens/ReferralCode";
+import WelcomeIntro from "../../screens/WelcomeIntro";
 
 const Stack = createNativeStackNavigator();
 
 const OnboardingStack = () => {
     const { t } = useTranslation();
-    const { onboardingStatus } = useAuth();
+    const { onboardingStatus, hasSeenWelcomeIntro } = useAuth();
     const { hasSelectedLanguage, isLanguageReady } = useLanguage();
 
     // Re-entry point for someone who killed the app mid-onboarding. Points at the
     // referral step rather than the plan catalog for the same reason the questionnaire
     // now redirects there — otherwise she would never be offered the code at all.
-    const onboardingInitialRoute = onboardingStatus.is_questionnaire_completed ? "ReferralCode" : "ChatWithVivaAI";
+    // BUG-003: the intro slides come right before the first onboarding question, in place
+    // of the chat's intro message; "Let's begin" on the last slide opens the questionnaire.
+    const onboardingInitialRoute = onboardingStatus.is_questionnaire_completed
+        ? "ReferralCode"
+        : hasSeenWelcomeIntro
+          ? "ChatWithVivaAI"
+          : "WelcomeIntro";
 
     // Wait for the saved-language read so we don't flash the wrong first screen.
     if (!isLanguageReady) {
@@ -57,6 +64,12 @@ const OnboardingStack = () => {
                 name="LanguageSelection"
                 component={LanguageSelection}
                 initialParams={{ mode: "gate", next: onboardingInitialRoute }}
+            />
+
+            <Stack.Screen
+                options={{ headerShown: false }}
+                name="WelcomeIntro"
+                component={WelcomeIntro}
             />
 
             <Stack.Screen

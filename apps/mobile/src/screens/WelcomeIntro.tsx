@@ -49,7 +49,10 @@ const FOOTER_TOP = 20;
 const BUTTON_SIZE = 64;
 const FOOTER_MIN_BOTTOM = 16;
 
-/** Shown on every launch of a new install until "Let's begin" is tapped. */
+/**
+ * The intro slides, shown once per install at the start of onboarding (BUG-003), in place
+ * of the onboarding chat's intro message. "Let's begin" opens the first question.
+ */
 const WelcomeIntro = ({ navigation }: { navigation: { replace: (route: string) => void } }) => {
     const { t } = useTranslation();
     const { markWelcomeIntroSeen } = useAuth();
@@ -168,7 +171,7 @@ const WelcomeIntro = ({ navigation }: { navigation: { replace: (route: string) =
         leaving.current = true;
         track(AnalyticsEvent.WELCOME_INTRO_COMPLETED);
         await markWelcomeIntroSeen();
-        navigation.replace('Landing');
+        navigation.replace('ChatWithVivaAI');
     };
 
     const currentLanguage = SUPPORTED_LANGUAGES.findIndex(item => item.code === language);

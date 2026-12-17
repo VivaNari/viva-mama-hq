@@ -176,10 +176,10 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
       recordError(e, 'AuthContext.checkTokenAndOnboarding');
     }
 
-    // Read while isLoading still holds the navigator back, so Landing can't flash
-    // ahead of the intro. A failed read counts as seen: the intro must never stand
-    // between someone and login.
-    let introSeen = true;
+    // Read while isLoading still holds the navigator back, so onboarding can't flash
+    // ahead of the intro. A failed read counts as not seen: the slides open onboarding
+    // (BUG-003) and can be skipped, and without them she would get no welcome at all.
+    let introSeen = false;
     try {
       introSeen = (await AsyncStorage.getItem(WELCOME_INTRO_STORAGE_KEY)) === 'true';
     } catch (e) {
@@ -201,14 +201,8 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
     }
   };
 
-  // Anyone with a session is past the intro. This covers users who were already logged
-  // in when the intro shipped, and anyone logging in on a device that skipped it, so
-  // none of them meets it after a later sign-out.
-  useEffect(() => {
-    if (userToken && !hasSeenWelcomeIntro) {
-      markWelcomeIntroSeen();
-    }
-  }, [userToken, hasSeenWelcomeIntro]);
+  // BUG-003: no longer marked seen on login. The slides now open onboarding, after login,
+  // so a new user must still meet them; someone already onboarded never enters that stack.
 
   /**
    * Attach the user to Analytics/Crashlytics and log the sign-in.
