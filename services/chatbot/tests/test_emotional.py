@@ -410,3 +410,54 @@ class SupportLineByHour(unittest.TestCase):
                 self.assertLess(line.find("14416"), line.find("VivaMama"))
                 self.assertIn("₹99", line)
         self.assertIn("talk to someone now, call Tele-MANAS", support_line("en", None, self._at(2)))
+
+
+class Bug006LowMood(unittest.TestCase):
+    """BUG-006: common ways of saying it are heard, and the caring reply stays short."""
+
+    def test_everyday_phrases_are_heard(self):
+        from app.chains.emotional import is_emotional_distress
+
+        for t in ("my mood is bad", "Mood is very low these days", "I am in a bad mood",
+                  "aaj mood kharab hai", "mood off hai yaar", "mera dil nahi lagta",
+                  "मेरा मूड खराब है", "दिल नहीं लगता"):
+            with self.subTest(text=t):
+                self.assertTrue(is_emotional_distress(t))
+
+    def test_ordinary_mood_words_are_not(self):
+        from app.chains.emotional import is_emotional_distress
+
+        for t in ("my mood is good today", "what is a mood stabiliser?", "food for good mood"):
+            with self.subTest(text=t):
+                self.assertFalse(is_emotional_distress(t))
+
+    def test_long_list_reply_becomes_short_with_questions_last(self):
+        from app.chains.emotional import shape_emotional_reply
+
+        long = (
+            "I'm so sorry you're feeling this way, Sumi. Thank you for telling me.\n\n"
+            "**Things that may help:**\n"
+            "- Rest when the baby sleeps.\n- Eat small meals.\n- Go for a short walk.\n"
+            "- Talk to your partner.\n\n"
+            "Many new mothers feel like this. It is not your fault. You are doing your best. "
+            "It can get better with support.\n\n"
+            "How long have you been feeling low? What has been happening recently?"
+        )
+        out = shape_emotional_reply(long)
+        self.assertNotIn("- ", out)
+        self.assertNotIn("**", out)
+        body, questions = out.rsplit("\n\n", 1)
+        self.assertEqual(questions, "How long have you been feeling low? What has been happening recently?")
+        self.assertLessEqual(body.count(".") + questions.count("?"), 5)
+        self.assertTrue(body.startswith("I'm so sorry you're feeling this way, Sumi."))
+
+    def test_hindi_reply(self):
+        from app.chains.emotional import shape_emotional_reply
+
+        out = shape_emotional_reply("मुझे दुख है। आप अकेली नहीं हैं। आप कब से ऐसा महसूस कर रही हैं?")
+        self.assertEqual(out, "मुझे दुख है। आप अकेली नहीं हैं।\n\nआप कब से ऐसा महसूस कर रही हैं?")
+
+    def test_only_a_list_keeps_its_points(self):
+        from app.chains.emotional import shape_emotional_reply
+
+        self.assertEqual(shape_emotional_reply("- Rest well.\n- Eat well."), "Rest well. Eat well.")

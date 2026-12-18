@@ -38,13 +38,19 @@ _DISTRESS = re.compile(
     r"\bI\s+(?:think|feel)\s+I\s+(?:have|might have|am in)\s+(?:post-?partum\s+|pregnancy\s+)?depression\b|"
     r"\bno\s?one\s+(?:understands|helps|cares about)\s+me\b|\bnobody\s+(?:understands|helps|cares)\b|"
     r"\bI\s+(?:have|get|am having)\s+(?:panic|anxiety)\s+attacks?\b|"
+    # BUG-006: "my mood is bad", "mood off", "in a bad mood".
+    r"\bmood\s+(?:is\s+|has been\s+|was\s+|been\s+)?(?:so\s+|very\s+|really\s+|always\s+)?"
+    r"(?:bad|low|off|down|terrible|awful|not good|not okay|not ok)\b|\bbad mood\b|\bmood swings?\b|"
     # Hindi (Devanagari)
     r"रोना आ|रोती रहती|रो रही हूँ|रो रही हूं|रोने का मन|उदास|अकेलापन|अकेली महसूस|"
     r"मन नहीं लगता|मन नहीं लग रहा|घबराहट|बेचैनी हो|टेंशन|तनाव|डिप्रेशन|चिड़चिड़|निराश|"
     r"कोई नहीं समझता|कोई मेरी नहीं|बहुत परेशान हूँ|बहुत परेशान हूं|"
+    r"मूड (?:बहुत )?(?:खराब|ख़राब|ऑफ|ठीक नहीं|अच्छा नहीं)|दिल नहीं लगता|दिल नहीं लग रहा|"
     # Hinglish
     r"\b(?:rona aa|roti rehti|ro rahi hu|udaas|udas|akelapan|akeli feel|man nahi lag|"
-    r"ghabrahat|tension ho|stress ho|depression (?:me|mein|hai|ho)|chidchid|nirash|koi nahi samajhta)",
+    r"ghabrahat|tension ho|stress ho|depression (?:me|mein|hai|ho)|chidchid|nirash|koi nahi samajhta|"
+    r"mood (?:bahut |bohot |bht )?(?:kharab|khrab|off|theek nahi|thik nahi|acha nahi|accha nahi)|"
+    r"dil nahi lag)",
     re.I,
 )
 
@@ -116,6 +122,37 @@ def drop_questions(text: str) -> str:
         kept_lines.append("".join(kept).strip() if parts else line)
     out = re.sub(r"\n{3,}", "\n\n", "\n".join(kept_lines)).strip()
     return out or text
+
+
+_LIST_LINE = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s+")
+_HEADING_LINE = re.compile(r"^\s*(?:#+\s+.*|\*\*[^*]+\*\*:?)\s*$")
+
+
+def shape_emotional_reply(text: str, max_sentences: int = 5, max_questions: int = 2) -> str:
+    """
+    Keep a caring reply short, with her questions last (BUG-006).
+
+    The model sometimes still answered "I feel low" with headings and a list of tips, and
+    the questions inviting her to talk were lost in it. Headings and list lines go
+    (unless the reply is nothing but a list), bold marks go, at most `max_sentences`
+    sentences stay, and up to `max_questions` questions close the reply on their own line.
+    """
+    lines = [ln for ln in (text or "").split("\n") if not _HEADING_LINE.match(ln)]
+    prose = [ln for ln in lines if ln.strip() and not _LIST_LINE.match(ln)]
+    if not prose:
+        prose = [_LIST_LINE.sub("", ln) for ln in lines if ln.strip()]
+    flat = " ".join(ln.strip() for ln in prose).replace("**", "")
+    sentences = [s.strip() for s in _SENTENCE.findall(flat) if s.strip()]
+    if not sentences:
+        return text
+    is_q = [s.rstrip(" \"')]").endswith("?") for s in sentences]
+    questions = [s for s, q in zip(sentences, is_q) if q][:max_questions]
+    statements = [s for s, q in zip(sentences, is_q) if not q]
+    statements = statements[: max(1, max_sentences - len(questions))]
+    out = " ".join(statements)
+    if questions:
+        out = (out + "\n\n" if out else "") + " ".join(questions)
+    return out.strip() or text
 
 
 # Profile sentences about her body that must not surface in an emotional reply

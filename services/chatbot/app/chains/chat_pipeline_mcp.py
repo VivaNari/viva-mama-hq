@@ -69,6 +69,7 @@ from app.chains.emotional import (
     drop_direct_psych_referral,
     drop_expert_lines,
     emotional_mode,
+    shape_emotional_reply,
     is_services_question,
     mentions_counsellor,
     SERVICES_NOTE,
@@ -2807,6 +2808,10 @@ async def chat_once(
         # The only referral here is the VivaMama counsellor, added below; a named
         # psychologist or psychiatrist would also bring a booking button.
         draft_answer = drop_expert_lines(draft_answer, user_context.experts)
+        if llm_ok and not clinical and scan_for_red_flags(safe_text)[0] == "NONE":
+            # BUG-006: short and warm, her questions last, not lost in a list of tips.
+            # Never when she also reported a symptom: that advice is not cut.
+            draft_answer = shape_emotional_reply(draft_answer)
     elif not expert_mode:
         # A mental-health answer still goes to the counsellor first, not straight to
         # a directory psychologist or psychiatrist (review row 9, guardrail 9).
