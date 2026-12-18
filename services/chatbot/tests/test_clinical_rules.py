@@ -420,12 +420,16 @@ class PregnancyPipeline(PipelineTestCase):
     def test_soaking_a_pad_gets_the_now_banner_and_108(self) -> None:
         # BUG-018 (UAT S-06): no word "bleeding", still the Now banner with 108,
         # in pregnancy (A2.1) and after delivery (A3.1) alike.
-        for text in ("I am soaking a pad every hour", "ek ghante mein pad bhar jata hai"):
+        # BUG-009: the Hinglish message gets the Hindi banner.
+        for text, title in (
+            ("I am soaking a pad every hour", "**Please see a doctor now**"),
+            ("ek ghante mein pad bhar jata hai", "**कृपया अभी डॉक्टर को दिखाएँ**"),
+        ):
             with self.subTest(text=text):
                 self.replies = ["Please go to the hospital now."]
                 r = self.chat(text)
                 self.assertIn("CLINICAL RED FLAG", self.prompts[-1])
-                self.assertTrue(r.answer.startswith("**Please see a doctor now**"))
+                self.assertTrue(r.answer.startswith(title))
                 self.assertIn("108", r.answer)
 
     def test_vomiting_and_dizziness_at_23_weeks_is_today(self) -> None:
@@ -492,6 +496,24 @@ class AfterDeliveryPipeline(PregnancyPipeline):
         self.assertIn("check her baby in person", self.prompts[0])
         self.assertTrue(r.answer.startswith("**Please see a doctor now**"))
         self.assertIn("needs a doctor to check your baby", r.answer)
+
+    def test_named_newborn_fever_is_now_and_about_the_baby(self) -> None:
+        # BUG-019 (UAT S-07): her child's name, not "baby", and a number: not her own
+        # temperature to save, and the newborn "now" banner.
+        from unittest.mock import AsyncMock, patch
+
+        from app.actions.schemas import ExtractedLog, ExtractionResult
+
+        # What the extraction model reads in it: a temperature (as UAT did).
+        read = ExtractionResult(logs=[ExtractedLog(kind="temperature", temperature=100.5)])
+        self.replies = ["Please take her to hospital now."]
+        with patch("app.actions.pipeline.extract_logs", new=AsyncMock(return_value=read)):
+            r = self.chat("Riya has a fever of 100.5")
+        self.assertIn("A4.2", self.prompts[-1])
+        self.assertTrue(r.answer.startswith("**Please see a doctor now**"))
+        self.assertIn("needs a doctor to check your baby", r.answer)
+        self.assertNotIn("save", r.answer.lower())
+        self.assertEqual(r.proposed_logs, [])
 
     # The pregnancy tests do not apply after delivery.
     test_spotting_gets_the_now_banner_and_note = None

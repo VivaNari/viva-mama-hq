@@ -501,3 +501,42 @@ class TestTypedHaemoglobin(unittest.TestCase):
         self.assertIn("see a doctor today", self.turn(7.5, self.POSTPARTUM).banner)
         self.assertIn("after 2 months", self.turn(9.0, self.POSTPARTUM).reply)
 
+
+
+class TestChildReadings(unittest.TestCase):
+    """BUG-019 (UAT S-07): her child's reading is not offered as hers."""
+
+    PROFILE = (
+        "You are assisting Meera, who is in postpartum week 4 (3 weeks and 1 days since delivery). "
+        "Her baby: Riya (girl), 3 weeks old, exclusively breastfed."
+    )
+
+    def setUp(self) -> None:
+        self.memory = RedisSessionMemory(window_size=4)
+        self.memory._is_fallback = True
+        self.memory._r = _InProcessStore(window_size=4)
+
+    def turn(self, text: str, *logs: ExtractedLog):
+        async def loader():
+            return self.PROFILE
+
+        with patch("app.actions.pipeline.extract_logs", new=AsyncMock(return_value=result(*logs))):
+            return run(run_log_actions(text, "s1", self.memory, "test", profile_loader=loader))
+
+    def test_named_child_fever_is_left_to_the_answer(self) -> None:
+        out = self.turn("Riya has a fever of 100.5", ExtractedLog(kind="temperature", temperature=100.5))
+        self.assertFalse(out.handled_fully)
+        self.assertEqual(out.proposals, [])
+        self.assertEqual(out.banner, "")
+
+    def test_baby_fever_is_left_to_the_answer(self) -> None:
+        out = self.turn("baby ko 101 bukhar hai", ExtractedLog(kind="temperature", temperature=101))
+        self.assertEqual(out.proposals, [])
+
+    def test_her_own_fever_is_still_offered(self) -> None:
+        out = self.turn("I have a fever of 100.5", ExtractedLog(kind="temperature", temperature=100.5))
+        self.assertTrue(out.proposals)
+
+    def test_pumping_for_the_baby_is_still_hers(self) -> None:
+        out = self.turn("pumped 15 min for the baby", ExtractedLog(kind="pumping", minutes=15))
+        self.assertTrue(out.proposals)

@@ -397,8 +397,10 @@ def _places(lang: str, care: Optional[Tuple[Optional[str], Optional[str]]]) -> D
 
 
 def banner_language(user_text: str) -> str:
-    """'hi' when she wrote in Devanagari, else 'en' (Hinglish reads the English banner)."""
-    return "hi" if any("ऀ" <= ch <= "ॿ" for ch in user_text or "") else "en"
+    """'hi' when she wrote Hindi, in Devanagari or Hinglish, else 'en' (BUG-009)."""
+    from app.language import template_language
+
+    return template_language(user_text)
 
 
 def _names(matches: List[str], lang: str) -> str:

@@ -94,7 +94,10 @@ _WHAT = {
 
 
 def _lang(text: str) -> str:
-    return "hi" if is_devanagari(text) else "en"
+    # BUG-009: Hinglish gets the Hindi text, like her answer, not the English one.
+    from app.language import template_language
+
+    return template_language(text)
 
 
 def propose_reply(text: str, reminders_only: bool = False) -> str:

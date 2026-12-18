@@ -116,6 +116,7 @@ from app.escalation.clinical_rules import (
     overall_level,
     reminder_note,
 )
+from app.language import HINGLISH_WORDS, is_hinglish, template_language
 from app.escalation.policy import (
     MENTAL_HEALTH_FLAGS,
     SAFETY_AT_HOME,
@@ -1249,7 +1250,7 @@ def format_directory_answer(experts: List[Dict[str, Any]], user_text: str) -> st
         if isinstance(years, (int, float)) and years > 0:
             line += f" — {int(years)} years of experience"
         lines.append(line)
-    if _contains_devanagari(user_text):
+    if template_language(user_text) == "hi":
         head = "VivaMama पर ये एक्सपर्ट्स उपलब्ध हैं: 💖"
         tail = "बुक करने के लिए ऐप में **Experts** सेक्शन खोलें, नाम पर टैप करें और **Book** चुनें।"
     else:
@@ -1266,6 +1267,15 @@ NO_CONTEXT_FALLBACK = (
     "For personalised guidance on your perinatal wellness journey, please reach out to our "
     "VivaMama medical experts through the **Experts** section in the app."
 )
+NO_CONTEXT_FALLBACK_HI = (
+    "माफ़ कीजिए, अभी मेरे पास इस बारे में खास जानकारी नहीं है। अपनी सेहत से जुड़ी व्यक्तिगत "
+    "सलाह के लिए, कृपया ऐप के **Experts** सेक्शन में VivaMama के मेडिकल एक्सपर्ट्स से संपर्क करें।"
+)
+
+
+def no_context_fallback(user_text: str) -> str:
+    """The fallback in her language (BUG-009)."""
+    return NO_CONTEXT_FALLBACK_HI if template_language(user_text) == "hi" else NO_CONTEXT_FALLBACK
 
 
 def check_context_grounding(
@@ -1515,21 +1525,12 @@ def _contains_devanagari(text: str) -> bool:
     return any("ऀ" <= ch <= "ॿ" for ch in text)
 
 
-# Roman-script Hindi function words; everyday English words ("me", "main", "to") are left out.
-_HINGLISH_WORDS = frozenset(
-    """
-    hai hain ho hota hoti hote hua hui kya kyu kyun kyon kaise kaisa kaisi kab kitna kitni
-    kitne kaun kaunsa konsa kahan mein mai mujhe mujhko mera meri mere ka ki ke ko se par pe aur
-    nahi nahin karna karne karni karein kare karu karoon karta karti chahiye sakti sakte
-    sakta raha rahi rahe wala wali wale baad pehle jab toh bhi apne apna apni kuch liye lie
-    abhi agar lekin hum humein haan ji bahut accha theek
-    """.split()
-)
-_ROMAN_WORD = re.compile(r"[a-z]+")
+# Roman-script Hindi function words: shared with the fixed texts (app.language).
+_HINGLISH_WORDS = HINGLISH_WORDS
 
 
 def _is_hinglish(text: str) -> bool:
-    return any(w in _HINGLISH_WORDS for w in _ROMAN_WORD.findall((text or "").lower()))
+    return is_hinglish(text)
 
 
 def build_script_directive(user_query: str) -> str:
@@ -2320,7 +2321,7 @@ async def chat_once(
         logger.warning(f"[{request_id}] Expert request but expert directory is empty")
         canned = (
             EXPERT_DIRECTORY_UNAVAILABLE_HI
-            if _contains_devanagari(safe_text)
+            if template_language(safe_text) == "hi"
             else EXPERT_DIRECTORY_UNAVAILABLE
         )
         await loop.run_in_executor(None, memory.append, session_id, "user", safe_text)
@@ -2515,7 +2516,7 @@ async def chat_once(
                 if in_level != "NONE"
                 else ""
             )
-            fallback_answer = (banner + "\n\n" if banner else "") + NO_CONTEXT_FALLBACK
+            fallback_answer = (banner + "\n\n" if banner else "") + no_context_fallback(safe_text)
 
             await loop.run_in_executor(None, memory.append, session_id, "user", safe_text)
             await loop.run_in_executor(
@@ -2710,7 +2711,7 @@ async def chat_once(
             logger.warning(
                 f"[{request_id}] Empty LLM response (likely a safety block) — using fallback."
             )
-            draft_answer = NO_CONTEXT_FALLBACK
+            draft_answer = no_context_fallback(safe_text)
 
         logger.info(
             f"[{request_id}] LLM response generated in {timings['llm']:.0f}ms "
@@ -2913,7 +2914,7 @@ async def chat_once(
         draft_answer = (
             format_directory_answer(user_context.experts, safe_text)
             if expert_mode and user_context.experts
-            else NO_CONTEXT_FALLBACK
+            else no_context_fallback(safe_text)
         )
 
     # A dangerous value she just reported ("bp 165/112, is that bad?") warns even when

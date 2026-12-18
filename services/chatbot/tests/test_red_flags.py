@@ -199,7 +199,9 @@ class Scan(unittest.TestCase):
 class Banners(unittest.TestCase):
     def test_language_follows_her_script(self):
         self.assertEqual(banner_language("मुझे बुखार है"), "hi")
-        self.assertEqual(banner_language("baby ko bukhar hai"), "en")
+        # BUG-009: Hinglish gets the Hindi banner, like her answer.
+        self.assertEqual(banner_language("baby ko bukhar hai"), "hi")
+        self.assertEqual(banner_language("my baby has a fever"), "en")
         self.assertEqual(banner_language(""), "en")
 
     def test_self_harm_gets_the_support_banner(self):

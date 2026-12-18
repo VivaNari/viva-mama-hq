@@ -17,18 +17,26 @@ with it. If the gap is still not filled she is not asked again.
 from __future__ import annotations
 
 import asyncio
+import re
 import logging
 from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable, Dict, List, Optional
 
 from app.actions import replies
+from app.language import template_language
 from app.actions.extractor import extract_logs
 from app.actions.fallback import fallback_extract
 from app.actions.prefilter import may_contain_log
 from app.actions.schemas import to_proposals
 from app.attachments import test_readings as tr
 from app.attachments.critical_values import glucose_level
-from app.escalation.clinical_rules import care_from_profile_text
+from app.escalation.clinical_rules import (
+    FIRST_PERSON,
+    care_from_profile_text,
+    children_from_profile_text,
+    message_about_child,
+    stage_from_profile_text,
+)
 from app.escalation.policy import format_escalation_banner
 from app.guardrails.input_guard import check_prompt_injection
 from app.memory.redis_memory import RedisSessionMemory
@@ -168,6 +176,28 @@ def danger_banner(proposals: List[Dict[str, Any]], who: Optional[tr.Who] = None)
     return _banner(assess_logs(proposals, who))
 
 
+_HERS_EVEN_ABOUT_BABY = frozenset({"kicks", "fetal_heart_rate", "pumping"})
+
+
+# Her own: "my bp", "mera sugar". Without a baby word such a message is not read as her child's.
+_HER_OWN = re.compile(r"\bmy\b|\bmera\b|\bmeri\b|\bmere\b|मेरा|मेरी|मेरे", re.IGNORECASE)
+
+
+def _may_be_about_child(text: str) -> bool:
+    """Cheap check before her profile is read: a baby word, or no "I" / "my" (a name)."""
+    text = text or ""
+    if message_about_child(text, [], None):
+        return True
+    return not FIRST_PERSON.search(text) and not _HER_OWN.search(text)
+
+
+def _about_her_child(text: str, profile_text: str) -> bool:
+    """The message is about her child (named, "baby", "beta") and not also about herself."""
+    stage, _week = stage_from_profile_text(profile_text)
+    children = children_from_profile_text(profile_text)
+    return message_about_child(text, children, stage) and not FIRST_PERSON.search(text or "")
+
+
 async def run_log_actions(
     user_text: str,
     session_id: str,
@@ -190,6 +220,17 @@ async def run_log_actions(
     if is_injection:
         return LogActionOutcome()
 
+    profile_text: Optional[str] = None
+
+    async def load_profile() -> str:
+        nonlocal profile_text
+        if profile_text is None:
+            try:
+                profile_text = (await profile_loader()) if profile_loader else ""
+            except Exception:  # noqa: BLE001 - only sharpens the check and the banner
+                profile_text = ""
+        return profile_text
+
     # A reply to "fasting or after a meal?" is read together with the message
     # that prompted the question.
     text = f"{pending}\n{user_text}" if pending else user_text
@@ -208,6 +249,23 @@ async def run_log_actions(
         await clear_pending()
         return LogActionOutcome()
 
+    # BUG-019 (UAT S-07): "Riya has a fever of 100.5" is her child's reading, not hers.
+    # Offered as her temperature, it also put her own "today" banner on a newborn's
+    # fever. Her child's logs are not kept from chat, so her child's readings are left
+    # to the normal answer (child rules: a newborn's fever is "now"). Kicks, the baby's
+    # heartbeat in pregnancy and pumping stay: they are her own logs.
+    if (
+        any(log.kind not in _HERS_EVEN_ABOUT_BABY for log in result.logs)
+        and _may_be_about_child(user_text)
+        and _about_her_child(user_text, await load_profile())
+    ):
+        result = result.model_copy(
+            update={"logs": [log for log in result.logs if log.kind in _HERS_EVEN_ABOUT_BABY]}
+        )
+        if not result.logs and not result.reminders:
+            await clear_pending()
+            return LogActionOutcome()
+
     proposals = to_proposals(result)
     # Reminders are about the future; "yesterday" only ever closes logs.
     log_items = [p for p in proposals.logs if p["logType"] != "reminder"]
@@ -220,18 +278,8 @@ async def run_log_actions(
             return LogActionOutcome()
         return LogActionOutcome(reply=replies.past_day_reply(user_text), handled_fully=True)
 
-    lang = "hi" if replies.is_devanagari(user_text) else "en"
+    lang = template_language(user_text)  # BUG-009: Hinglish gets the Hindi text
     who = tr.Who()
-    profile_text: Optional[str] = None
-
-    async def load_profile() -> str:
-        nonlocal profile_text
-        if profile_text is None:
-            try:
-                profile_text = (await profile_loader()) if profile_loader else ""
-            except Exception:  # noqa: BLE001 - only sharpens the check and the banner
-                profile_text = ""
-        return profile_text
 
     if profile_loader and any(p["logType"] == "hb" for p in proposals.logs):
         # Stage unknown: the stricter cut-offs apply.
