@@ -1274,6 +1274,24 @@ NO_CONTEXT_FALLBACK_HI = (
 )
 
 
+# BUG-017: the model could not answer (most often a 429 from the shared Vertex quota).
+# The turn is refunded, so the message can say it was not counted.
+LLM_UNAVAILABLE = {
+    "en": (
+        "Sorry, I couldn't answer just now because I'm receiving a lot of questions. "
+        "Please send your message again in a minute. This question was not counted."
+    ),
+    "hi": (
+        "माफ़ कीजिए, अभी बहुत सारे सवाल आने की वजह से मैं जवाब नहीं दे पाई। "
+        "कृपया एक मिनट बाद अपना मैसेज फिर से भेजें। यह सवाल गिना नहीं गया है।"
+    ),
+}
+
+
+def llm_unavailable_message(user_text: str) -> str:
+    return LLM_UNAVAILABLE[template_language(user_text)]
+
+
 def no_context_fallback(user_text: str) -> str:
     """The fallback in her language (BUG-009)."""
     return NO_CONTEXT_FALLBACK_HI if template_language(user_text) == "hi" else NO_CONTEXT_FALLBACK
@@ -2682,6 +2700,7 @@ async def chat_once(
 
     llm_start = time.time()
     llm_ok = False
+    llm_failed = False
 
     try:
         # Get LLM from production client (has metrics, error handling, etc.)
@@ -2723,11 +2742,10 @@ async def chat_once(
         timings["llm"] = (time.time() - llm_start) * 1000
         logger.error(f"[{request_id}] LLM generation failed: {str(e)}", exc_info=True)
 
-        # Issue #11: Safe error message
-        draft_answer = (
-            "I apologize, but I'm having trouble generating a response right now. "
-            "Please try again in a moment. If the issue persists, please contact support."
-        )
+        # Issue #11 / BUG-017: a safe message in her language, and the turn is given
+        # back (a 429 from the shared Vertex quota is not her fault).
+        draft_answer = llm_unavailable_message(safe_text)
+        llm_failed = True
         service_level = ServiceLevel.MINIMAL
 
     # ---------------- Content cards (the model's pick) ----------------
@@ -3051,6 +3069,8 @@ async def chat_once(
         suggested_contents=suggested_contents,
         suggest_counsellor=suggest_counsellor,
         screening_result=screening_result,
+        # BUG-017: a turn the model could not answer does not cost her a question.
+        quota_refund=llm_failed,
     )
 
 
