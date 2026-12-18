@@ -9,3 +9,11 @@ describe('CHAT_SESSION_URL', () => {
         expect(CHAT_SESSION_URL('baby-onboarding-v1', 't', 'CHILD_ONBOARDING')).not.toContain('skipIntro');
     });
 });
+
+// BUG-001: a reconnect to a chat that already shows messages must not get the greeting again.
+describe('CHAT_SESSION_URL resume', () => {
+    it('asks for no greeting only when resuming', () => {
+        expect(CHAT_SESSION_URL('viva-ai', 't', 'CHATBOT', true)).toContain('&resume=1');
+        expect(CHAT_SESSION_URL('viva-ai', 't', 'CHATBOT')).not.toContain('resume');
+    });
+});

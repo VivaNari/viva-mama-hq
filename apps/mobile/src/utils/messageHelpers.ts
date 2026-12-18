@@ -37,6 +37,33 @@ export const isAiMessage = (message: IChatMessage): message is IAiMessage => {
 export const isSavedMessageId = (id: string | undefined | null): boolean =>
   typeof id === "string" && /^[0-9a-f]{24}$/i.test(id);
 
+/**
+ * The chatbot session and conversation to continue: from the newest AI message that
+ * carries each one. The greeting has neither, so after a reconnect (which shows the
+ * greeting again) the newest AI message alone would start a new, empty session and
+ * lose the mood check and the chat memory (BUG-001).
+ */
+export const latestChatbotIds = (
+  messages: IChatMessage[],
+): { sessionId?: string; conversationId?: string } => {
+  let sessionId: string | undefined;
+  let conversationId: string | undefined;
+  for (let i = messages.length - 1; i >= 0 && !(sessionId && conversationId); i--) {
+    const m = messages[i];
+    if (!isAiMessage(m)) continue;
+    if (!sessionId && m.sessionId) sessionId = m.sessionId;
+    if (!conversationId && m.conversationId) conversationId = m.conversationId;
+  }
+  return { sessionId, conversationId };
+};
+
+/**
+ * The greeting the server sends when the chat connects: not saved, so it has no session
+ * and no database id. A copy that arrives on a reconnect is dropped (BUG-001).
+ */
+export const isConnectGreeting = (message: { id?: string | null; sessionId?: string | null }): boolean =>
+  !message.sessionId && !isSavedMessageId(message.id);
+
 export const isChatbotMessage = (message: IChatMessage): boolean => {
   return message.type === "ai" && message.flowInstanceId === "chatbot";
 };

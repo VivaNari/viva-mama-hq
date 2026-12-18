@@ -182,6 +182,7 @@ class ChatFlowAIService extends BaseService<IFlowDefinition> {
         slug: string,
         flowType: FlowType,
         res: Response,
+        resume = false,
     ): Promise<void> => {
         try {
             console.log("slug", slug);
@@ -194,7 +195,7 @@ class ChatFlowAIService extends BaseService<IFlowDefinition> {
 
             console.log(`User ${userId} connected via SSE for flow: ${slug}, type: ${flowType}`);
             sseBus.register(userId, res);
-            this.processAIFlowConnection(userInstance, res);
+            this.processAIFlowConnection(userInstance, res, resume);
         } catch (error) {
             console.error("SSE connection error in AI service:", error);
             this.sendError(res, "Internal server error");
@@ -236,8 +237,19 @@ class ChatFlowAIService extends BaseService<IFlowDefinition> {
         }
     };
 
-    processAIFlowConnection = async (userInstance: IUser, res: Response): Promise<boolean> => {
-        await this.sendInitialGreeting(userInstance, res);
+    /**
+     * The greeting opens a new chat. A reconnect (`resume`) skips it: shown again mid-chat
+     * it looked like a reset, and as the newest AI message, with no session, it made the
+     * app start a new chatbot session, losing the mood check and the memory (BUG-001).
+     */
+    processAIFlowConnection = async (
+        userInstance: IUser,
+        res: Response,
+        resume = false,
+    ): Promise<boolean> => {
+        if (!resume) {
+            await this.sendInitialGreeting(userInstance, res);
+        }
         return true;
     };
 

@@ -12,6 +12,7 @@ import {
 } from "../types/chat.types";
 import { SSE_RECONNECT_DELAY_MS, MAX_SSE_RETRIES } from "../constants/chat";
 import { chatLogger } from "../utils/logger";
+import { isConnectGreeting } from "../utils/messageHelpers";
 import {
   AnalyticsEvent,
   latencyBucket,
@@ -59,6 +60,9 @@ export const useChatSession = ({
    * users abandon over but never report.
    */
   const connectedAtRef = useRef<number | null>(null);
+  // Read inside the SSE handler, which is not rebuilt on every new message.
+  const hasExistingMessagesRef = useRef(hasExistingMessages);
+  hasExistingMessagesRef.current = hasExistingMessages;
 
 
   const clearReconnectTimeout = useCallback(() => {
@@ -126,6 +130,13 @@ export const useChatSession = ({
         case MessageEventType.AI_MESSAGE:
           if (!data.id || !data.text) {
             chatLogger.warn("Received incomplete AI message", data);
+            return;
+          }
+
+          // BUG-001: an older server sends the greeting again on every reconnect.
+          // Showing it mid-chat looked like a reset, so a repeat is dropped.
+          if (hasExistingMessagesRef.current && isConnectGreeting(data)) {
+            chatLogger.debug("Ignoring repeated greeting on reconnect");
             return;
           }
 
@@ -205,7 +216,7 @@ export const useChatSession = ({
     // Chatbot only. Guided flows (onboarding + check-in) go through useGuidedFlow
     // against /chat/checkin/*, and this hook is passed a null flowType for them — so
     // the old CHECKIN branch here was unreachable and pointed at a retired endpoint.
-    const url = CHAT_SESSION_URL(flowSlug, userToken, flowType);
+    const url = CHAT_SESSION_URL(flowSlug, userToken, flowType, hasExistingMessages);
     const eventSource = new EventSource(url);
     eventSourceRef.current = eventSource;
 

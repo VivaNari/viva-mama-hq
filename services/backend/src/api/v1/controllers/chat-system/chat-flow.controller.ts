@@ -41,7 +41,7 @@ class ChatFlowController {
             const req = request as AuthenticatedRequest;
             const slug = req.params.slug as string;
             const userId = req.user._id;
-            const { flowType, lang, skipIntro } = req.query;
+            const { flowType, lang, skipIntro, resume } = req.query;
 
             if (!userId || !slug) {
                 return sendResponse({
@@ -60,6 +60,8 @@ class ChatFlowController {
                     slug,
                     flowType as FlowType,
                     response,
+                    // BUG-001: the app reconnecting to a chat it already shows.
+                    resume === "1",
                 );
                 return;
             }

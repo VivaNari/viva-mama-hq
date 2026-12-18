@@ -26,6 +26,7 @@ import {
   getSelectedValues,
   isTextInputMessage,
   isDateInputMessage,
+  latestChatbotIds,
 } from "../utils/messageHelpers";
 import { isGuidedFlowType } from "../utils/flowTypeResolver";
 import { chatLogger } from "../utils/logger";
@@ -246,11 +247,9 @@ export const useChatActions = ({
         dispatch({ type: "SET_INPUT_TEXT", payload: "" });
         dispatch({ type: "SET_LOADING", payload: true });
 
-        const lastAi = [...state.messages].reverse().find(m => m.type === "ai") as
-          | IAiMessage
-          | undefined;
-        const sessionId = lastAi?.sessionId || undefined;
-        const conversationId = lastAi?.conversationId || undefined;
+        // BUG-001: not just the newest AI message, which after a reconnect is the
+        // greeting (no ids): that started a new session and lost the mood check.
+        const { sessionId, conversationId } = latestChatbotIds(state.messages);
 
         const result = await sendChatbotAnswer({
           freeText: trimmedText,

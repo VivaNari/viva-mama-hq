@@ -16,6 +16,7 @@ export const CHAT_SESSION_URL = (
   flowSlug: string | null,
   token: string,
   flowType: string,
+  resume = false,
 ): string => {
   // Don't log tokens in production
   if (__DEV__) {
@@ -26,7 +27,9 @@ export const CHAT_SESSION_URL = (
   // BUG-003: onboarding is preceded by the intro slides, so the server starts at the
   // first question instead of the intro message (which says the same as the slides).
   const skipIntro = flowType === "ONBOARDING" ? "&skipIntro=1" : "";
-  return `${BASE_API_URL}${API_VERSION_URL}/chat-session/${flowSlug}?token=${token}&flowType=${flowType}&lang=${i18n.language}${skipIntro}`;
+  // BUG-001: a reconnect to a chat that already has messages must not get the greeting again.
+  const resumeFlag = resume ? "&resume=1" : "";
+  return `${BASE_API_URL}${API_VERSION_URL}/chat-session/${flowSlug}?token=${token}&flowType=${flowType}&lang=${i18n.language}${skipIntro}${resumeFlag}`;
 };
 
 // Auth endpoints
