@@ -15,6 +15,7 @@ jest.mock(require.resolve("../src/api/v1/controllers/chat-system/chat-flow.contr
     jest.fn().mockImplementation(() => ({
         getReply: () => {},
         getSpeechText: () => {},
+        getSpeech: () => {},
         handleSseConnection: (req: any, res: any) => res.status(200).json({ ok: true }),
         saveResponse: () => {},
     })),

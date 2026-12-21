@@ -1,4 +1,5 @@
 import mongoose, { Schema } from "mongoose";
+import { VOICE_PACES, VOICE_SPEAKERS } from "../../constants/voice";
 import {
     CARE_FACILITY_MAX_LENGTH,
     LIVING_CHILDREN_BOUNDS,
@@ -242,6 +243,17 @@ const userSchema = new Schema<IUser>(
             type: String,
             enum: Object.values(FlowLanguageEnum),
             default: FlowLanguageEnum.EN,
+        },
+        // Read-aloud voice (BUG-005). Null until she changes it: the defaults apply.
+        voice_preferences: {
+            type: new Schema(
+                {
+                    speaker: { type: String, enum: VOICE_SPEAKERS },
+                    pace: { type: String, enum: VOICE_PACES },
+                },
+                { _id: false },
+            ),
+            default: null,
         },
         current_weekdays: {
             weeks: {

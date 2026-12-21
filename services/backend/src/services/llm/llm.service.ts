@@ -105,6 +105,8 @@ const CHAT_TIMEOUT_MS = 150_000;
 
 /** Longer than the chatbot's 30 s limit on the same call, for the same reason. */
 const SPEECH_TEXT_TIMEOUT_MS = 35_000;
+/** A long reply is a few Sarvam requests made at once, each up to ~25 s. */
+const SPEECH_AUDIO_TIMEOUT_MS = 40_000;
 
 /** Longer than the chatbot's video attempt (120 s) plus its text fallback (45 s). */
 const CONTENT_DRAFT_TIMEOUT_MS = 180_000;
@@ -230,6 +232,46 @@ class LLMService {
             "Reply transliterated for speech",
         );
         return data.text;
+    };
+
+    /**
+     * MP3 of a reply (or a voice sample) in her natural voice, from the chatbot (BUG-005).
+     * Throws on failure; err.response.status 429 means her daily allowance is used up.
+     * Metadata only in logs: the text is what she was told about her health.
+     */
+    synthesizeSpeech = async (payload: {
+        text?: string;
+        sample?: boolean;
+        language: "hi-IN" | "en-IN";
+        voice: string;
+        pace: string;
+        userId: string;
+    }): Promise<{ audioBase64: string; mimeType: string; cached: boolean }> => {
+        const startedAt = Date.now();
+        const { data } = await this.axiosInstance.post(
+            "/v1/speech/synthesize",
+            {
+                text: payload.sample ? undefined : payload.text,
+                sample: Boolean(payload.sample),
+                language: payload.language,
+                voice: payload.voice,
+                pace: payload.pace,
+                user_id: payload.userId,
+            },
+            { timeout: SPEECH_AUDIO_TIMEOUT_MS },
+        );
+        log.info(
+            {
+                userId: payload.userId,
+                chars: payload.text?.length ?? 0,
+                sample: Boolean(payload.sample),
+                cached: data?.cached,
+                requestId: data?.request_id,
+                latencyMs: Date.now() - startedAt,
+            },
+            "Reply converted to speech",
+        );
+        return { audioBase64: data.audio_base64, mimeType: data.mime_type, cached: Boolean(data.cached) };
     };
 
     /** Draft a content item's search profile from its text and videos. */

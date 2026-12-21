@@ -22,7 +22,7 @@ import CustomDatePicker from '../components/CustomDatePicker';
 import { useAuth } from '../context/AuthContext';
 import { chatDB } from '../db/sqlite';
 import { colors } from '../public/assets/colors';
-import ChatDropdownMenu from '../components/ChatDropdownMenu';
+import ChatDropdownMenu, { ChatMenuOption } from '../components/ChatDropdownMenu';
 import ChatTriggers from '../components/chat/ChatTriggers';
 import { MODELS } from '../components/ModelSelector';
 
@@ -178,12 +178,18 @@ const ChatWithVivaAI: React.FC = () => {
     const [refreshing, setRefreshing] = useState(false);
     const [isKeyboardVisible, setKeyboardVisible] = useState(false);
     const [menuVisible, setMenuVisible] = useState(false);
+    // Set once useReadAloud runs below; stops a reply playing when she opens the voice screen.
+    const readAloudStopRef = useRef<(() => void) | null>(null);
     const selectedModel = MODELS[0].id;
 
-    const handleMenuOptionSelect = (option: 'Bookmarks' | 'About') => {
+    const handleMenuOptionSelect = (option: ChatMenuOption) => {
         switch (option) {
             case 'Bookmarks':
                 navigation.navigate('BookmarkedMessages');
+                break;
+            case 'Voice':
+                readAloudStopRef.current?.();
+                navigation.navigate('VoiceSettings' as never);
                 break;
             case 'About':
                 setMenuVisible(false);
@@ -423,6 +429,7 @@ const ChatWithVivaAI: React.FC = () => {
     // Voice (Viva AI): speak into the box, hear replies read aloud
     // ============================================
     const readAloud = useReadAloud();
+    readAloudStopRef.current = readAloud.stop;
     // Read through a ref so a result arriving mid-sentence builds on the box text as it
     // was when she tapped the mic, not on a stale render's copy.
     const inputTextRef = useRef(state.inputText);

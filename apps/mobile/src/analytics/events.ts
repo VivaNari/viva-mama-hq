@@ -320,7 +320,7 @@ export interface EventParams {
     /** 'text' when words reached the box, else the recognizer's error code. */
     outcome: string;
   };
-  [AnalyticsEvent.CHAT_READ_ALOUD_PLAYED]: { lang: string };
+  [AnalyticsEvent.CHAT_READ_ALOUD_PLAYED]: { lang: string; engine?: 'natural' | 'device' };
   [AnalyticsEvent.RECORD_UPLOAD_STARTED]: {
     category: string;
     source: 'camera' | 'gallery' | 'pdf';

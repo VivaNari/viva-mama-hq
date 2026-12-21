@@ -1,4 +1,9 @@
 import { NextFunction, Request, Response } from "express";
+import {
+    VOICE_PACES,
+    VOICE_SPEAKERS,
+    resolveVoicePreferences,
+} from "../../../../constants/voice";
 import { Types } from "mongoose";
 import UserService from "../../../../services/users/user.service";
 import {
@@ -98,6 +103,7 @@ const UPDATABLE_TOP_LEVEL_FIELDS = [
     "mobile_number",
     "country_code",
     "preferred_language",
+    "voice_preferences",
 ] as const;
 
 // Contact fields that are login identifiers: editable only while unset (null),
@@ -338,6 +344,32 @@ export default class UserController {
                     response: res,
                 });
                 return;
+            }
+
+            // Voice choices (BUG-005): only known values; null resets to the defaults.
+            if (payload.voice_preferences !== undefined && payload.voice_preferences !== null) {
+                const v = payload.voice_preferences;
+                const keys = v && typeof v === "object" ? Object.keys(v) : null;
+                const valid =
+                    keys !== null &&
+                    keys.every((k) => ["speaker", "pace"].includes(k)) &&
+                    (v.speaker === undefined || VOICE_SPEAKERS.includes(v.speaker)) &&
+                    (v.pace === undefined || VOICE_PACES.includes(v.pace));
+                if (!valid) {
+                    sendResponse({
+                        data: null,
+                        statusCode: StatusCodes.BAD_REQUEST,
+                        success: false,
+                        message: messages.USER_VOICE_PREFERENCES_INVALID,
+                        response: res,
+                    });
+                    return;
+                }
+                // Keep what she set before and change only what was sent.
+                payload.voice_preferences = resolveVoicePreferences({
+                    ...resolveVoicePreferences(currentUser.voice_preferences),
+                    ...v,
+                });
             }
 
             const onboardingError = sanitizeOnboardingPatch(payload.onboarding_data);

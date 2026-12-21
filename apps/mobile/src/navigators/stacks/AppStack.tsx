@@ -15,6 +15,7 @@ import ArticleDetails from '../../screens/ArticleDetails';
 import CategoryArticles from '../../screens/CategoryArticles';
 import CreatePost from '../../screens/CreatePost';
 import ReferralCode from '../../screens/ReferralCode';
+import VoiceSettings from '../../screens/VoiceSettings';
 import EditProfile from '../../screens/EditProfile';
 import ExpertDetails from '../../screens/ExpertDetails';
 import EditChild from '../../screens/EditChild';
@@ -280,6 +281,14 @@ const AppStack = () => {
                 }}
                 name="ReferralCode"
                 component={ReferralCode}
+            />
+            <Stack.Screen
+                options={{
+                    headerShown: true,
+                    title: t('menu.voice'),
+                }}
+                name="VoiceSettings"
+                component={VoiceSettings}
             />
             <Stack.Screen
                 options={{

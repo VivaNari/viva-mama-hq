@@ -674,6 +674,21 @@ export const withBrandPronunciation = (text: string, language: SpeechLang): stri
 };
 
 /**
+ * Titles before a name, said in full (BUG-005: "Miss Pooja" was read as "mes Pooja",
+ * "Dr." as "D R"). For the voice only.
+ */
+export const withSpokenTitles = (text: string, language: SpeechLang): string =>
+  language === 'hi-IN'
+    ? text
+        .replace(/(?:\bDr\.?|डॉ\.)\s*(?=\S)/g, 'डॉक्टर ')
+        .replace(/\b(?:Ms|Miss)\.?\s+(?=\S)/g, 'मिस ')
+        .replace(/\bMrs\.?\s+(?=\S)/g, 'मिसेज़ ')
+    : text
+        .replace(/\bDr\.?\s+(?=[A-Z])/g, 'Doctor ')
+        .replace(/\bMs\.?\s+(?=[A-Z])/g, 'Miss ')
+        .replace(/\bMrs\.?\s+(?=[A-Z])/g, 'Missus ');
+
+/**
  * Split long text into sentence-sized pieces no longer than `maxLength`.
  * Speech engines cap a single utterance (Android at ~4000 chars); splitting on
  * sentence ends (including the Hindi danda, ।) keeps the pauses natural.

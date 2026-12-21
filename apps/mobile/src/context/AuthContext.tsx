@@ -1,4 +1,5 @@
 import { GOOGLE_CLIENT_ID } from '@env';
+import { clearVoicePreferences } from '../utils/voicePreferences';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { GoogleSignin, statusCodes } from '@react-native-google-signin/google-signin';
 import React, { createContext, useContext, useEffect, useState } from 'react';
@@ -503,6 +504,7 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
 
       await AsyncStorage.removeItem('userToken');
       await AsyncStorage.removeItem('onboardingStatus');
+      await clearVoicePreferences();
       await chatDB.clearChatHistoryV2();
       setUserToken(null);
       setUserId(null);
@@ -606,6 +608,7 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
         LANGUAGE_STORAGE_KEY,
         CHAT_COUNTER_STORAGE_KEY,
       ]);
+      await clearVoicePreferences();
     } catch (error) {
       console.error('[AUTHCONTEXT] Delete: storage clear failed:', error);
     }

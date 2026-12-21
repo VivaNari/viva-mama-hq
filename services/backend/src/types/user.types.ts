@@ -1,4 +1,5 @@
 import { Schema } from "mongoose";
+import { IVoicePreferences } from "../constants/voice";
 import { FlowLanguage } from "./chat.types";
 import { IUserSubscriptionSnapshot } from "./subscription.types";
 import { ICapabilityOverride } from "../services/entitlements/entitlement.config";
@@ -149,6 +150,8 @@ export interface IUser {
     health_records_consent: { version: string; acceptedAt: Date } | null;
     FCM_token: string;
     preferred_language: FlowLanguage;
+    /** Read-aloud voice choices; null until she changes them (BUG-005). */
+    voice_preferences?: Partial<IVoicePreferences> | null;
     current_weekdays: {
         weeks: number | null;
         days: number | null;

@@ -426,6 +426,43 @@ class Settings(BaseSettings):
     )
 
     # ============================================
+    # Read-aloud voice (BUG-005)
+    # ============================================
+
+    tts_provider: str = Field(
+        default="sarvam",
+        description=(
+            "Who makes the read-aloud audio: 'sarvam' (natural voice) or 'off'. When "
+            "off, /v1/speech/synthesize answers 503 and the app uses the phone's voice, "
+            "so the natural voice can be switched off without an app build."
+        ),
+    )
+    sarvam_api_key: str = Field(default="", description="Sarvam AI API subscription key.")
+    sarvam_tts_model: str = Field(
+        default="bulbul:v3",
+        description="Sarvam text-to-speech model. The voices in app.speech.sarvam belong to it.",
+    )
+    sarvam_tts_dict_id: str = Field(
+        default="",
+        description="Optional Sarvam pronunciation dictionary id (p_ + 8 hex), for names.",
+    )
+    tts_daily_char_limit: int = Field(
+        default=20000,
+        ge=0,
+        description=(
+            "Most characters one user may have converted to audio per day, India time "
+            "(cache hits are free). Caps what one person can spend; 0 means no limit. "
+            "The app tells her about 25 replies a day (VOICE_DAILY_REPLIES, ~750 chars "
+            "each): change both together."
+        ),
+    )
+    tts_cache_ttl_seconds: int = Field(
+        default=7 * 24 * 3600,
+        gt=0,
+        description="How long a reply's audio stays in Redis, so replaying it is free.",
+    )
+
+    # ============================================
     # Content fallback (curated `contents` collection)
     # ============================================
 

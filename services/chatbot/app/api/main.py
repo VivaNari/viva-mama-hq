@@ -4,6 +4,7 @@ import asyncio
 import json
 import logging
 import secrets
+import base64
 import time
 import uuid
 from typing import Any, Dict, List, Literal, Optional
@@ -32,6 +33,7 @@ from app.records.schemas import (
     RecordAnalyzeResponse,
 )
 from app.settings import settings
+from app.speech import sarvam
 from app.speech.transliterate import TransliterationError, transliterate_to_devanagari
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
@@ -571,6 +573,52 @@ async def speech_transliterate_endpoint(
         f"[{request_id}] Transliterated chars={len(req.text)} latency={time.time() - start:.3f}s"
     )
     return SpeechTextResponse(request_id=request_id, text=text)
+
+
+class SpeechSynthesizeRequest(BaseModel):
+    """A reply already cleaned for speech by the app, or a voice sample."""
+
+    text: Optional[str] = Field(None, min_length=1, max_length=sarvam.MAX_TEXT_CHARS)
+    sample: bool = Field(False, description="Speak the fixed sample line instead of text")
+    language: Literal["hi-IN", "en-IN"]
+    voice: Literal[sarvam.VOICES] = sarvam.DEFAULT_VOICE  # type: ignore[valid-type]
+    pace: Literal["slow", "normal", "fast"] = "normal"
+    user_id: str = Field(..., min_length=1, max_length=64)
+
+
+class SpeechSynthesizeResponse(BaseModel):
+    request_id: str
+    audio_base64: str
+    mime_type: str = "audio/mpeg"
+    cached: bool
+
+
+@app.post("/v1/speech/synthesize", response_model=SpeechSynthesizeResponse, tags=["speech"])
+@limiter.limit("60/minute")
+async def speech_synthesize_endpoint(
+    req: SpeechSynthesizeRequest, request: Request, ok: bool = Depends(require_api_key)
+):
+    """MP3 of a reply in her chosen natural voice (BUG-005). 503 means: use the phone voice."""
+    request_id = str(uuid.uuid4())
+    start = time.time()
+    text = sarvam.SAMPLE_TEXT[req.language] if req.sample else req.text
+    if not text:
+        raise HTTPException(status_code=422, detail="TEXT_REQUIRED")
+    try:
+        audio, cached = await sarvam.synthesize(text, req.language, req.voice, req.pace, req.user_id)
+    except sarvam.SpeechLimitReached:
+        logger.info(f"[{request_id}] TTS daily limit reached user_id={req.user_id}")
+        raise HTTPException(status_code=429, detail="TTS_DAILY_LIMIT")
+    except sarvam.SpeechUnavailable as e:
+        logger.warning(f"[{request_id}] TTS unavailable: {e}")
+        raise HTTPException(status_code=503, detail="TTS_UNAVAILABLE")
+    logger.info(
+        f"[{request_id}] TTS chars={len(text)} voice={req.voice} lang={req.language} "
+        f"cached={cached} bytes={len(audio)} latency={time.time() - start:.3f}s"
+    )
+    return SpeechSynthesizeResponse(
+        request_id=request_id, audio_base64=base64.b64encode(audio).decode("ascii"), cached=cached
+    )
 
 
 @app.post("/v1/records/analyze", response_model=RecordAnalyzeResponse, tags=["records"])

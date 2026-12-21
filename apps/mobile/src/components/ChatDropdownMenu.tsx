@@ -13,10 +13,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '../public/assets/colors';
 import { globalStyles } from '../public/styles';
 
+export type ChatMenuOption = 'Bookmarks' | 'Voice' | 'About';
+
 interface ChatDropdownMenuProps {
     visible: boolean;
     onClose: () => void;
-    onOptionSelect: (option: 'Bookmarks' | 'About') => void;
+    onOptionSelect: (option: ChatMenuOption) => void;
 }
 
 const ChatDropdownMenu: React.FC<ChatDropdownMenuProps> = ({
@@ -54,6 +56,20 @@ const ChatDropdownMenu: React.FC<ChatDropdownMenuProps> = ({
 
                         <View style={styles.separator} />
 
+                        {/* BUG-005: change the read-aloud voice without leaving the chat for long. */}
+                        <TouchableOpacity
+                            style={styles.menuItem}
+                            onPress={() => {
+                                onOptionSelect('Voice');
+                                onClose();
+                            }}
+                        >
+                            <Lucide name="volume-2" size={20} color={colors.black} />
+                            <Text style={[styles.menuText, globalStyles.fontMedium]}>{t('chat.voiceSettings')}</Text>
+                        </TouchableOpacity>
+
+                        <View style={styles.separator} />
+
                         <TouchableOpacity
                             style={styles.menuItem}
                             onPress={() => {
@@ -83,7 +99,8 @@ const styles = StyleSheet.create({
         borderRadius: 12,
         paddingVertical: 8,
         marginRight: 20,
-        width: 180,
+        minWidth: 180,
+        maxWidth: 260,
         shadowColor: "#000",
         shadowOffset: {
             width: 0,

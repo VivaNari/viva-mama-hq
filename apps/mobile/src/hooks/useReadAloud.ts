@@ -5,20 +5,34 @@ import Toast from "react-native-toast-message";
 import * as Speech from "expo-speech";
 
 import { AnalyticsEvent, track } from "../analytics";
+import { getSpeechAudio } from "../api/speech.api";
 import { getSpeechText } from "../api/speechText.api";
+import { DEVICE_RATE } from "../constants/voice";
 import {
   SpeechLang,
   chunkForSpeech,
   detectSpeechLang,
   isLikelyHinglish,
+  isSavedMessageId,
   pickIndianEnglishVoice,
   toSpeakableText,
   withBrandPronunciation,
   withSpokenNumbers,
+  withSpokenTitles,
 } from "../utils/messageHelpers";
+import {
+  audioPathFor,
+  cachedAudio,
+  playNaturalVoice,
+  saveAudio,
+  stopNaturalVoice,
+} from "../utils/naturalVoice";
+import { loadVoicePreferences } from "../utils/voicePreferences";
 
 /** Below the smallest engine limit we know of, in case the reported one is wrong. */
 const FALLBACK_MAX_LENGTH = 3900;
+/** The longest reply the natural voice takes; longer ones use the phone voice. */
+const NATURAL_MAX_LENGTH = 6000;
 /** Enough for a long chat; the oldest conversion is dropped after this. */
 const MAX_CACHED_REPLIES = 50;
 
@@ -48,6 +62,7 @@ export function useReadAloud() {
     setSpeakingId(null);
     setPreparingId(null);
     Speech.stop().catch(() => undefined);
+    stopNaturalVoice();
   }, []);
 
   // Never keep talking after she leaves the chat.
@@ -93,7 +108,12 @@ export function useReadAloud() {
 
       const hinglish = isLikelyHinglish(spoken);
       const language: SpeechLang = hinglish ? "hi-IN" : detectSpeechLang(spoken);
-      if (!(await hasVoiceFor(language))) {
+      const prefs = await loadVoicePreferences();
+      // The natural voice reads only her saved replies: the server checks they are hers.
+      // The phone's own voice is a silent stand-in for the rest (the greeting) and for
+      // when the server can't be reached; she never chooses it.
+      const natural = isSavedMessageId(id);
+      if (!natural && !(await hasVoiceFor(language))) {
         Toast.show({ type: "info", text1: t("chat.voice.unavailable"), position: "bottom" });
         return;
       }
@@ -114,23 +134,10 @@ export function useReadAloud() {
         if (session !== sessionRef.current) return;
       }
 
-      const max = Speech.maxSpeechInputLength > 0 ? Speech.maxSpeechInputLength : FALLBACK_MAX_LENGTH;
-      const chunks = chunkForSpeech(
+      const prepared = withSpokenTitles(
         withBrandPronunciation(withSpokenNumbers(spoken, language), language),
-        Math.min(max, FALLBACK_MAX_LENGTH),
+        language,
       );
-      // "Speaking" means sound is coming out, not that the engine was asked: it can take
-      // a while to start, or fail, when the voice has to come over the network.
-      setPreparingId(id);
-      track(AnalyticsEvent.CHAT_READ_ALOUD_PLAYED, { lang: language });
-
-      // Android only: expo-speech builds its locale with Locale("en-IN"), which isn't a
-      // valid language, so the language alone falls back to the phone's default voice.
-      // Naming a voice gets round that. iOS honours the language as it is.
-      const voice =
-        Platform.OS === "android" && language === "en-IN"
-          ? pickIndianEnglishVoice(voicesRef.current ?? [])
-          : undefined;
 
       const started = () => {
         if (session !== sessionRef.current) return;
@@ -143,11 +150,58 @@ export function useReadAloud() {
         setSpeakingId(null);
       };
 
+      if (natural && prepared.length <= NATURAL_MAX_LENGTH) {
+        setPreparingId(id);
+        try {
+          const path = audioPathFor(id, prefs.speaker, prefs.pace);
+          const uri =
+            (await cachedAudio(path)) ??
+            (await saveAudio(path, await getSpeechAudio(id, prepared, language)));
+          if (session !== sessionRef.current) return;
+          track(AnalyticsEvent.CHAT_READ_ALOUD_PLAYED, { lang: language, engine: "natural" });
+          await playNaturalVoice(uri, {
+            onStart: started,
+            onDone: finish,
+            onError: () => {
+              if (session !== sessionRef.current) return;
+              Toast.show({ type: "error", text1: t("chat.voice.speakFailed"), position: "bottom" });
+              stop();
+            },
+          });
+          return;
+        } catch {
+          // Server busy, offline, or today's allowance used: read it with the phone voice.
+          if (session !== sessionRef.current) return;
+          if (!(await hasVoiceFor(language))) {
+            setPreparingId(null);
+            Toast.show({ type: "info", text1: t("chat.voice.unavailable"), position: "bottom" });
+            return;
+          }
+          if (session !== sessionRef.current) return;
+        }
+      }
+
+      const max = Speech.maxSpeechInputLength > 0 ? Speech.maxSpeechInputLength : FALLBACK_MAX_LENGTH;
+      const chunks = chunkForSpeech(prepared, Math.min(max, FALLBACK_MAX_LENGTH));
+      // "Speaking" means sound is coming out, not that the engine was asked: it can take
+      // a while to start, or fail, when the voice has to come over the network.
+      setPreparingId(id);
+      track(AnalyticsEvent.CHAT_READ_ALOUD_PLAYED, { lang: language, engine: "device" });
+
+      // Android only: expo-speech builds its locale with Locale("en-IN"), which isn't a
+      // valid language, so the language alone falls back to the phone's default voice.
+      // Naming a voice gets round that. iOS honours the language as it is.
+      const voice =
+        Platform.OS === "android" && language === "en-IN"
+          ? pickIndianEnglishVoice(voicesRef.current ?? [])
+          : undefined;
+
       chunks.forEach((chunk, index) => {
         const isLast = index === chunks.length - 1;
         Speech.speak(chunk, {
           language,
           voice,
+          rate: DEVICE_RATE[prefs.pace],
           // iOS: speak through the synthesizer's own audio session. The app session
           // may still be in the mic's record mode, which plays speech quietly
           // through the earpiece.

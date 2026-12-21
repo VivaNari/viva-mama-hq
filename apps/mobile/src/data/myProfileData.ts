@@ -50,6 +50,12 @@ export const settingsMenu: ISettingsMenu[] = [
     descriptionKey: "menu.languageDesc",
   },
   {
+    titleKey: "menu.voice",
+    icon: "volume-2",
+    componentName: "VoiceSettings",
+    descriptionKey: "menu.voiceDesc",
+  },
+  {
     titleKey: "menu.privacyPolicy",
     icon: "book-open-text",
     componentName: "https://vivamama.in/privacy-policy/",

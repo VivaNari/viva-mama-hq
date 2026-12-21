@@ -1,4 +1,5 @@
 import { API_UPDATE_USER_DATA } from "../constants/endpoints";
+import { VoicePreferences } from "../constants/voice";
 import { IUser } from "../types/user.types";
 import apiClientInterceptor from "./apiClientInterceptor";
 
@@ -18,6 +19,8 @@ export interface UpdateUserDataPayload {
   email?: string;
   mobile_number?: string;
   country_code?: string;
+  /** Read-aloud voice; only the keys sent change (BUG-005). */
+  voice_preferences?: Partial<VoicePreferences>;
 }
 
 /**

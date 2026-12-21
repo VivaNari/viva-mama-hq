@@ -1,10 +1,17 @@
 import { NextFunction, Request, Response } from "express";
+import UserModel from "../../../../models/user.model";
+import { resolveVoicePreferences } from "../../../../constants/voice";
 import { StatusCodes } from "http-status-codes";
 import { messages } from "../../../../constants/messages";
 import ChatFlowAIService from "../../../../services/chat-system/chat-flow-ai.service";
 import ChatFlowService from "../../../../services/chat-system/chat-flow.service";
 import LLMService from "../../../../services/llm/llm.service";
-import { AuthenticatedRequest, FlowType, FlowTypeEnum } from "../../../../types/chat.types";
+import {
+    AuthenticatedRequest,
+    FlowType,
+    FlowTypeEnum,
+    MessageRoleEnum,
+} from "../../../../types/chat.types";
 import sendResponse from "../../../../utils/commonFunctions/sendResponse";
 import { ECapability } from "../../../../services/entitlements/entitlement.config";
 import { entitlementService } from "../../../../services/entitlements/entitlement.service";
@@ -148,6 +155,63 @@ class ChatFlowController {
                 message: messages.CHAT_SPEECH_TEXT_FAILED,
                 success: false,
                 statusCode: StatusCodes.BAD_GATEWAY,
+                response,
+            });
+        }
+    };
+
+    /**
+     * A reply read in her natural voice (BUG-005), or a sample of a voice for the
+     * settings screen. A reply must be one of her saved replies; its voice and speed
+     * are her saved choices. Any failure answers so the app uses the phone's voice.
+     */
+    getSpeech = async (request: Request, response: Response) => {
+        const userId = String((request as AuthenticatedRequest).user._id);
+        const { sample, messageId, text, language, speaker, pace } = request.body;
+        try {
+            const saved = await UserModel.findById(userId).select("voice_preferences").lean();
+            const prefs = resolveVoicePreferences(saved?.voice_preferences);
+            if (!sample) {
+                const owned = await messageModel.exists({
+                    _id: messageId,
+                    userId,
+                    role: MessageRoleEnum.ASSITANT,
+                });
+                if (!owned) {
+                    return sendResponse({
+                        data: null,
+                        message: messages.CHAT_SPEECH_NOT_FOUND,
+                        success: false,
+                        statusCode: StatusCodes.NOT_FOUND,
+                        response,
+                    });
+                }
+            }
+            const audio = await this.llmService.synthesizeSpeech({
+                sample,
+                text,
+                language,
+                voice: sample && speaker ? speaker : prefs.speaker,
+                pace: sample && pace ? pace : prefs.pace,
+                userId,
+            });
+            return sendResponse({
+                data: { audio: audio.audioBase64, mimeType: audio.mimeType },
+                message: messages.CHAT_SPEECH_FOUND,
+                success: true,
+                statusCode: StatusCodes.OK,
+                response,
+            });
+        } catch (err: any) {
+            const status = err?.response?.status;
+            // Status only: an axios error carries the request body, which is her reply.
+            log.warn({ userId, status }, "Speech audio failed");
+            const limited = status === 429;
+            return sendResponse({
+                data: null,
+                message: limited ? messages.CHAT_SPEECH_LIMIT : messages.CHAT_SPEECH_UNAVAILABLE,
+                success: false,
+                statusCode: limited ? StatusCodes.TOO_MANY_REQUESTS : StatusCodes.SERVICE_UNAVAILABLE,
                 response,
             });
         }

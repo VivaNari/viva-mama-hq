@@ -21,6 +21,7 @@ jest.mock(require.resolve("../src/api/v1/controllers/chat-system/chat-flow.contr
     return jest.fn().mockImplementation(() => ({
         getReply: () => {},
         getSpeechText: () => {},
+        getSpeech: () => {},
         handleSseConnection: (req: any, res: any) => {
             const slug = req.params.slug;
             if (!slug || slug === "invalid") {

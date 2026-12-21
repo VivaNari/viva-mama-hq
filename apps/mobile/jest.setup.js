@@ -186,6 +186,53 @@ jest.mock('expo-speech', () => ({
   maxSpeechInputLength: 4000,
 }));
 
+// The natural voice (BUG-005): expo-audio plays the MP3, expo-file-system keeps it.
+// `require('expo-audio').__players` lists the players made, so a test can finish one.
+jest.mock(
+  'expo-audio',
+  () => {
+    const players = [];
+    return {
+      __players: players,
+      setAudioModeAsync: jest.fn(() => Promise.resolve()),
+      createAudioPlayer: jest.fn((source) => {
+        const listeners = [];
+        const player = {
+          source,
+          play: jest.fn(() => listeners.forEach((l) => l({ playing: true, didJustFinish: false }))),
+          pause: jest.fn(),
+          remove: jest.fn(),
+          addListener: jest.fn((_name, l) => listeners.push(l)),
+          __finish: () => listeners.forEach((l) => l({ playing: false, didJustFinish: true })),
+        };
+        players.push(player);
+        return player;
+      }),
+    };
+  },
+  { virtual: true },
+);
+jest.mock(
+  'expo-file-system/legacy',
+  () => {
+    const files = {};
+    return {
+      __files: files,
+      cacheDirectory: 'file:///cache/',
+      EncodingType: { Base64: 'base64' },
+      getInfoAsync: jest.fn((p) =>
+        Promise.resolve(files[p] ? { exists: true, size: files[p].length } : { exists: false }),
+      ),
+      makeDirectoryAsync: jest.fn(() => Promise.resolve()),
+      writeAsStringAsync: jest.fn((p, data) => {
+        files[p] = data;
+        return Promise.resolve();
+      }),
+    };
+  },
+  { virtual: true },
+);
+
 jest.mock('expo-speech-recognition', () => {
   const listeners = {};
   return {

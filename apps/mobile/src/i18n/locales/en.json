@@ -677,7 +677,8 @@
         "accept": "I agree",
         "decline": "Not now"
       }
-    }
+    },
+    "voiceSettings": "Read-aloud voice"
   },
   "subscription": {
     "choosePlan": "Choose a plan",
@@ -981,7 +982,9 @@
     "mySubscription": "My Subscription",
     "mySubscriptionDesc": "View your plan, credits and cancel anytime",
     "referralCode": "Referral code",
-    "referralCodeDesc": "Add a code from your doctor, clinic or programme"
+    "referralCodeDesc": "Add a code from your doctor, clinic or programme",
+    "voice": "Read-aloud voice",
+    "voiceDesc": "Choose how Viva's replies sound."
   },
   "notificationPermission": {
     "title": "Turn on notifications",
@@ -2608,5 +2611,35 @@
       "noDatesBody": "Add your due date or your baby's birth date in your profile, so we can show where you are.",
       "editProfile": "Go to my profile"
     }
+  },
+  "voiceSettings": {
+    "voice": "Voice",
+    "speed": "Speed",
+    "speakers": {
+      "simran": "Simran",
+      "pooja": "Pooja",
+      "ishita": "Ishita",
+      "suhani": "Suhani",
+      "rupali": "Rupali",
+      "kavya": "Kavya"
+    },
+    "pace": {
+      "slow": "Slow",
+      "normal": "Normal",
+      "fast": "Fast"
+    },
+    "playSample": "Play a sample of {{name}}",
+    "sampleFailed": "Couldn't play the sample. Please try again.",
+    "saveFailed": "Saved on this phone. We'll sync it when you're back online.",
+    "captions": {
+      "simran": "Rich & Mature",
+      "pooja": "Cheerful & Engaging",
+      "ishita": "Polished & Articulate",
+      "suhani": "Pleasant & Soothing",
+      "rupali": "Elegant & Refined",
+      "kavya": "Polished & Articulate"
+    },
+    "limitTitle": "Daily listening limit",
+    "limitBody": "You can listen to about {{count}} new replies a day in your chosen voice. Replies you have already listened to don't count. After that, replies are read in a simpler voice until midnight."
   }
 }

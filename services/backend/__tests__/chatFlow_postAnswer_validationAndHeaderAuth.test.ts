@@ -33,6 +33,7 @@ jest.mock(require.resolve("../src/api/v1/controllers/chat-system/chat-flow.contr
     default: class {
         getReply() {}
         getSpeechText() {}
+        getSpeech() {}
         handleSseConnection(req: any, res: any) {
             const slug = req.params.slug;
             if (!slug) return res.status(400).json({ error: "Invalid slug" });
