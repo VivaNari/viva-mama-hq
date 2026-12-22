@@ -7,6 +7,9 @@ import { useTranslation } from 'react-i18next';
 import Toast from 'react-native-toast-message';
 
 import { confirmChatLog } from '../../api/chatLogs.api';
+import { useAuth } from '../../context/AuthContext';
+import { VACCINATION_SCHEDULE } from '../../data/infantVaccinationData';
+import { chatDB } from '../../db/sqlite';
 import { recordError } from '../../analytics';
 import { colors } from '../../public/assets/colors';
 import { globalStyles } from '../../public/styles/globalStyles';
@@ -14,6 +17,7 @@ import { IPendingLog } from '../../types/chat.types';
 import { i18nKey } from '../../types/motherLog.types';
 import { ReminderFrequency } from '../../types/reminder.types';
 import { ensureNotificationPermission } from '../../utils/notificationPermission';
+import { infantLogParams } from '../../utils/childAge';
 import { formatReminderTime, reminderFrequencyLabel } from '../../utils/reminderFormat';
 
 interface LogProposalCardProps {
@@ -36,6 +40,54 @@ const SCREEN_FOR: Record<string, string> = {
     pumping: 'PumpingLog',
     meal: 'MealsLog',
     reminder: 'Reminders',
+    diaper: 'DiaperLog',
+    baby_feed: 'FeedingLog',
+    vaccine: 'VaccinationLog',
+    baby_growth: 'GrowthLog',
+};
+
+const BABY_LOG_TYPES = ['diaper', 'baby_feed', 'vaccine', 'baby_growth'];
+
+// "Pentavalent 1", "BCG", "OPV booster": the dose as the vaccination screen names it.
+const VACCINE_LABEL: Record<string, string> = Object.fromEntries(
+    Object.values(VACCINATION_SCHEDULE)
+        .flat()
+        .flatMap(visit => visit.doses)
+        .map(dose => [
+            dose.key,
+            dose.doseKind === 'number' && dose.doseNumber
+                ? `${dose.name} ${dose.doseNumber}`
+                : dose.doseKind === 'booster'
+                  ? `${dose.name} booster`
+                  : dose.name,
+        ]),
+);
+
+/** The baby part of a card line, after the child's name. */
+const describeBabyLog = (item: IPendingLog, t: TFunction): string => {
+    const f = item.fields ?? {};
+    switch (item.logType) {
+        case 'diaper':
+            return t('chatLogs.baby.diaper', { kind: t(`infant.diaper.${f.kind}`), count: f.count ?? 1 });
+        case 'baby_feed':
+            return f.deliveryMethod === 'direct'
+                ? t('chatLogs.baby.breastfeed', { minutes: f.minutes, side: t(`infant.feeding.side${f.side === 'left' ? 'Left' : f.side === 'right' ? 'Right' : 'Both'}`) })
+                : t('chatLogs.baby.milk', {
+                      milk: t(f.milkSource === 'formula' ? 'infant.feeding.milkFormula' : 'infant.feeding.milkBreastmilk'),
+                      ml: f.ml,
+                  });
+        case 'vaccine':
+            return t('chatLogs.baby.vaccines', {
+                names: ((f.vaccineKeys ?? []) as string[]).map(key => VACCINE_LABEL[key] ?? key).join(', '),
+            });
+        default: {
+            const parts: string[] = [];
+            if (f.weight_kg != null) parts.push(`${t('infant.growth.weightLabel')} ${f.weight_kg} ${t('infant.growth.unitKg')}`);
+            if (f.length_cm != null) parts.push(`${t('infant.growth.lengthLabel')} ${f.length_cm} ${t('infant.growth.unitCm')}`);
+            if (f.head_circumference_cm != null) parts.push(`${t('infant.growth.headLabel')} ${f.head_circumference_cm} ${t('infant.growth.unitCm')}`);
+            return parts.join(' · ');
+        }
+    }
 };
 
 // Refusals from the confirm route, with the message each one shows.
@@ -51,6 +103,10 @@ const ERROR_TEXT: Record<string, string> = {
  * "Water +2 glasses", "⏰ Drink water · 7:30 pm · Daily".
  */
 export const describePendingLog = (item: IPendingLog, t: TFunction, locale = 'en'): string => {
+    if (BABY_LOG_TYPES.includes(item.logType)) {
+        const name = item.fields?.childName ? `${item.fields.childName} · ` : '';
+        return `${name}${describeBabyLog(item, t)}`;
+    }
     const f = item.fields ?? {};
     switch (item.logType) {
         case 'reminder': {
@@ -121,6 +177,7 @@ export const describePendingLog = (item: IPendingLog, t: TFunction, locale = 'en
 export const LogProposalCard: React.FC<LogProposalCardProps> = ({ messageId, pendingLogs }) => {
     const { t, i18n } = useTranslation();
     const navigation = useNavigation<any>();
+    const { userId } = useAuth();
     const [items, setItems] = useState<IPendingLog[]>(pendingLogs ?? []);
     const [busy, setBusy] = useState(false);
 
@@ -128,6 +185,20 @@ export const LogProposalCard: React.FC<LogProposalCardProps> = ({ messageId, pen
     useEffect(() => {
         setItems(pendingLogs ?? []);
     }, [pendingLogs]);
+
+    // A baby log opens that child's screen, which needs the child's details, not just the id.
+    const openSaved = async (item: IPendingLog) => {
+        const screen = SCREEN_FOR[item.logType] ?? 'LogPicker';
+        if (!BABY_LOG_TYPES.includes(item.logType)) {
+            navigation.navigate(screen);
+            return;
+        }
+        const cached = await chatDB.getUserData(userId as string).catch(() => null);
+        const child = ((cached?.data?.user?.childs ?? []) as any[]).find(
+            c => String(c?._id) === String(item.childId),
+        );
+        navigation.navigate(screen, child ? infantLogParams(child) : { childId: item.childId, childName: item.fields?.childName });
+    };
 
     if (items.length === 0) return null;
 
@@ -188,7 +259,7 @@ export const LogProposalCard: React.FC<LogProposalCardProps> = ({ messageId, pen
                         </Text>
                         {item.status === 'saved' ? (
                             <TouchableOpacity
-                                onPress={() => navigation.navigate(SCREEN_FOR[item.logType] ?? 'LogPicker')}
+                                onPress={() => openSaved(item)}
                                 accessibilityRole="link"
                             >
                                 <Text style={[styles.link, globalStyles.fontSemiBold]}>

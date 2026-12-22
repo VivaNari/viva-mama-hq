@@ -24,8 +24,9 @@ EXTRACTION_TIMEOUT_S = 8.0
 
 _PROMPT = """You read messages a pregnant or postpartum mother sends to her health
 assistant and pull out anything she is reporting about HERSELF (or her baby's
-kicks/heartbeat) that can be saved as a log. Messages may be English, Hindi or
-Hinglish.
+kicks/heartbeat), or about her BORN BABY's nappies, feeds, vaccines or growth, that
+can be saved as a log. Messages may be English, Hindi or Hinglish. Voice typing
+may turn "log kar lo" into "lock kar lo": read it as "log".
 
 Kinds you can return:
 - bp: blood pressure "118/80" -> systolic 118, diastolic 80
@@ -46,11 +47,27 @@ Kinds you can return:
 - meal: what she ate; meal_time breakfast/lunch/evening_snack/dinner if she
   says or it is obvious ("for lunch"); foods as she named them
 
+Her born baby's logs (fill child_name if she names the baby):
+- diaper: diaper_kind "wet" (pee, susu, peshab, nappy geeli), "dirty" (potty,
+  poop, latrine, tatti, motion) or "both"; diaper_count if she says how many
+  ("2 baar potty" -> 2). "Riya ne potty ki" -> diaper dirty, child_name Riya.
+- baby_feed: a milk feed. Breastfeeding -> milk_source breastmilk, delivery_method
+  direct, minutes, side if said. Expressed milk or formula given by bottle,
+  katori, paladai, cup or spoon -> ml and delivery_method. "60 ml formula diya"
+  -> milk_source formula, ml 60.
+- vaccine: vaccines given to the baby. vaccine_names for each named vaccine
+  ("BCG", "polio drops", "penta", "rota"), vaccine_dose if she gives a number.
+  For a visit, fill visit_weeks ("6 hafte wale teeke" -> 6), visit_months
+  ("9 mahine ke injection" -> 9) or visit_birth ("janam ke teeke").
+- baby_growth: the baby's weight_kg, length_cm, head_cm. A baby's weight is
+  baby_growth, never her own weight.
+
 Rules:
 - Only report values she actually states. Never guess, never fill a number she
   did not give. A question ABOUT a value ("is 140/90 high?", "what should my sugar
   be?") is not a report: return no logs for it.
-- A value she reports about someone else is not hers: ignore it.
+- A value she reports about someone else (not her baby) is not hers: ignore it.
+- A baby's temperature, fever or other symptom is not a baby log: return nothing for it.
 - past_day = true if she says the values are from an earlier day (yesterday,
   last week, kal raat).
 - has_question = true if, besides reporting, she asks something Viva should

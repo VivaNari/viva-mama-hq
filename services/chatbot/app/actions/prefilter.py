@@ -43,6 +43,19 @@ _DAILY_WORDS = re.compile(
 )
 
 
+# Baby logs (BUG-016): nappies, feeds, vaccines and growth, with or without a number.
+# "lock kar" is voice typing's "log kar".
+_BABY_WORDS = re.compile(
+    r"\b(potty|poop|poo|pee|susu|su\s*su|peshab|latrine|tatti|motion|nappy|nappies|diaper|"
+    r"diapers|feed|feeds|fed|feeding|breastfed|breastfeed|breastfeeding|doodh|dudh|formula|"
+    r"bottle|katori|paladai|vaccine|vaccines|vaccination|vaccinated|tika|teeka|tike|teeke|"
+    r"injection|injections|shots?|bcg|opv|polio|penta|pentavalent|rota|pcv|ipv|mmr|"
+    r"length|height|lambai|head|log\s*kar|lock\s*kar)\b"
+    r"|पॉटी|पोटी|सूसू|पेशाब|डायपर|नैपी|दूध\s*पिला|फ़ॉर्मूला|फॉर्मूला|टीका|टीके|इंजेक्शन|पोलियो|लंबाई",
+    re.IGNORECASE,
+)
+
+
 # Reminder requests: "remind me", "yaad dilana", "रिमाइंडर लगा दो".
 _REMINDER_WORDS = re.compile(
     r"\b(remind|reminder|reminders|alarm|alert\s*me|yaad|yad\s*dila|notify\s*me)\b"
@@ -56,6 +69,8 @@ def may_contain_log(text: str) -> bool:
     if not text or not text.strip():
         return False
     if _REMINDER_WORDS.search(text):
+        return True
+    if _BABY_WORDS.search(text):
         return True
     if _BP_SHAPE.search(text):
         return True

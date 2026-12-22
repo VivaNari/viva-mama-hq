@@ -36,7 +36,15 @@ LogKind = Literal[
     "medicine",
     "pumping",
     "meal",
+    # Her baby's logs (BUG-016), saved to the baby's own log screens.
+    "diaper",
+    "baby_feed",
+    "vaccine",
+    "baby_growth",
 ]
+
+# The kinds that are always about her baby, never about her.
+BABY_KINDS = frozenset({"diaper", "baby_feed", "vaccine", "baby_growth"})
 
 
 class ExtractedLog(BaseModel):
@@ -67,6 +75,38 @@ class ExtractedLog(BaseModel):
     ml: Optional[int] = Field(None, description="pumping quantity in ml")
     meal_time: Optional[Literal["breakfast", "lunch", "evening_snack", "dinner"]] = None
     foods: List[str] = Field(default_factory=list, description="meal: foods as she said them")
+    # ── Baby logs ──
+    child_name: Optional[str] = Field(
+        None, description="baby logs: the baby's name if she says it ('Riya ne potty ki' -> Riya)"
+    )
+    diaper_kind: Optional[Literal["wet", "dirty", "both"]] = Field(
+        None, description="diaper: wet = pee/susu, dirty = potty/poop/latrine, both"
+    )
+    diaper_count: Optional[int] = Field(None, description="diaper: how many times, default 1")
+    milk_source: Optional[Literal["breastmilk", "formula"]] = Field(
+        None, description="baby_feed: breastmilk (breastfeeding, expressed milk) or formula"
+    )
+    delivery_method: Optional[
+        Literal["direct", "paladai", "katori", "cup", "spoon", "bottle"]
+    ] = Field(
+        None,
+        description="baby_feed: direct = at the breast; or paladai/katori/cup/spoon/bottle",
+    )
+    vaccine_names: List[str] = Field(
+        default_factory=list, description="vaccine: each vaccine she names, as she said it"
+    )
+    vaccine_dose: Optional[int] = Field(
+        None, description="vaccine: dose number if she says it ('penta 2' -> 2)"
+    )
+    visit_weeks: Optional[int] = Field(
+        None, description="vaccine: the visit by age in weeks ('6 week vaccines' -> 6)"
+    )
+    visit_months: Optional[int] = Field(
+        None, description="vaccine: the visit by age in months ('9 mahine ke teeke' -> 9)"
+    )
+    visit_birth: bool = Field(False, description="vaccine: the vaccines given at birth")
+    length_cm: Optional[float] = Field(None, description="baby_growth: length/height in cm")
+    head_cm: Optional[float] = Field(None, description="baby_growth: head circumference in cm")
 
 
 class ExtractedReminder(BaseModel):
@@ -155,7 +195,47 @@ _RANGES = {
     "kicks": (0, 200),
     "minutes": (1, 120),
     "ml": (0, 500),
+    # Baby logs: the backend's child-log validators.
+    "diaper_count": (1, 10),
+    "feed_minutes": (1, 180),
+    "feed_ml": (1, 500),
+    "baby_weight": (0.5, 30),
+    "baby_length": (30, 130),
+    "baby_head": (20, 65),
 }
+
+# Her words for a vaccine to the schedule's family; the backend picks the dose.
+# MMR is checked before MR so "MMR" is not read as measles-rubella.
+_VACCINE_FAMILIES = [
+    ("bcg", re.compile(r"\bbcg\b|बीसीजी", re.I)),
+    ("opv", re.compile(r"\bopv\b|polio|पोलियो", re.I)),
+    ("hepatitis_b", re.compile(r"hep(?:atitis)?\s*-?\s*b\b|हेपेटाइटिस\s*बी", re.I)),
+    ("hepatitis_a", re.compile(r"hep(?:atitis)?\s*-?\s*a\b|हेपेटाइटिस\s*ए", re.I)),
+    ("pentavalent", re.compile(r"penta|पेंटा", re.I)),
+    ("rotavirus", re.compile(r"rota|रोटा", re.I)),
+    ("pcv", re.compile(r"\bpcv\b|pneumo|न्यूमो", re.I)),
+    ("ipv", re.compile(r"\bf?ipv\b", re.I)),
+    ("mmr", re.compile(r"\bmmr\b", re.I)),
+    ("mr", re.compile(r"\bmr\b|measles|khasra|खसरा", re.I)),
+    ("je", re.compile(r"\bje\b|japanese|encephalitis", re.I)),
+    ("vitamin_a", re.compile(r"vit(?:amin)?\s*a\b|विटामिन\s*ए", re.I)),
+    ("dpt", re.compile(r"\bdpt\b|\bdtwp\b|\bdtap\b", re.I)),
+    ("hib", re.compile(r"\bhib\b", re.I)),
+    ("influenza", re.compile(r"\bflu\b|influenza", re.I)),
+    ("varicella", re.compile(r"varicella|chicken\s*pox|chickenpox", re.I)),
+]
+
+
+def vaccine_families(names: List[str]) -> List[str]:
+    """Her vaccine names to schedule families ("polio drops" -> "opv"); unknown ones dropped."""
+    out: List[str] = []
+    for name in names:
+        for family, pattern in _VACCINE_FAMILIES:
+            if pattern.search(name):
+                if family not in out:
+                    out.append(family)
+                break
+    return out
 
 
 def _in_range(value: Optional[float], key: str) -> bool:
@@ -376,6 +456,9 @@ def to_proposals(result: ExtractionResult, now: Optional[datetime] = None) -> Pr
                     }
                 )
 
+        elif kind in BABY_KINDS:
+            _baby_proposal(log, out)
+
         elif kind == "meal":
             foods = map_foods(log.foods)
             if not foods:
@@ -388,3 +471,91 @@ def to_proposals(result: ExtractionResult, now: Optional[datetime] = None) -> Pr
                 )
 
     return out
+
+
+def _baby_proposal(log: ExtractedLog, out: Proposals) -> None:
+    """A baby log in the backend's shape, or what is missing. `childName` is a hint."""
+    proposal: Optional[Dict[str, Any]] = None
+    kind = log.kind
+
+    if kind == "diaper":
+        count = log.diaper_count or 1
+        if log.diaper_kind is None:
+            out.missing.append((kind, "kind"))
+            return
+        if not _in_range(count, "diaper_count"):
+            out.out_of_range.append(kind)
+            return
+        proposal = {"logType": "diaper", "fields": {"kind": log.diaper_kind, "count": count}}
+
+    elif kind == "baby_feed":
+        method = log.delivery_method
+        source = log.milk_source or "breastmilk"
+        if source == "breastmilk" and method is None and log.ml is None:
+            method = "direct"  # "maine feed karaya": at the breast
+        if method == "direct":
+            if log.minutes is None:
+                out.missing.append((kind, "minutes"))
+                return
+            if not _in_range(log.minutes, "feed_minutes"):
+                out.out_of_range.append(kind)
+                return
+            fields: Dict[str, Any] = {
+                "milkSource": "breastmilk",
+                "deliveryMethod": "direct",
+                "side": log.side or "both",
+                "minutes": log.minutes,
+            }
+        else:
+            if log.ml is None:
+                out.missing.append((kind, "ml"))
+                return
+            if not _in_range(log.ml, "feed_ml"):
+                out.out_of_range.append(kind)
+                return
+            fields = {"milkSource": source, "ml": log.ml}
+            if method:
+                fields["deliveryMethod"] = method
+        proposal = {"logType": "baby_feed", "fields": fields}
+
+    elif kind == "vaccine":
+        families = vaccine_families(log.vaccine_names)
+        fields = {}
+        if log.visit_birth:
+            fields["visit"] = {"unit": "birth"}
+        elif log.visit_weeks is not None:
+            fields["visit"] = {"unit": "week", "n": log.visit_weeks}
+        elif log.visit_months is not None:
+            fields["visit"] = {"unit": "month", "n": log.visit_months}
+        if families:
+            fields["vaccines"] = [
+                {"family": f, **({"dose": log.vaccine_dose} if log.vaccine_dose else {})}
+                for f in families
+            ]
+        if not fields:
+            out.missing.append((kind, "which"))
+            return
+        proposal = {"logType": "vaccine", "fields": fields}
+
+    elif kind == "baby_growth":
+        fields = {}
+        for slot, key, range_key in (
+            (log.weight_kg, "weight_kg", "baby_weight"),
+            (log.length_cm, "length_cm", "baby_length"),
+            (log.head_cm, "head_circumference_cm", "baby_head"),
+        ):
+            if slot is None:
+                continue
+            if not _in_range(slot, range_key):
+                out.out_of_range.append(kind)
+                return
+            fields[key] = round(slot, 1)
+        if not fields:
+            out.missing.append((kind, "value"))
+            return
+        proposal = {"logType": "baby_growth", "fields": fields}
+
+    if proposal is not None:
+        if log.child_name and log.child_name.strip():
+            proposal["childName"] = log.child_name.strip()[:40]
+        out.logs.append(proposal)

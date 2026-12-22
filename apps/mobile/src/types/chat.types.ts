@@ -102,6 +102,8 @@ export interface IPendingLog {
   medicineRef?: { presetKey?: string; name?: string } | null;
   status: PendingLogStatus;
   savedLogId?: string | null;
+  /** Baby logs only: the child it is for. */
+  childId?: string | null;
 }
 
 // ============================================

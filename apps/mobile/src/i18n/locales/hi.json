@@ -2336,7 +2336,13 @@
     "reminderTitleDone": "रिमाइंडर",
     "yesSet": "हाँ, सेट करें",
     "setView": "सेट ✓ · देखें",
-    "notSet": "सेट नहीं किया"
+    "notSet": "सेट नहीं किया",
+    "baby": {
+      "diaper": "{{kind}} डायपर ×{{count}}",
+      "breastfeed": "स्तनपान {{minutes}} मिनट ({{side}})",
+      "milk": "{{milk}} {{ml}} ml",
+      "vaccines": "टीके: {{names}}"
+    }
   },
   "healthRecords": {
     "title": "मेरे रिकॉर्ड",

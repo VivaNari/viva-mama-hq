@@ -27,7 +27,7 @@ from app.language import template_language
 from app.actions.extractor import extract_logs
 from app.actions.fallback import fallback_extract
 from app.actions.prefilter import may_contain_log
-from app.actions.schemas import to_proposals
+from app.actions.schemas import BABY_KINDS, to_proposals
 from app.attachments import test_readings as tr
 from app.attachments.critical_values import glucose_level
 from app.escalation.clinical_rules import (
@@ -177,6 +177,9 @@ def danger_banner(proposals: List[Dict[str, Any]], who: Optional[tr.Who] = None)
 
 
 _HERS_EVEN_ABOUT_BABY = frozenset({"kicks", "fetal_heart_rate", "pumping"})
+# Kept when the message is about her child: her own logs that involve the baby, and the
+# baby's own logs (BUG-016).
+_KEPT_ABOUT_BABY = _HERS_EVEN_ABOUT_BABY | BABY_KINDS
 
 
 # Her own: "my bp", "mera sugar". Without a baby word such a message is not read as her child's.
@@ -196,6 +199,23 @@ def _about_her_child(text: str, profile_text: str) -> bool:
     stage, _week = stage_from_profile_text(profile_text)
     children = children_from_profile_text(profile_text)
     return message_about_child(text, children, stage) and not FIRST_PERSON.search(text or "")
+
+
+def _match_child(said: Optional[str], names: List[str]) -> Optional[str]:
+    """Her child whose name she gave, ignoring case and a trailing "ji"/"baby"."""
+    if not said:
+        return None
+    said = re.sub(r"\b(ji|baby|beti|beta)\b", "", said, flags=re.I).strip().lower()
+    for name in names:
+        if said and (said == name.lower() or said in name.lower().split()):
+            return name
+    return None
+
+
+def _named_child(text: str, names: List[str]) -> Optional[str]:
+    """The one child named in the message, if exactly one is."""
+    found = [n for n in names if re.search(rf"\b{re.escape(n)}\b", text or "", re.I)]
+    return found[0] if len(found) == 1 else None
 
 
 async def run_log_actions(
@@ -255,18 +275,47 @@ async def run_log_actions(
     # to the normal answer (child rules: a newborn's fever is "now"). Kicks, the baby's
     # heartbeat in pregnancy and pumping stay: they are her own logs.
     if (
-        any(log.kind not in _HERS_EVEN_ABOUT_BABY for log in result.logs)
+        any(log.kind not in _KEPT_ABOUT_BABY for log in result.logs)
         and _may_be_about_child(user_text)
         and _about_her_child(user_text, await load_profile())
     ):
         result = result.model_copy(
-            update={"logs": [log for log in result.logs if log.kind in _HERS_EVEN_ABOUT_BABY]}
+            update={"logs": [log for log in result.logs if log.kind in _KEPT_ABOUT_BABY]}
         )
         if not result.logs and not result.reminders:
             await clear_pending()
             return LogActionOutcome()
 
     proposals = to_proposals(result)
+
+    # BUG-016: a baby log is saved to one of her children. One child: that one. Several:
+    # the one she named, else ask once which. None (still pregnant): nothing to save it to.
+    if any(p["logType"] in BABY_KINDS for p in proposals.logs) or any(
+        m[0] in BABY_KINDS for m in proposals.missing
+    ):
+        names = [n for n, _d in children_from_profile_text(await load_profile()) if n]
+        if not names:
+            proposals.logs = [p for p in proposals.logs if p["logType"] not in BABY_KINDS]
+            proposals.missing = [m for m in proposals.missing if m[0] not in BABY_KINDS]
+            if not proposals.logs and not proposals.missing and not proposals.out_of_range:
+                await clear_pending()
+                if result.has_question:
+                    return LogActionOutcome()
+                return LogActionOutcome(reply=replies.no_child_reply(user_text), handled_fully=True)
+        else:
+            named = _named_child(text, names)
+            for p in proposals.logs:
+                if p["logType"] not in BABY_KINDS:
+                    continue
+                match = _match_child(p.get("childName"), names) or named
+                if match is None and len(names) == 1:
+                    match = names[0]
+                if match is None:
+                    proposals.missing.insert(0, ("baby", "child"))
+                    break
+                p["childName"] = match
+            if ("baby", "child") in proposals.missing:
+                proposals.logs = [p for p in proposals.logs if p["logType"] not in BABY_KINDS]
     # Reminders are about the future; "yesterday" only ever closes logs.
     log_items = [p for p in proposals.logs if p["logType"] != "reminder"]
     log_missing = [m for m in proposals.missing if m[0] != "reminder"]
@@ -307,7 +356,11 @@ async def run_log_actions(
             return LogActionOutcome(proposals=proposals.logs, banner=banner, advice=advice)
         kind, missing_field = proposals.missing[0]
         await loop.run_in_executor(None, memory.set_pending_log, session_id, user_text)
-        question = replies.ask_reply(user_text, kind, missing_field)
+        if (kind, missing_field) == ("baby", "child"):
+            names = [n for n, _d in children_from_profile_text(await load_profile()) if n]
+            question = replies.which_child_reply(user_text, names)
+        else:
+            question = replies.ask_reply(user_text, kind, missing_field)
         reply = (
             f"{replies.propose_reply(user_text, reminders_only)}\n\n{question}"
             if proposals.logs

@@ -15,6 +15,95 @@ import {
     TDailyLogType,
 } from "../../../../types/mother-log.types";
 import { REMINDER_CATEGORIES, REMINDER_FREQUENCIES } from "../../../../types/reminder.types";
+import { DIAPER_KINDS } from "../../../../types/diaper-log.types";
+import { DELIVERY_METHODS, FEED_SIDES, MILK_SOURCES } from "../../../../types/feeding-log.types";
+
+/** Her baby's logs proposed from chat (BUG-016), saved to the baby's own log screens. */
+export const BABY_LOG_TYPES = ["diaper", "baby_feed", "vaccine", "baby_growth"] as const;
+export type TBabyLogType = (typeof BABY_LOG_TYPES)[number];
+
+/** Vaccine families the chatbot names; the backend picks the dose (chat-log-proposal.service). */
+export const VACCINE_FAMILIES = [
+    "bcg",
+    "opv",
+    "hepatitis_b",
+    "hepatitis_a",
+    "pentavalent",
+    "rotavirus",
+    "pcv",
+    "ipv",
+    "mmr",
+    "mr",
+    "je",
+    "vitamin_a",
+    "dpt",
+    "hib",
+    "influenza",
+    "varicella",
+] as const;
+
+/**
+ * The same rules as the baby log screens' own validators (diaper-log, feeding-log,
+ * vaccination-log, growth-log), minus the child and the time: the child is resolved
+ * from her children and the time is when she says yes.
+ */
+const BABY_FIELD_SCHEMAS: Record<TBabyLogType, Joi.ObjectSchema> = {
+    diaper: Joi.object({
+        kind: Joi.string()
+            .valid(...DIAPER_KINDS)
+            .required(),
+        count: Joi.number().integer().min(1).max(10).default(1),
+    }),
+    baby_feed: Joi.object({
+        milkSource: Joi.string()
+            .valid(...MILK_SOURCES)
+            .required(),
+        deliveryMethod: Joi.string().valid(...DELIVERY_METHODS),
+        side: Joi.when("deliveryMethod", {
+            is: "direct",
+            then: Joi.string()
+                .valid(...FEED_SIDES)
+                .required(),
+            otherwise: Joi.forbidden(),
+        }),
+        minutes: Joi.when("deliveryMethod", {
+            is: "direct",
+            then: Joi.number().integer().min(1).max(180).required(),
+            otherwise: Joi.forbidden(),
+        }),
+        ml: Joi.when("deliveryMethod", {
+            is: "direct",
+            then: Joi.forbidden(),
+            otherwise: Joi.number().integer().min(1).max(500).required(),
+        }),
+    }),
+    vaccine: Joi.object({
+        visit: Joi.object({
+            unit: Joi.string().valid("birth", "week", "month").required(),
+            n: Joi.when("unit", {
+                is: "birth",
+                then: Joi.forbidden(),
+                otherwise: Joi.number().integer().min(0).max(60).required(),
+            }),
+        }),
+        vaccines: Joi.array()
+            .items(
+                Joi.object({
+                    family: Joi.string()
+                        .valid(...VACCINE_FAMILIES)
+                        .required(),
+                    dose: Joi.number().integer().min(1).max(5),
+                }),
+            )
+            .min(1)
+            .max(10),
+    }).or("visit", "vaccines"),
+    baby_growth: Joi.object({
+        weight_kg: Joi.number().min(0.5).max(30),
+        length_cm: Joi.number().min(30).max(130),
+        head_circumference_cm: Joi.number().min(20).max(65),
+    }).or("weight_kg", "length_cm", "head_circumference_cm"),
+};
 
 /**
  * Mother log request validation.
@@ -153,7 +242,7 @@ export const reminderFieldsSchema = Joi.object({
  */
 export const chatLogProposalValidator = Joi.object({
     logType: Joi.string()
-        .valid(...APPEND_LOG_TYPES, ...DAILY_LOG_TYPES, "medicine_dose", "reminder")
+        .valid(...APPEND_LOG_TYPES, ...DAILY_LOG_TYPES, ...BABY_LOG_TYPES, "medicine_dose", "reminder")
         .required(),
     fields: Joi.alternatives()
         .conditional("logType", {
@@ -165,12 +254,19 @@ export const chatLogProposalValidator = Joi.object({
                 { is: "medicine_dose", then: Joi.object({}) },
                 // Not a log: a reminder she asked Viva to set, created on her Yes.
                 { is: "reminder", then: reminderFieldsSchema },
+                ...BABY_LOG_TYPES.map((type) => ({ is: type, then: BABY_FIELD_SCHEMAS[type] })),
             ],
         })
         .required(),
     mode: Joi.when("logType", {
         is: Joi.valid(...DAILY_LOG_TYPES),
         then: Joi.string().valid("add", "set").default("add"),
+        otherwise: Joi.forbidden(),
+    }),
+    // Baby logs: the child's name as the chatbot resolved it from her profile; a hint only.
+    childName: Joi.when("logType", {
+        is: Joi.valid(...BABY_LOG_TYPES),
+        then: Joi.string().trim().min(1).max(40),
         otherwise: Joi.forbidden(),
     }),
     medicineRef: Joi.when("logType", {

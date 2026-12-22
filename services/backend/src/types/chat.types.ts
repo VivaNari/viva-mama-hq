@@ -157,6 +157,8 @@ export interface IPendingLog {
     medicineId?: Schema.Types.ObjectId | string | null;
     /** medicine_dose: how to name it on the card (her list's preset key or name). */
     medicineRef?: { presetKey?: string; name?: string } | null;
+    /** Baby logs (BUG-016): which of her children it is saved to. */
+    childId?: Schema.Types.ObjectId | string | null;
     status: TPendingLogStatus;
     savedLogId?: Schema.Types.ObjectId | string | null;
 }

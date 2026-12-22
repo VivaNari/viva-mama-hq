@@ -2,10 +2,17 @@ import { Types } from "mongoose";
 
 import { chatLogProposalValidator } from "../../api/v1/validators/mother-log/mother-log.validator";
 import messageModel from "../../models/message.model";
+import { BABY_LOG_TYPES } from "../../api/v1/validators/mother-log/mother-log.validator";
 import { IPendingLog, MessageRoleEnum } from "../../types/chat.types";
+import { IChild } from "../../types/user.types";
 import { APPEND_LOG_TYPES, TAppendLogType, TDailyLogType } from "../../types/mother-log.types";
 import { getISTCalendarDate } from "../date/date.service";
+import DiaperLogService from "../diaper-log/diaper-log.service";
+import FeedingLogService from "../feeding-log/feeding-log.service";
+import GrowthLogService from "../growth-log/growth-log.service";
 import ReminderService from "../reminders/reminder.service";
+import VaccinationLogService from "../vaccination-log/vaccination-log.service";
+import { loadChildren, mergedGrowth, resolveChild, vaccineKeysFor } from "./chat-baby-log";
 import MotherLogService from "./mother-log.service";
 
 /** More than this in one message is not a mother logging her day. */
@@ -84,6 +91,10 @@ export const confirmationReply = (
 class ChatLogProposalService {
     private logs = new MotherLogService();
     private reminders = new ReminderService();
+    private diapers = new DiaperLogService();
+    private feeds = new FeedingLogService();
+    private vaccines = new VaccinationLogService();
+    private growth = new GrowthLogService();
 
     /**
      * Validate what the chatbot proposed and turn it into pending card items. Anything
@@ -94,11 +105,31 @@ class ChatLogProposalService {
         if (!Array.isArray(raw) || raw.length === 0) return [];
 
         const items: IPendingLog[] = [];
+        let children: IChild[] | null = null;
         for (const proposal of raw.slice(0, MAX_PROPOSALS_PER_MESSAGE)) {
             const { error, value } = chatLogProposalValidator.validate(proposal);
             if (error) {
                 console.warn(`Dropping chat log proposal for user ${userId}: ${error.message}`);
                 continue;
+            }
+
+            let fields = value.fields;
+            let childId: string | null = null;
+            if ((BABY_LOG_TYPES as readonly string[]).includes(value.logType)) {
+                children ??= await loadChildren(userId);
+                const child = resolveChild(children, value.childName);
+                if (!child) {
+                    console.warn(`Dropping baby log proposal for user ${userId}: child unclear`);
+                    continue;
+                }
+                childId = String(child._id);
+                if (value.logType === "vaccine") {
+                    const vaccineKeys = await vaccineKeysFor(userId, child, value.fields);
+                    if (vaccineKeys.length === 0) continue;
+                    fields = { vaccineKeys };
+                }
+                // Shown on the card ("Riya · Potty"); write() ignores it.
+                fields = { ...fields, childName: child.name };
             }
 
             let medicineId: string | null = null;
@@ -120,7 +151,8 @@ class ChatLogProposalService {
             items.push({
                 _id: new Types.ObjectId() as unknown as IPendingLog["_id"],
                 logType: value.logType,
-                fields: value.fields,
+                fields,
+                ...(childId ? { childId: childId as NonNullable<IPendingLog["childId"]> } : {}),
                 mode: value.mode ?? null,
                 medicineId,
                 medicineRef,
@@ -279,6 +311,10 @@ class ChatLogProposalService {
             return created.reminder._id as unknown as Types.ObjectId;
         }
 
+        if ((BABY_LOG_TYPES as readonly string[]).includes(item.logType)) {
+            return this.writeBaby(userId, item);
+        }
+
         const context = await this.logs.getContext(userId);
 
         if ((APPEND_LOG_TYPES as readonly string[]).includes(item.logType)) {
@@ -329,6 +365,55 @@ class ChatLogProposalService {
             context,
         });
         return null;
+    };
+
+    /** A baby log, through the same services the baby log screens use. */
+    private writeBaby = async (userId: string, item: IPendingLog): Promise<Types.ObjectId | null> => {
+        const childId = String(item.childId ?? "");
+        const f = item.fields as Record<string, any>;
+        const now = new Date();
+
+        if (item.logType === "diaper") {
+            const count = Math.max(1, Math.min(10, Number(f.count ?? 1)));
+            for (let i = 0; i < count; i += 1) {
+                await this.diapers.addEntry({ userId, childId, kind: f.kind, loggedAt: now });
+            }
+            return null;
+        }
+
+        if (item.logType === "baby_feed") {
+            const { settings } = await this.feeds.resolveSettings(userId, childId, now);
+            const entry = {
+                _id: new Types.ObjectId(),
+                milkSource: f.milkSource,
+                ...(f.deliveryMethod !== undefined ? { deliveryMethod: f.deliveryMethod } : {}),
+                ...(f.deliveryMethod === "direct" ? { side: f.side, minutes: f.minutes } : { ml: f.ml }),
+                feedAt: now,
+            };
+            await this.feeds.addEntry({
+                userId,
+                childId,
+                kind: "feed",
+                entry: entry as never,
+                at: now,
+                feedingMethod: settings.feedingMethod,
+            });
+            return null;
+        }
+
+        const today = getISTCalendarDate();
+
+        if (item.logType === "vaccine") {
+            for (const vaccineKey of (f.vaccineKeys ?? []) as string[]) {
+                await this.vaccines.record({ userId, childId, vaccineKey, givenOn: today });
+            }
+            return null;
+        }
+
+        // baby_growth
+        const measurement = await mergedGrowth(userId, childId, today, f);
+        const log = await this.growth.upsertForDate({ userId, childId, measuredOn: today, measurement });
+        return (log?._id as unknown as Types.ObjectId) ?? null;
     };
 }
 

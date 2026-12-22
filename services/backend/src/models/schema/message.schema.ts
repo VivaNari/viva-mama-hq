@@ -119,6 +119,8 @@ const messageSchema: Schema<IMessage> = new Schema<IMessage>(
                     mode: { type: String, enum: ["add", "set", null], default: null },
                     medicineId: { type: Schema.Types.ObjectId, default: null },
                     medicineRef: { type: Schema.Types.Mixed, default: null },
+                    // Baby logs (BUG-016): the child it is saved to.
+                    childId: { type: Schema.Types.ObjectId, default: null },
                     status: {
                         type: String,
                         enum: ["pending", "saved", "dismissed", "needs_medicine"],

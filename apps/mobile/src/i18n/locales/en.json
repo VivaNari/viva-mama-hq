@@ -2336,7 +2336,13 @@
     "reminderTitleDone": "Reminder",
     "yesSet": "Yes, set",
     "setView": "Set ✓ · View",
-    "notSet": "Not set"
+    "notSet": "Not set",
+    "baby": {
+      "diaper": "{{kind}} diaper ×{{count}}",
+      "breastfeed": "Breastfed {{minutes}} min ({{side}})",
+      "milk": "{{milk}} {{ml}} ml",
+      "vaccines": "Vaccines: {{names}}"
+    }
   },
   "healthRecords": {
     "title": "My records",

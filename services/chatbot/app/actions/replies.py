@@ -66,6 +66,26 @@ _ASK: Dict[Tuple[str, str], Dict[str, str]] = {
         "en": "Sure. **What time** should I remind you?",
         "hi": "ज़रूर। मैं आपको **किस समय** याद दिलाऊँ?",
     },
+    ("diaper", "kind"): {
+        "en": "Was it a **wet** nappy (pee), a **dirty** one (potty), or **both**?",
+        "hi": "क्या यह **गीला** डायपर (सूसू) था, **गंदा** (पॉटी), या **दोनों**?",
+    },
+    ("baby_feed", "minutes"): {
+        "en": "For how many **minutes** did you breastfeed?",
+        "hi": "आपने कितने **मिनट** स्तनपान कराया?",
+    },
+    ("baby_feed", "ml"): {
+        "en": "How much milk did the baby have, in **ml**?",
+        "hi": "बच्चे ने कितना दूध पिया, **ml** में?",
+    },
+    ("vaccine", "which"): {
+        "en": "Which vaccines were given? You can name them (like BCG or polio) or say the visit, like **the 6-week vaccines**.",
+        "hi": "कौन-से टीके लगे? आप नाम बता सकती हैं (जैसे BCG या पोलियो) या विज़िट, जैसे **6 हफ़्ते वाले टीके**।",
+    },
+    ("baby_growth", "value"): {
+        "en": "What was the baby's **weight** (kg) or **length** (cm)?",
+        "hi": "बच्चे का **वज़न** (किलो) या **लंबाई** (सेमी) कितनी थी?",
+    },
     ("medicine", "name"): {
         "en": "Which medicine or supplement did you take?",
         "hi": "आपने कौन-सी दवा या सप्लीमेंट ली?",
@@ -90,6 +110,20 @@ _WHAT = {
     "pumping": {"en": "pumping", "hi": "पंपिंग"},
     "meal": {"en": "meal", "hi": "भोजन"},
     "medicine": {"en": "medicine", "hi": "दवा"},
+    "diaper": {"en": "nappies", "hi": "डायपर"},
+    "baby_feed": {"en": "the feed", "hi": "फ़ीड"},
+    "vaccine": {"en": "the vaccine", "hi": "टीके"},
+    "baby_growth": {"en": "the baby's growth", "hi": "बच्चे की बढ़त"},
+}
+
+_WHICH_CHILD = {
+    "en": "Which baby is this for: {names}?",
+    "hi": "यह किस बच्चे के लिए है: {names}?",
+}
+
+_NO_CHILD = {
+    "en": "I can save this once your baby is added to the app. You can add your baby from your profile.",
+    "hi": "आपका बच्चा ऐप में जुड़ जाने के बाद मैं इसे सहेज सकूँगी। आप प्रोफ़ाइल से बच्चे को जोड़ सकती हैं।",
 }
 
 
@@ -121,3 +155,15 @@ def ask_reply(text: str, kind: str, field: str) -> str:
     if template:
         return template[lang]
     return _ASK_VALUE[lang].format(what=_WHAT.get(kind, _WHAT["bp"])[lang])
+
+
+def which_child_reply(text: str, names) -> str:
+    lang = _lang(text)
+    joiner = " या " if lang == "hi" else " or "
+    shown = [f"**{n}**" for n in names]
+    listed = ", ".join(shown[:-1]) + joiner + shown[-1] if len(shown) > 1 else "".join(shown)
+    return _WHICH_CHILD[lang].format(names=listed)
+
+
+def no_child_reply(text: str) -> str:
+    return _NO_CHILD[_lang(text)]
