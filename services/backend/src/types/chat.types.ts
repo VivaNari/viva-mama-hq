@@ -136,6 +136,8 @@ export interface ISuggestedContent {
     featuredImage?: string;
     locked: boolean;
     hasVideo: boolean;
+    /** BUG-030: the video the app plays under the card. Only on unlocked cards. */
+    videoUrl?: string;
 }
 
 /**

@@ -11,7 +11,7 @@ import { entitlementService } from "../entitlements/entitlement.service";
 import { applyContentEntitlements, findVisibleContents } from "./content-access.service";
 import { profileState } from "./content-search-profile.service";
 import { localizeContent } from "../../utils/i18n/localizeContent";
-import { contentMediaType } from "./content-source";
+import { contentMediaType, contentVideoUrls } from "./content-source";
 import { EContentMediaType } from "../../types/content-search-profile.types";
 
 /** A content the chatbot may suggest to this user. Sent with every chat request. */
@@ -92,6 +92,11 @@ export async function resolveSuggestedContents(
         const content = byId.get(p.id);
         if (!content) return [];
         const shown = localizeContent(content, lang);
+        // BUG-030: the app plays the video right under the card. Her language's video
+        // first, else the source's. A locked card gets no link: premium stays gated.
+        const videoUrl = p.locked
+            ? undefined
+            : (contentVideoUrls(shown)[0] ?? contentVideoUrls(content)[0]);
         return [
             {
                 contentId: p.id,
@@ -100,6 +105,7 @@ export async function resolveSuggestedContents(
                 locked: p.locked,
                 // From the source, not the localized copy: a video item stays a video.
                 hasVideo: contentMediaType(content) !== EContentMediaType.ARTICLE,
+                ...(videoUrl ? { videoUrl } : {}),
             },
         ];
     });

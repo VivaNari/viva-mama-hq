@@ -9,6 +9,7 @@ import { useSubscriptionContext } from '../../context/SubscriptionContext';
 import { colors } from '../../public/assets/colors';
 import { globalStyles } from '../../public/styles/globalStyles';
 import { ISuggestedContent } from '../../types/chat.types';
+import YoutubeVideo, { extractYoutubeVideoId } from '../content/YoutubeVideo';
 
 interface SuggestedContentCardsProps {
     suggestedContents?: ISuggestedContent[];
@@ -57,49 +58,58 @@ const CardList: React.FC<{ cards: ISuggestedContent[] }> = ({ cards }) => {
             <Text style={[styles.heading, globalStyles.fontSemiBold]}>
                 {t('chat.suggestedReading')}
             </Text>
-            {cards.map((card) => (
-                <TouchableOpacity
-                    key={card.contentId}
-                    style={styles.card}
-                    activeOpacity={0.8}
-                    onPress={() => open(card)}
-                    accessibilityRole="button"
-                    accessibilityLabel={
-                        card.locked
-                            ? t('chat.suggestedLockedA11y', { title: card.title })
-                            : card.title
-                    }
-                >
-                    <View style={styles.thumbWrap}>
-                        {card.featuredImage ? (
-                            <Image source={{ uri: card.featuredImage }} style={styles.thumb} />
-                        ) : (
-                            <View style={[styles.thumb, styles.thumbEmpty]} />
-                        )}
-                        {card.hasVideo && (
-                            <View style={styles.play}>
-                                <Lucide name="play" size={12} color={colors.darkPurple} />
+            {cards.map((card) => {
+                // BUG-030: a video plays right here, in a frame joined to its card.
+                const videoUrl =
+                    !card.locked && card.videoUrl && extractYoutubeVideoId(card.videoUrl)
+                        ? card.videoUrl
+                        : null;
+                return (
+                    <View key={card.contentId}>
+                        <TouchableOpacity
+                            style={[styles.card, videoUrl ? styles.cardWithVideo : null]}
+                            activeOpacity={0.8}
+                            onPress={() => open(card)}
+                            accessibilityRole="button"
+                            accessibilityLabel={
+                                card.locked
+                                    ? t('chat.suggestedLockedA11y', { title: card.title })
+                                    : card.title
+                            }
+                        >
+                            <View style={styles.thumbWrap}>
+                                {card.featuredImage ? (
+                                    <Image source={{ uri: card.featuredImage }} style={styles.thumb} />
+                                ) : (
+                                    <View style={[styles.thumb, styles.thumbEmpty]} />
+                                )}
+                                {card.hasVideo && (
+                                    <View style={styles.play}>
+                                        <Lucide name="play" size={12} color={colors.darkPurple} />
+                                    </View>
+                                )}
                             </View>
-                        )}
-                    </View>
-                    <Text
-                        style={[styles.title, globalStyles.fontSemiBold]}
-                        numberOfLines={3}
-                    >
-                        {card.title}
-                    </Text>
-                    {card.locked ? (
-                        <View style={styles.lockBadge}>
-                            <Lucide name="lock" size={12} color={colors.white} />
-                            <Text style={[styles.lockText, globalStyles.fontSemiBold]}>
-                                {t('chat.premium')}
+                            <Text
+                                style={[styles.title, globalStyles.fontSemiBold]}
+                                numberOfLines={3}
+                            >
+                                {card.title}
                             </Text>
-                        </View>
-                    ) : (
-                        <Lucide name="chevron-right" size={18} color={colors.darkPurple} />
-                    )}
-                </TouchableOpacity>
-            ))}
+                            {card.locked ? (
+                                <View style={styles.lockBadge}>
+                                    <Lucide name="lock" size={12} color={colors.white} />
+                                    <Text style={[styles.lockText, globalStyles.fontSemiBold]}>
+                                        {t('chat.premium')}
+                                    </Text>
+                                </View>
+                            ) : (
+                                <Lucide name="chevron-right" size={18} color={colors.darkPurple} />
+                            )}
+                        </TouchableOpacity>
+                        {videoUrl && <YoutubeVideo url={videoUrl} style={styles.videoFrame} />}
+                    </View>
+                );
+            })}
         </View>
     );
 };
@@ -122,6 +132,20 @@ const styles = StyleSheet.create({
         borderWidth: 1,
         borderColor: colors.purple,
         backgroundColor: colors.white,
+    },
+    // Joined to the video frame below it: one outline around both.
+    cardWithVideo: {
+        borderBottomLeftRadius: 0,
+        borderBottomRightRadius: 0,
+        borderBottomWidth: 0,
+    },
+    videoFrame: {
+        borderWidth: 1,
+        borderTopWidth: 0,
+        borderColor: colors.purple,
+        borderBottomLeftRadius: 12,
+        borderBottomRightRadius: 12,
+        backgroundColor: colors.black,
     },
     thumbWrap: {
         position: 'relative',

@@ -266,3 +266,14 @@ jest.mock('@react-native-clipboard/clipboard', () => ({
   __esModule: true,
   default: { setString: jest.fn(), getString: jest.fn(() => Promise.resolve('')) },
 }));
+
+// YouTube player (a WebView). Every chat bubble reaches it through the suggested video
+// card (BUG-030), and it ships untranspiled ESM. A plain view stands in for it.
+jest.mock('react-native-youtube-iframe', () => {
+  const React = require('react');
+  const { View } = require('react-native');
+  return {
+    __esModule: true,
+    default: props => React.createElement(View, { testID: `yt-${props.videoId}` }),
+  };
+});

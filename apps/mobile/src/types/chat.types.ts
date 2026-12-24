@@ -60,6 +60,8 @@ export interface ISuggestedContent {
   featuredImage?: string;
   locked: boolean;
   hasVideo: boolean;
+  /** BUG-030: the video played under the card in the chat. Only on unlocked cards. */
+  videoUrl?: string;
 }
 
 export interface IAiMessage {

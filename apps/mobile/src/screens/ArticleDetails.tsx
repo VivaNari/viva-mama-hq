@@ -23,41 +23,8 @@ import { colors } from "../public/assets/colors.ts";
 import { globalStyles } from "../public/styles";
 import { ContentDetailsStyles } from "../public/styles/contentStyles";
 import { ContentBodyTypeEnum, IUserContent, IUserContentresponse } from "../types/content.types.ts";
-import YoutubePlayer from 'react-native-youtube-iframe';
+import YoutubeVideo from '../components/content/YoutubeVideo';
 
-
-const extractYoutubeVideoId = (url: string) => {
-    const regExp = /^.*((youtu.be\/)|(v\/)|(\/u\/\w\/)|(embed\/)|(watch\?))\??v?=?([^#&?]*).*/;
-    const match = url.match(regExp);
-    return (match && match[7].length === 11) ? match[7] : null;
-};
-
-const ArticleVideo = ({ url }: { url: string }) => {
-    const [playing, setPlaying] = React.useState(false);
-    const videoId = extractYoutubeVideoId(url);
-
-    const onStateChange = React.useCallback((state: string) => {
-        if (state === "ended") {
-            setPlaying(false);
-            track(AnalyticsEvent.VIDEO_COMPLETED, { content_id: videoId ?? url });
-        } else if (state === "playing") {
-            track(AnalyticsEvent.VIDEO_STARTED, { content_id: videoId ?? url });
-        }
-    }, [videoId, url]);
-
-    if (!videoId) return null;
-
-    return (
-        <View style={{ height: 220, marginVertical: 20, borderRadius: 10, overflow: 'hidden' }}>
-            <YoutubePlayer
-                height={220}
-                play={playing}
-                videoId={videoId}
-                onChangeState={onStateChange}
-            />
-        </View>
-    );
-};
 
 const renderContentBody = (article: IUserContent) => {
     if (!article?.contentBody?.length) return null;
@@ -99,7 +66,9 @@ const renderContentBody = (article: IUserContent) => {
             case ContentBodyTypeEnum.VIDEO:
                 return (
                     <View key={key} style={{ height: 220, marginBottom: 20, borderRadius: 10, overflow: 'hidden' }}>
-                        <ArticleVideo url={item.body} />
+                        <View style={{ height: 220, marginVertical: 20, borderRadius: 10, overflow: 'hidden' }}>
+                            <YoutubeVideo url={item.body} height={220} />
+                        </View>
                     </View>
 
                 );

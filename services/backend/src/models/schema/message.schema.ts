@@ -101,6 +101,7 @@ const messageSchema: Schema<IMessage> = new Schema<IMessage>(
                     featuredImage: String,
                     locked: { type: Boolean, default: false },
                     hasVideo: { type: Boolean, default: false },
+                    videoUrl: { type: String, default: undefined },
                 },
             ],
             default: [],

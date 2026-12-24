@@ -175,6 +175,21 @@ describe("resolveSuggestedContents", () => {
         ]);
     });
 
+    it("an unlocked video card carries its video link (BUG-030)", async () => {
+        const v = await content("Bathing your baby", {
+            contentBody: [
+                { contentType: "PARAGRAPH", body: "How to bathe." },
+                { contentType: "VIDEO", body: "https://youtu.be/abcdefghijk" },
+            ],
+        });
+        const cards = await resolveSuggestedContents(
+            [{ id: String(v._id) }],
+            [{ id: String(v._id), locked: false }],
+            EN,
+        );
+        expect(cards[0]).toMatchObject({ hasVideo: true, videoUrl: "https://youtu.be/abcdefghijk" });
+    });
+
     it("at most two cards and one locked, without duplicates", async () => {
         const docs = await Promise.all(["A", "B", "C", "D"].map((t) => content(t)));
         const allowed = docs.map((d, i) => ({ id: String(d._id), locked: i < 2 }));
