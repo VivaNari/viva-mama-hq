@@ -3,6 +3,7 @@ import React, {
   createContext,
   useContext,
   useEffect,
+  useRef,
   useState,
 } from 'react';
 import i18n from '../i18n';
@@ -74,6 +75,17 @@ export const LanguageProvider = ({ children }: { children: React.ReactNode }) =>
       i18n.off('languageChanged', onChange);
     };
   }, []);
+
+  // BUG-031: on logout (signed in -> signed out) forget the choice, so the language
+  // screen shows again at the next sign-in. Only that change counts: a first launch
+  // with no token must keep a language picked before signing in.
+  const previousToken = useRef(userToken);
+  useEffect(() => {
+    if (previousToken.current && !userToken) {
+      setHasSelectedLanguage(false);
+    }
+    previousToken.current = userToken;
+  }, [userToken]);
 
   // Reconcile local choice with the backend once we're logged in:
   //  - local choice exists -> push it so the server matches (local wins for UI).

@@ -29,6 +29,7 @@ import logging
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
+from app.screening.context import latest_result, result_line
 from app.mcp.db_connection import get_users_collection
 from bson import ObjectId
 
@@ -374,6 +375,8 @@ def get_user_profile(user_id: str) -> Dict[str, Any]:
             "alcohol_use": _text(onboarding.get("alcohol_use")),
             # Clinician Rule A5: when her last mood check was done (the date only).
             "last_mood_check": _last_mood_check(user_doc.get("mood_screenings")),
+            # BUG-028: her latest result too, so Viva can talk about it when she asks.
+            "last_mood_result": latest_result(user_doc.get("mood_screenings")),
         }
 
         return profile
@@ -734,9 +737,13 @@ def format_profile_for_prompt(profile: Dict[str, Any]) -> str:
     if location:
         parts.append(f"Location: {location}.")
 
-    # Scores stay out of the prompt; the date tells the mood-check offer to wait two weeks.
+    # BUG-028: her latest result (the client asked for it in Viva's context). The date in
+    # the line also tells the mood-check offer to wait two weeks.
+    last_result = result_line(profile.get("last_mood_result"))
     last_check = profile.get("last_mood_check")
-    if last_check:
+    if last_result:
+        parts.append(last_result)
+    elif last_check:
         parts.append(f"Mood check: last completed on {last_check} (do not mention it unless she asks).")
 
     # Not collected anywhere in the app today. Saying so stops the model assuming she

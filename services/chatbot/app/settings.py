@@ -378,6 +378,33 @@ class Settings(BaseSettings):
         description="Minimum similarity score (0-1) to use RAG context",
     )
 
+    # BUG-032: when the shared Vertex quota is busy, calls can hang for minutes and the
+    # backend gives up at 150 s, so she got no reply at all. These limits end the turn
+    # in time to send the "extreme traffic, try again" message instead.
+    llm_request_timeout_s: float = Field(
+        default=30.0,
+        gt=0,
+        description="Time limit for one chat model call (main answer, translation, classifiers).",
+    )
+    llm_max_retries: int = Field(
+        default=1,
+        ge=0,
+        description="Retries for a chat model call. Each retry waits, so keep this low.",
+    )
+    chat_turn_budget_s: float = Field(
+        default=110.0,
+        gt=0,
+        description=(
+            "The whole chat turn must finish within this many seconds. Keep it well under "
+            "the backend's 150 s chat timeout."
+        ),
+    )
+    translation_timeout_s: float = Field(
+        default=12.0,
+        gt=0,
+        description="Time limit for the optional query translation before retrieval.",
+    )
+
     rag_translation_fallback_threshold: float = Field(
         default=0.75,
         ge=0.0,

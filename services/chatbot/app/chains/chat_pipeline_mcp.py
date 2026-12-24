@@ -77,6 +77,7 @@ from app.chains.emotional import (
     profile_for_emotional_reply,
 )
 from app.chains.feeding import feeding_note
+from app.screening.context import asks_about_check, knowledge_note as mood_check_knowledge
 from app.screening.flow import OFFER_NOTE as MOOD_OFFER_NOTE
 from app.screening.flow import handle as screening_handle
 from app.screening.flow import new_offer_state, offer_text, should_offer
@@ -1274,18 +1275,30 @@ NO_CONTEXT_FALLBACK_HI = (
 )
 
 
-# BUG-017: the model could not answer (most often a 429 from the shared Vertex quota).
+# BUG-017 / BUG-032: the model could not answer in time (most often a 429 or a slow
+# reply from the shared Vertex quota).
 # The turn is refunded, so the message can say it was not counted.
 LLM_UNAVAILABLE = {
     "en": (
-        "Sorry, I couldn't answer just now because I'm receiving a lot of questions. "
-        "Please send your message again in a minute. This question was not counted."
+        "Sorry, we are facing extreme traffic right now, so I couldn't answer. "
+        "Please try again after a few minutes. This question was not counted."
     ),
     "hi": (
-        "माफ़ कीजिए, अभी बहुत सारे सवाल आने की वजह से मैं जवाब नहीं दे पाई। "
-        "कृपया एक मिनट बाद अपना मैसेज फिर से भेजें। यह सवाल गिना नहीं गया है।"
+        "माफ़ कीजिए, अभी बहुत ज़्यादा ट्रैफ़िक होने की वजह से मैं जवाब नहीं दे पाई। "
+        "कृपया कुछ मिनट बाद फिर से कोशिश करें। यह सवाल गिना नहीं गया है।"
     ),
 }
+
+
+def _turn_time_left(request_start_time: float) -> float:
+    """Seconds left in this chat turn's budget (BUG-032). Can be negative."""
+    return settings.chat_turn_budget_s - (time.time() - request_start_time)
+
+
+# Time kept back for the main answer when deciding whether translation can run.
+_MAIN_ANSWER_RESERVE_S = 40.0
+# The main answer always gets at least this long, even late in the turn.
+_MIN_ANSWER_WINDOW_S = 2.0
 
 
 def llm_unavailable_message(user_text: str) -> str:
@@ -2413,11 +2426,27 @@ async def chat_once(
             # whichever variant scored higher. This removes the single point of
             # failure — a bad translation can no longer sink a query, and a query the
             # embedder already handles well never touches the translator at all.
-            if best_score < settings.rag_translation_fallback_threshold:
+            translate_window = min(
+                settings.translation_timeout_s,
+                _turn_time_left(request_start_time) - _MAIN_ANSWER_RESERVE_S,
+            )
+            if best_score < settings.rag_translation_fallback_threshold and translate_window > 1:
                 translate_start = time.time()
-                translated = await loop.run_in_executor(
-                    None, translate_query_for_rag, query_text, request_id
-                )
+                try:
+                    # BUG-032: translation is only a retrieval helper. If the model
+                    # is slow, retrieve with her own words and keep time for the answer.
+                    translated = await asyncio.wait_for(
+                        loop.run_in_executor(
+                            None, translate_query_for_rag, query_text, request_id
+                        ),
+                        timeout=translate_window,
+                    )
+                except asyncio.TimeoutError:
+                    logger.warning(
+                        f"[{request_id}] Translation took over {translate_window:.0f}s; "
+                        "using the original query"
+                    )
+                    translated = query_text
                 # A second model call on weak retrieval: worth seeing on its own.
                 timings["translate"] = (time.time() - translate_start) * 1000
                 if translated and translated.strip().lower() != query_text.strip().lower():
@@ -2658,6 +2687,10 @@ async def chat_once(
             screening_state,
         )
     )
+    if not crisis and asks_about_check(safe_text):
+        # BUG-028: she is asking about the mood check: give the model its questions.
+        prompt_query += mood_check_knowledge()
+        logger.info(f"[{request_id}] Mood check questions added to the prompt")
     prompt_profile = user_context.profile_context
     if crisis:
         prompt_query += CRISIS_NOTE
@@ -2708,7 +2741,16 @@ async def chat_once(
 
         # Issue #9: Run LLM in executor to avoid blocking
         loop = asyncio.get_event_loop()
-        llm_response = await loop.run_in_executor(None, llm.invoke, final_prompt)
+        # BUG-032: stop waiting before the backend's timeout, so she gets the
+        # "busy, try again" message rather than no reply.
+        llm_window = max(_turn_time_left(request_start_time), _MIN_ANSWER_WINDOW_S)
+        try:
+            llm_response = await asyncio.wait_for(
+                loop.run_in_executor(None, llm.invoke, final_prompt),
+                timeout=llm_window,
+            )
+        except asyncio.TimeoutError as exc:
+            raise TimeoutError(f"main answer took over {llm_window:.0f}s") from exc
         # Length only: the answer is about her health and does not belong in logs.
         logger.info(
             f"[{request_id}] LLM responded: {len(getattr(llm_response, 'content', '') or '')} chars"

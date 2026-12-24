@@ -40,6 +40,9 @@ _ANALYZER_TEMPERATURE = 0.1
 # Summarising her stored records: the same records should summarise the same way.
 _SUMMARIZER_TEMPERATURE = 0.1
 
+# Roles called while she waits for a chat reply (BUG-032).
+_CHAT_TURN_ROLES = frozenset({"main", "classifier", "extractor"})
+
 # Cache built clients by config so repeated calls reuse one instance.
 _clients: Dict[str, BaseChatModel] = {}
 
@@ -72,6 +75,12 @@ def _build_vertex(model: str, temperature: float, role: str) -> BaseChatModel:
         "max_retries": 2,
         "safety_settings": safety_settings,
     }
+    # BUG-032: roles that run inside a chat turn get a short time limit and few
+    # retries, so a busy region fails fast instead of hanging past the backend's
+    # timeout. Attachment, summary and drafting roles keep the defaults.
+    if role in _CHAT_TURN_ROLES:
+        kwargs["timeout"] = settings.llm_request_timeout_s
+        kwargs["max_retries"] = settings.llm_max_retries
     # Empty project => let the SDK infer it from ADC / environment.
     if settings.vertex_project:
         kwargs["project"] = settings.vertex_project

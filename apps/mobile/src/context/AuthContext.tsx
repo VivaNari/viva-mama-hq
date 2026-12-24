@@ -504,6 +504,9 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
 
       await AsyncStorage.removeItem('userToken');
       await AsyncStorage.removeItem('onboardingStatus');
+      // BUG-031: the language choice belongs to the account, so the next sign-in
+      // on this phone starts at the language screen again.
+      await AsyncStorage.removeItem(LANGUAGE_STORAGE_KEY);
       await clearVoicePreferences();
       await chatDB.clearChatHistoryV2();
       setUserToken(null);
