@@ -78,7 +78,12 @@ from app.chains.emotional import (
 )
 from app.chains.feeding import feeding_note
 from app.screening.context import asks_about_check, knowledge_note as mood_check_knowledge
-from app.chains.history_button import SHOWN_KEY as HISTORY_SHOWN_KEY, history_note, take_history_tag
+from app.chains.history_button import (
+    SHOWN_KEY as HISTORY_SHOWN_KEY,
+    history_note,
+    take_history_tag,
+    topic_needs_history,
+)
 from app.screening.flow import OFFER_NOTE as MOOD_OFFER_NOTE
 from app.screening.flow import handle as screening_handle
 from app.screening.flow import new_offer_state, offer_text, should_offer
@@ -2811,7 +2816,10 @@ async def chat_once(
     draft_answer, card_picks = extract_picks(draft_answer, card_plan.plan)
     # BUG-024: always strip the tag; the button only when it was offered this turn.
     draft_answer, history_tag = take_history_tag(draft_answer)
-    suggest_history = history_offer and history_tag and llm_ok
+    # The model's tag, or her question is on a topic that needs a missing part.
+    suggest_history = history_offer and llm_ok and (
+        history_tag or topic_needs_history(safe_text, history_missing)
+    )
     if not llm_ok:
         card_picks = []
 

@@ -52,7 +52,8 @@ import NotificationService from "./notification.service";
 
 import { getUuid } from "../../utils/commonFunctions/uuid";
 import logger, { createModuleLogger } from "../../utils/logger";
-import { ONBOARDING_SLUG } from "../../constants/conversationSlugs";
+import { ONBOARDING_SLUG, ONBOARDING_SLUG_V3 } from "../../constants/conversationSlugs";
+import { INTRO_NODE_ID } from "../chat-system/onboarding-intro";
 import { freeTextForStorage } from "../../constants/onboarding";
 import ChatFlowService from "../chat-system/chat-flow.service";
 import { refreshRiskFlags } from "../users/risk-flags.service";
@@ -906,7 +907,9 @@ class WeeklyCheckinService {
         const questionNodes = flowDefinition.nodes.filter(
             (node: IFlowNode) =>
                 ["QUESTION_SINGLE", "QUESTION_MULTI", "QUESTION_FREE"].includes(node.nodeType) &&
-                isAskedAtSignup(flowDefinition.slug, node.id),
+                isAskedAtSignup(flowDefinition.slug, node.id) &&
+                // BUG-003: v3 skips the intro (the journey slides say it), so it isn't counted.
+                !(flowDefinition.slug === ONBOARDING_SLUG_V3 && node.id === INTRO_NODE_ID),
         );
 
         return {

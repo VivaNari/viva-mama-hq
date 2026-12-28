@@ -29,6 +29,8 @@ import { clearTestDb, closeTestDb, connectTestDb } from "./helpers/db";
 import app from "../src/app";
 import env from "../src/config/env";
 import messageModel from "../src/models/message.model";
+import flowDefinitionModel from "../src/models/flowDefinition.model";
+import flowInstanceModel from "../src/models/flowInstance.model";
 import UserModel from "../src/models/user.model";
 import { MessageRoleEnum } from "../src/types/chat.types";
 import { EUserCategory } from "../src/types/user.types";
@@ -52,6 +54,17 @@ const reply = async (userId: string) =>
     (
         await messageModel.create({ userId, role: MessageRoleEnum.ASSITANT, text: "Rest well." })
     )._id.toString();
+
+const guidedRun = async (userId: string, slug = "onboarding-flow-v3") => {
+    const def = await flowDefinitionModel.create({
+        slug,
+        version: 1,
+        status: "PUBLISHED",
+        nodes: [{ id: "name", nodeType: "QUESTION_FREE_TEXT", text: "What is your name?" }],
+    } as any);
+    const run = await flowInstanceModel.create({ userId, flowDefId: def._id, flowSlug: slug } as any);
+    return run._id.toString();
+};
 
 describe("POST /chat-flow/speech", () => {
     beforeAll(connectTestDb);
@@ -133,6 +146,54 @@ describe("POST /chat-flow/speech", () => {
             .send({ messageId: await reply(u.id), text: "Rest well.", language: "en-IN" });
         expect(res.status).toBe(expected);
     });
+    describe("onboarding questions (BUG-021)", () => {
+        it("reads a question of her own onboarding in her voice", async () => {
+            const u = await makeUser({ speaker: "pooja", pace: "normal" });
+            mockSynthesize.mockResolvedValueOnce({ audioBase64: "QUJD", mimeType: "audio/mpeg", cached: false });
+            const res = await request(app)
+                .post(URL)
+                .set("Authorization", u.auth)
+                .send({ flowInstanceId: await guidedRun(u.id), nodeId: "name", text: "What is your name?", language: "en-IN" });
+            expect(res.status).toBe(200);
+            expect(mockSynthesize).toHaveBeenCalledWith(
+                expect.objectContaining({ voice: "pooja", text: "What is your name?" }),
+            );
+        });
+
+        it("reads a baby onboarding question", async () => {
+            const u = await makeUser();
+            mockSynthesize.mockResolvedValueOnce({ audioBase64: "QUJD", mimeType: "audio/mpeg", cached: true });
+            const res = await request(app)
+                .post(URL)
+                .set("Authorization", u.auth)
+                .send({ flowInstanceId: await guidedRun(u.id, "baby-onboarding-v1"), nodeId: "name", text: "Baby's name?", language: "en-IN" });
+            expect(res.status).toBe(200);
+        });
+
+        it.each([
+            ["another user's run", "other", "onboarding-flow-v3", "name"],
+            ["a flow that is not onboarding", "own", "weekly-checkin-v1", "name"],
+            ["an unknown question", "own", "onboarding-flow-v3", "nope"],
+        ])("refuses %s", async (_n, whose, slug, nodeId) => {
+            const u = await makeUser();
+            const owner = whose === "own" ? u : await makeUser();
+            const res = await request(app)
+                .post(URL)
+                .set("Authorization", u.auth)
+                .send({ flowInstanceId: await guidedRun(owner.id, slug), nodeId, text: "x", language: "en-IN" });
+            expect(res.status).toBe(404);
+            expect(mockSynthesize).not.toHaveBeenCalled();
+        });
+
+        it("needs the question id with the run", async () => {
+            const u = await makeUser();
+            const res = await request(app)
+                .post(URL)
+                .set("Authorization", u.auth)
+                .send({ flowInstanceId: await guidedRun(u.id), text: "x", language: "en-IN" });
+            expect(res.status).toBe(400);
+        });
+    });
 });
 
 describe("PUT /user/update-user-data voice_preferences", () => {
@@ -166,4 +227,5 @@ describe("PUT /user/update-user-data voice_preferences", () => {
             .send({ voice_preferences });
         expect(res.status).toBe(400);
     });
+
 });

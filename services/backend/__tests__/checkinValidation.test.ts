@@ -251,3 +251,53 @@ describe("validateSSERequest — onboarding shares this path", () => {
         expect(result.isValid).toBe(true);
     });
 });
+
+describe("validateSSERequest — intro skipped after the journey slides (BUG-003)", () => {
+    const withIntro = (slug: string) =>
+        flowDefinitionModel.create({
+            slug,
+            version: 1,
+            status: "PUBLISHED",
+            startNodeId: "intro",
+            nodes: [
+                { id: "intro", nodeType: "QUESTION_SINGLE", text: "Hi, I'm Viva", options: [], next: "name" },
+                { id: "name", nodeType: "QUESTION_FREE_TEXT", text: "Your name?", options: [] },
+            ],
+        } as any);
+    const newUser = () =>
+        makeUser({
+            user_category: null,
+            is_onboarded: { is_questionnaire_completed: false },
+            onboarding_data: {},
+            current_weekdays: { weeks: 1, days: 0 },
+        });
+
+    it("starts v3 onboarding at the first question", async () => {
+        await withIntro("onboarding-flow-v3");
+        const result = await validationService.validateSSERequest(await newUser(), 1, "onboarding-flow-v3");
+        expect(result.isValid).toBe(true);
+        expect(result.flowInstance?.cursorNodeId).toBe("name");
+    });
+
+    it("moves a v3 run still on the intro to the first question", async () => {
+        const def = await withIntro("onboarding-flow-v3");
+        const user = await newUser();
+        await flowInstanceModel.create({
+            userId: user._id,
+            flowDefId: def._id,
+            flowSlug: "onboarding-flow-v3",
+            version: 1,
+            postpartumWeek: 1,
+            state: FlowInstanceStateEnum.ACTIVE,
+            cursorNodeId: "intro",
+        } as any);
+        const result = await validationService.validateSSERequest(user, 1, "onboarding-flow-v3");
+        expect(result.flowInstance?.cursorNodeId).toBe("name");
+    });
+
+    it("keeps the intro for the Play Store build's v2 flow, which has no slides", async () => {
+        await withIntro(ONBOARDING_SLUG);
+        const result = await validationService.validateSSERequest(await newUser(), 1, ONBOARDING_SLUG);
+        expect(result.flowInstance?.cursorNodeId).toBe("intro");
+    });
+});

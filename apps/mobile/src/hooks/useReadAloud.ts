@@ -5,7 +5,10 @@ import Toast from "react-native-toast-message";
 import * as Speech from "expo-speech";
 
 import { AnalyticsEvent, track } from "../analytics";
-import { getSpeechAudio } from "../api/speech.api";
+import { getQuestionSpeechAudio, getSpeechAudio } from "../api/speech.api";
+
+/** A question of a guided flow (onboarding), read in her natural voice (BUG-021). */
+export type GuidedQuestion = { flowInstanceId: string; nodeId: string };
 import { getSpeechText } from "../api/speechText.api";
 import { DEVICE_RATE } from "../constants/voice";
 import {
@@ -100,7 +103,7 @@ export function useReadAloud() {
   }, []);
 
   const play = useCallback(
-    async (id: string, text: string) => {
+    async (id: string, text: string, guided?: GuidedQuestion) => {
       stop();
       const session = sessionRef.current;
       let spoken = toSpeakableText(text);
@@ -109,10 +112,11 @@ export function useReadAloud() {
       const hinglish = isLikelyHinglish(spoken);
       const language: SpeechLang = hinglish ? "hi-IN" : detectSpeechLang(spoken);
       const prefs = await loadVoicePreferences();
-      // The natural voice reads only her saved replies: the server checks they are hers.
+      // The natural voice reads only her saved replies and her onboarding questions: the
+      // server checks they are hers.
       // The phone's own voice is a silent stand-in for the rest (the greeting) and for
       // when the server can't be reached; she never chooses it.
-      const natural = isSavedMessageId(id);
+      const natural = isSavedMessageId(id) || Boolean(guided?.flowInstanceId);
       if (!natural && !(await hasVoiceFor(language))) {
         Toast.show({ type: "info", text1: t("chat.voice.unavailable"), position: "bottom" });
         return;
@@ -153,10 +157,15 @@ export function useReadAloud() {
       if (natural && prepared.length <= NATURAL_MAX_LENGTH) {
         setPreparingId(id);
         try {
-          const path = audioPathFor(id, prefs.speaker, prefs.pace);
-          const uri =
-            (await cachedAudio(path)) ??
-            (await saveAudio(path, await getSpeechAudio(id, prepared, language)));
+          const key = guided
+            ? `guided-${guided.flowInstanceId}-${guided.nodeId}-${language}`
+            : id;
+          const path = audioPathFor(key, prefs.speaker, prefs.pace);
+          const fetchAudio = () =>
+            guided
+              ? getQuestionSpeechAudio(guided.flowInstanceId, guided.nodeId, prepared, language)
+              : getSpeechAudio(id, prepared, language);
+          const uri = (await cachedAudio(path)) ?? (await saveAudio(path, await fetchAudio()));
           if (session !== sessionRef.current) return;
           track(AnalyticsEvent.CHAT_READ_ALOUD_PLAYED, { lang: language, engine: "natural" });
           await playNaturalVoice(uri, {
@@ -222,12 +231,12 @@ export function useReadAloud() {
 
   /** Play this reply, or stop it if it is the one playing or getting ready. */
   const toggle = useCallback(
-    (id: string, text: string) => {
+    (id: string, text: string, guided?: GuidedQuestion) => {
       if (speakingId === id || preparingId === id) {
         stop();
         return;
       }
-      play(id, text);
+      play(id, text, guided);
     },
     [play, preparingId, speakingId, stop],
   );

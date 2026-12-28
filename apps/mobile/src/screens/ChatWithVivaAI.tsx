@@ -83,7 +83,7 @@ import { useChatEntry } from '../hooks/useChatEntry';
 import { useReadAloud } from '../hooks/useReadAloud';
 import { useSpokenReplyAutoplay } from '../hooks/useSpokenReplyAutoplay';
 import { useSpeechToText } from '../hooks/useSpeechToText';
-import { speechLangForAppLanguage } from '../utils/messageHelpers';
+import { isSavedMessageId, speechLangForAppLanguage } from '../utils/messageHelpers';
 import { useSubscriptionContext } from '../context/SubscriptionContext';
 import { getAttachmentUrl, getChatReply } from '../api/chatAttachments.api';
 import AttachmentPreviewTray from '../components/chatAttachments/AttachmentPreviewTray';
@@ -431,6 +431,32 @@ const ChatWithVivaAI: React.FC = () => {
     // ============================================
     const readAloud = useReadAloud();
     readAloudStopRef.current = readAloud.stop;
+    // BUG-021: onboarding questions get the speaker and the mic too, in her natural voice.
+    const isVoiceGuidedFlow = flowType === FlowType.ONBOARDING || flowType === FlowType.BABY_ONBOARDING;
+    const hasVoice = isChatbotFlow || isVoiceGuidedFlow;
+    const messagesRef = useRef(state.messages);
+    messagesRef.current = state.messages;
+    const speak = useCallback(
+        (id: string, text: string) => {
+            const msg = isVoiceGuidedFlow
+                ? messagesRef.current.find(m => isAiMessage(m) && m.id === id)
+                : undefined;
+            const flowInstanceId = msg && isAiMessage(msg) ? msg.flowInstanceId : undefined;
+            readAloud.toggle(
+                id,
+                text,
+                flowInstanceId && isSavedMessageId(flowInstanceId)
+                    ? { flowInstanceId, nodeId: id }
+                    : undefined,
+            );
+        },
+        [isVoiceGuidedFlow, readAloud.toggle],
+    );
+    // An answer moves on to the next question: stop reading the one she answered.
+    const messageCount = state.messages.length;
+    useEffect(() => {
+        if (isVoiceGuidedFlow) readAloud.stop();
+    }, [isVoiceGuidedFlow, messageCount, readAloud.stop]);
     // Read through a ref so a result arriving mid-sentence builds on the box text as it
     // was when she tapped the mic, not on a stale render's copy.
     const inputTextRef = useRef(state.inputText);
@@ -438,7 +464,7 @@ const ChatWithVivaAI: React.FC = () => {
     const spokenReply = useSpokenReplyAutoplay({
         inputText: state.inputText,
         lastMessage,
-        play: readAloud.toggle,
+        play: speak,
     });
     const speechToText = useSpeechToText({
         lang: speechLangForAppLanguage(i18n.language),
@@ -1110,7 +1136,7 @@ const ChatWithVivaAI: React.FC = () => {
                                         onConnectExpert={handleConnectExpert}
                                         onBookmarkPress={handleBookmarkPress}
                                         onFlagPress={handleFlagPress}
-                                        onSpeakPress={isChatbotFlow ? readAloud.toggle : undefined}
+                                        onSpeakPress={hasVoice ? speak : undefined}
                                         isSpeaking={readAloud.speakingId === msg.id}
                                         isPreparingSpeech={readAloud.preparingId === msg.id}
                                         isBookmarked={
@@ -1231,7 +1257,7 @@ const ChatWithVivaAI: React.FC = () => {
                         } : undefined}
                         autoFocus={chatEntry.autoFocus}
                         renderTriggers={isChatbotFlow ? hidden => <ChatTriggers hidden={hidden} /> : undefined}
-                        voice={isChatbotFlow ? {
+                        voice={hasVoice ? {
                             isListening: speechToText.isListening,
                             onMicPress: speechToText.toggle,
                         } : undefined}

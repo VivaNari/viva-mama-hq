@@ -91,7 +91,9 @@ export const StaticBubble: React.FC<StaticBubbleProps> = ({
     const isStillBirth = isAi && isStillBirthNode(message);
     // Bookmark and flag need the reply saved on the server (a 24-character id). The
     // greeting is never saved: it has a random id, so both always failed on it (BUG-002).
-    const isSavedReply = isSavedMessageId(message.id);
+    const isSavedReply = isChatbot && isSavedMessageId(message.id);
+    // BUG-021: an onboarding question (a real flow run, not the chatbot) gets only the speaker.
+    const isGuidedQuestion = isAi && !isChatbot && isSavedMessageId(message.flowInstanceId);
 
     const showOptions =
         isAi &&
@@ -273,7 +275,7 @@ export const StaticBubble: React.FC<StaticBubbleProps> = ({
                         {t('chat.attachments.notSent')}
                     </Text>
                 ) : null}
-                {isChatbot && !isFirst && isAi ? <View
+                {(isChatbot && !isFirst && isAi) || (isGuidedQuestion && onSpeakPress) ? <View
                     style={{
                         paddingVertical: 8,
                         flexDirection: 'row',
@@ -304,7 +306,7 @@ export const StaticBubble: React.FC<StaticBubbleProps> = ({
                         </TouchableOpacity>
                     ) : null}
 
-                    {message.text?.trim() ? <CopyAnswerButton text={message.text} /> : null}
+                    {isChatbot && message.text?.trim() ? <CopyAnswerButton text={message.text} /> : null}
 
                     {onSpeakPress && message.text?.trim() ? (
                         <TouchableOpacity

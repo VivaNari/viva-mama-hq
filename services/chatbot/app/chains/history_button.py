@@ -9,7 +9,7 @@ code removes the tag and the app shows the button. At most once per chat.
 from __future__ import annotations
 
 import re
-from typing import Iterable, Tuple
+from typing import Iterable, Optional, Tuple
 
 # Kept with the alert keys of the session: marks that the button was shown in this chat.
 SHOWN_KEY = "__history_button__"
@@ -46,3 +46,62 @@ def take_history_tag(answer: str) -> Tuple[str, bool]:
     clean = _TAG.sub("", answer or "")
     clean = re.sub(r"\n{3,}", "\n\n", clean).rstrip()
     return clean, found
+
+
+# Topics whose answer depends on her history: when she asks about one and a part it
+# needs is still empty, the button shows even if the model left out the tag. English,
+# Hinglish and Hindi. Each topic lists the history parts it needs.
+_TOPICS = [
+    (  # diet and food
+        r"\b(eat|eating|food|foods|diet|meal|meals|nutrition|khana|khaana|khau|khaun|khaoon|"
+        r"khaa?na|papaya|fruit|fruits)\b|खाना|खाऊँ|खाऊं|खाएं|खाना चाहिए|आहार|भोजन",
+        ("medical", "pregnancy"),
+    ),
+    (  # medicines and supplements
+        r"\b(medicine|medicines|medication|tablet|tablets|pill|pills|paracetamol|ibuprofen|"
+        r"antibiotic|antibiotics|supplement|supplements|iron|calcium|folic|vitamin|vitamins|"
+        r"dawai|dawa|dava|goli)\b|दवा|दवाई|गोली|सप्लीमेंट",
+        ("medical", "habits"),
+    ),
+    (  # exercise and activity
+        r"\b(exercise|exercises|workout|yoga|gym|walk|walking|running|lift|lifting|"
+        r"vyayam)\b|व्यायाम|योग|कसरत",
+        ("delivery", "pregnancy"),
+    ),
+    (  # weight
+        r"\b(weight|vajan|wajan|wazan)\b|वजन|वज़न",
+        ("medical", "pregnancy"),
+    ),
+    (  # breastfeeding and feeding
+        r"\b(breastfeed\w*|breast ?milk|formula|feeding|feed|doodh)\b|स्तनपान|दूध",
+        ("delivery",),
+    ),
+    (  # recovery after birth
+        r"\b(stitch\w*|c-?section|caesarean|cesarean|recovery|recover|heal|healing|"
+        r"taanke|tanke)\b|टांके|टाँके",
+        ("delivery",),
+    ),
+    (  # next pregnancy and contraception
+        r"\b(contracepti\w*|birth control|next pregnancy|pregnant again|"
+        r"family planning|copper t|iud)\b|गर्भनिरोध",
+        ("pregnancy", "delivery", "medical"),
+    ),
+    (  # risk in her pregnancy
+        r"\b(high risk|high-risk|risky pregnancy|complication\w*)\b",
+        ("pregnancy", "medical"),
+    ),
+    (  # tobacco and alcohol
+        r"\b(smok\w*|cigarette\w*|alcohol|beer|wine|whisky|vodka|tobacco|gutka|gutkha|"
+        r"bidi|sharab)\b|शराब|तंबाकू|गुटखा|सिगरेट",
+        ("habits",),
+    ),
+]
+_TOPIC_RES = [(re.compile(rx, re.IGNORECASE), groups) for rx, groups in _TOPICS]
+
+
+def topic_needs_history(text: Optional[str], missing: Optional[Iterable[str]]) -> bool:
+    """True when her question is on a topic that needs a history part still empty."""
+    gaps = set(missing or [])
+    if not text or not gaps:
+        return False
+    return any(rx.search(text) and gaps.intersection(groups) for rx, groups in _TOPIC_RES)

@@ -4,7 +4,7 @@ import asyncio
 import unittest
 
 import app.chains.chat_pipeline_mcp as pipeline
-from app.chains.history_button import history_note, take_history_tag
+from app.chains.history_button import history_note, take_history_tag, topic_needs_history
 from tests.test_expert_request import USER_ID, PipelineTestCase
 
 
@@ -24,6 +24,26 @@ class Helpers(unittest.TestCase):
         self.assertEqual(text, "Eat dal and greens.")
         self.assertTrue(found)
         self.assertEqual(take_history_tag("Plain.")[1], False)
+
+    def test_topics_that_need_history(self):
+        for text, missing in [
+            ("can I take Paracetamol", ["medical"]),
+            ("is yoga safe for now", ["delivery"]),
+            ("What should I eat this week?", ["pregnancy"]),
+            ("kya khana chahiye", ["medical"]),
+            ("मुझे क्या खाना चाहिए", ["medical"]),
+            ("iron tablet le sakti hoon?", ["habits"]),
+            ("is my milk enough for feeding", ["delivery"]),
+            ("when will my stitches heal", ["delivery"]),
+            ("is one glass of wine okay", ["habits"]),
+            ("which contraception is safe", ["pregnancy"]),
+        ]:
+            self.assertTrue(topic_needs_history(text, missing), text)
+
+    def test_topic_only_when_its_part_is_missing(self):
+        self.assertFalse(topic_needs_history("is yoga safe for now", ["habits"]))
+        self.assertFalse(topic_needs_history("can I take paracetamol", []))
+        self.assertFalse(topic_needs_history("hi, thank you!", ["medical", "habits"]))
 
 
 class Pipeline(PipelineTestCase):
@@ -46,6 +66,15 @@ class Pipeline(PipelineTestCase):
         self.assertFalse(second.suggest_history)
         self.assertNotIn("[[", second.answer)
         self.assertNotIn("HEALTH HISTORY", self.prompts[1])
+
+    def test_button_on_a_history_topic_without_the_tag(self):
+        self.replies = ["Yes, paracetamol is generally safe while breastfeeding."]
+        r = self.ask("can I take Paracetamol", ["medical"])
+        self.assertTrue(r.suggest_history)
+
+    def test_no_button_off_topic_without_the_tag(self):
+        self.replies = ["Hello! How can I help you today?"]
+        self.assertFalse(self.ask("hi", ["medical"]).suggest_history)
 
     def test_no_note_when_history_complete(self):
         self.replies = ["Eat dal.\n[[HISTORY]]"]

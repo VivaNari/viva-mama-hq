@@ -24,6 +24,24 @@ export const getSpeechAudio = async (
   return data.data.audio;
 };
 
+/**
+ * A question of her onboarding or baby onboarding as MP3 (base64) in her voice
+ * (BUG-021). The server checks the run is hers and the question is in that flow.
+ */
+export const getQuestionSpeechAudio = async (
+  flowInstanceId: string,
+  nodeId: string,
+  text: string,
+  language: SpeechLang,
+): Promise<string> => {
+  const { data } = await apiClientInterceptor().post(
+    CHAT_SPEECH,
+    { flowInstanceId, nodeId, text, language },
+    { timeout: SPEECH_TIMEOUT_MS },
+  );
+  return data.data.audio;
+};
+
 /** A short sample line in a voice, for the voice settings screen. */
 export const getVoiceSample = async (
   speaker: VoiceSpeaker,

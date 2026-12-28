@@ -1007,3 +1007,43 @@ describe("bookmark and flag on a reply", () => {
     expect(getByLabelText(en.chat.voice.playA11y)).toBeTruthy();
   });
 });
+
+describe("speaker on an onboarding question (BUG-021)", () => {
+  const RUN_ID = "65a1b2c3d4e5f6a7b8c9d0e2";
+  const props = (flowInstanceId: string, onSpeakPress?: jest.Mock) => ({
+    isLast: true,
+    isFirst: true,
+    isAnimating: false,
+    isFlowComplete: false,
+    shouldAnimate: false,
+    selectedMultiOptions: new Set<string>(),
+    onOptionSelect: jest.fn(),
+    onMultiOptionToggle: jest.fn(),
+    onDatePickerOpen: jest.fn(),
+    onLmpDatePickerOpen: jest.fn(),
+    onNotPregnantSelect: jest.fn(),
+    onConsultExpert: jest.fn(),
+    onChatWithViva: jest.fn(),
+    onBookmarkPress: jest.fn(),
+    onFlagPress: jest.fn(),
+    onAnimationComplete: jest.fn(),
+    onSpeakPress,
+    message: { id: "name", type: "ai", flowInstanceId, text: "What is your name?", options: [] } as any,
+  });
+
+  it("shows only the speaker, even on the first question", () => {
+    const speak = jest.fn();
+    const { getByLabelText, queryByLabelText, UNSAFE_queryAllByProps } = render(
+      <ChatBubble {...props(RUN_ID, speak)} />,
+    );
+    fireEvent.press(getByLabelText(en.chat.voice.playA11y));
+    expect(speak).toHaveBeenCalledWith("name", "What is your name?");
+    expect(UNSAFE_queryAllByProps({ name: "bookmark-outline" })).toHaveLength(0);
+    expect(queryByLabelText(en.chat.reportAccessibility)).toBeNull();
+  });
+
+  it("shows nothing when the flow has no voice (check-ins)", () => {
+    const { queryByLabelText } = render(<ChatBubble {...props(RUN_ID)} />);
+    expect(queryByLabelText(en.chat.voice.playA11y)).toBeNull();
+  });
+});

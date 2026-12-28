@@ -20,6 +20,18 @@ import {
 } from "../../constants/chat";
 import logger, { createModuleLogger } from "../../utils/logger";
 import { getOrCreateFlowConversation } from "../chat-system/flow-conversation.service";
+import { firstNodeAfterIntro, INTRO_NODE_ID } from "../chat-system/onboarding-intro";
+import { ONBOARDING_SLUG_V3 } from "../../constants/conversationSlugs";
+
+/**
+ * BUG-003: newer builds show the journey slides before onboarding, which say what the
+ * intro message says, so their onboarding (v3) starts at the first question. The frozen
+ * v2 flow is the Play Store build's, which has no slides: it keeps the intro.
+ */
+const startNodeFor = (flowDefinition: IFlowDefinition): string =>
+    flowDefinition.slug === ONBOARDING_SLUG_V3
+        ? firstNodeAfterIntro(flowDefinition)
+        : flowDefinition.startNodeId;
 import { calculatePostpartumState } from "../../utils/functions/postpartumWeek";
 
 const log = createModuleLogger(logger, "validation.service");
@@ -367,6 +379,15 @@ class ValidationService {
                 };
             }
 
+            // Started before this fix and still on the intro: move to the first question.
+            if (existingInstance.cursorNodeId === INTRO_NODE_ID) {
+                const next = startNodeFor(flowDefinition);
+                if (next !== INTRO_NODE_ID) {
+                    existingInstance.cursorNodeId = next;
+                    await existingInstance.save();
+                }
+            }
+
             // Activate if pending
             if (existingInstance.state === FlowInstanceStateEnum.PENDING) {
                 existingInstance.state = FlowInstanceStateEnum.ACTIVE;
@@ -433,7 +454,7 @@ class ValidationService {
             postpartumWeek: week,
             subjectChildId,
             state: FlowInstanceStateEnum.ACTIVE, // ACTIVE, not PENDING
-            cursorNodeId: flowDefinition.startNodeId,
+            cursorNodeId: startNodeFor(flowDefinition),
             variables: {},
             outcome: null,
         });

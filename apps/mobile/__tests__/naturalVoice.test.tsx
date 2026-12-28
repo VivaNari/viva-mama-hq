@@ -7,7 +7,7 @@ import { act, fireEvent, render, renderHook, waitFor } from "@testing-library/re
 import * as Speech from "expo-speech";
 import React from "react";
 
-import { getSpeechAudio, getVoiceSample } from "../src/api/speech.api";
+import { getQuestionSpeechAudio, getSpeechAudio, getVoiceSample } from "../src/api/speech.api";
 import { getUserData } from "../src/api/userData.api";
 import { updateUserData } from "../src/api/updateuserData";
 import { resolveVoicePreferences } from "../src/constants/voice";
@@ -20,7 +20,11 @@ jest.mock("../src/analytics", () => ({
   track: jest.fn(),
   AnalyticsEvent: { CHAT_READ_ALOUD_PLAYED: "chat_read_aloud_played" },
 }));
-jest.mock("../src/api/speech.api", () => ({ getSpeechAudio: jest.fn(), getVoiceSample: jest.fn() }));
+jest.mock("../src/api/speech.api", () => ({
+  getSpeechAudio: jest.fn(),
+  getQuestionSpeechAudio: jest.fn(),
+  getVoiceSample: jest.fn(),
+}));
 jest.mock("../src/api/speechText.api", () => ({ getSpeechText: jest.fn() }));
 jest.mock("../src/api/userData.api", () => ({ getUserData: jest.fn() }));
 jest.mock("../src/api/updateuserData", () => ({ updateUserData: jest.fn(() => Promise.resolve({})) }));
@@ -127,6 +131,29 @@ describe("useReadAloud with the natural voice", () => {
     await act(() => hook.current.toggle(SAVED_ID, "Sleep well."));
     expect(audio().__players[0].remove).toHaveBeenCalled();
     expect(hook.current.speakingId).toBeNull();
+  });
+});
+
+describe("onboarding questions in the natural voice (BUG-021)", () => {
+  const RUN_ID = "65f0c0ffee0000000000beef";
+  it("reads a guided question through the question endpoint, and caches it", async () => {
+    (getQuestionSpeechAudio as jest.Mock).mockResolvedValue("QUJD");
+    const { result: hook } = renderHook(() => useReadAloud());
+    const guided = { flowInstanceId: RUN_ID, nodeId: "name" };
+    await act(() => hook.current.toggle("name", "What is your name?", guided));
+    expect(getQuestionSpeechAudio).toHaveBeenCalledWith(RUN_ID, "name", "What is your name?", "en-IN");
+    expect(getSpeechAudio).not.toHaveBeenCalled();
+    expect(Speech.speak).not.toHaveBeenCalled();
+    act(() => audio().__players[0].__finish());
+    await act(() => hook.current.toggle("name", "What is your name?", guided));
+    expect(getQuestionSpeechAudio).toHaveBeenCalledTimes(1);
+  });
+
+  it("falls back to the phone voice when the server refuses", async () => {
+    (getQuestionSpeechAudio as jest.Mock).mockRejectedValue(new Error("404"));
+    const { result: hook } = renderHook(() => useReadAloud());
+    await act(() => hook.current.toggle("name", "What is your name?", { flowInstanceId: RUN_ID, nodeId: "name" }));
+    expect(Speech.speak).toHaveBeenCalled();
   });
 });
 

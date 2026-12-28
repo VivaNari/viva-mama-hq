@@ -18,6 +18,10 @@ import { entitlementService } from "../../../../services/entitlements/entitlemen
 import { isEntitlementDenied, sendDenial } from "../../../../middlewares/entitlement.middleware";
 import { sendAttachmentError } from "../../../../middlewares/upload.middleware";
 import messageModel from "../../../../models/message.model";
+import flowInstanceModel from "../../../../models/flowInstance.model";
+import flowDefinitionModel from "../../../../models/flowDefinition.model";
+import { isOnboardingSlug } from "../../../../constants/conversationSlugs";
+import { BABY_ONBOARDING_SLUG } from "../../../../constants/chat";
 import {
     chatAttachmentService,
     isAttachmentFeatureEnabledFor,
@@ -161,22 +165,47 @@ class ChatFlowController {
     };
 
     /**
+     * BUG-021: a question of her own onboarding or baby onboarding run, so the speaker
+     * reads only questions of those flows, never arbitrary text.
+     */
+    private isOwnGuidedQuestion = async (
+        userId: string,
+        flowInstanceId: string,
+        nodeId: string,
+    ): Promise<boolean> => {
+        const run = await flowInstanceModel
+            .findOne({ _id: flowInstanceId, userId })
+            .select("flowSlug flowDefId")
+            .lean();
+        if (!run?.flowSlug) return false;
+        if (!isOnboardingSlug(run.flowSlug) && run.flowSlug !== BABY_ONBOARDING_SLUG) return false;
+        const flow = await flowDefinitionModel
+            .findOne(run.flowDefId ? { _id: run.flowDefId } : { slug: run.flowSlug, status: "PUBLISHED" })
+            .select("nodes.id")
+            .lean();
+        return Boolean(flow?.nodes?.some((n: any) => n?.id === nodeId));
+    };
+
+    /**
      * A reply read in her natural voice (BUG-005), or a sample of a voice for the
      * settings screen. A reply must be one of her saved replies; its voice and speed
      * are her saved choices. Any failure answers so the app uses the phone's voice.
      */
     getSpeech = async (request: Request, response: Response) => {
         const userId = String((request as AuthenticatedRequest).user._id);
-        const { sample, messageId, text, language, speaker, pace } = request.body;
+        const { sample, messageId, flowInstanceId, nodeId, text, language, speaker, pace } =
+            request.body;
         try {
             const saved = await UserModel.findById(userId).select("voice_preferences").lean();
             const prefs = resolveVoicePreferences(saved?.voice_preferences);
             if (!sample) {
-                const owned = await messageModel.exists({
-                    _id: messageId,
-                    userId,
-                    role: MessageRoleEnum.ASSITANT,
-                });
+                const owned = flowInstanceId
+                    ? await this.isOwnGuidedQuestion(userId, flowInstanceId, nodeId)
+                    : await messageModel.exists({
+                          _id: messageId,
+                          userId,
+                          role: MessageRoleEnum.ASSITANT,
+                      });
                 if (!owned) {
                     return sendResponse({
                         data: null,
