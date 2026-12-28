@@ -1,4 +1,5 @@
 import Lucide from '@react-native-vector-icons/lucide'
+import { HealthHistoryCard } from '../components/profile/HealthHistoryCard';
 import { useFocusEffect, useNavigation } from '@react-navigation/native'
 import React, { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -420,6 +421,10 @@ const MyProfile = () => {
                                 </View>
                             </View>
                         </View>
+                        <HealthHistoryCard
+                            status={userData?.user?.health_history_status}
+                            onPress={() => navigation.navigate("EditProfile", { section: "missing" })}
+                        />
                     </>
                 )}
 

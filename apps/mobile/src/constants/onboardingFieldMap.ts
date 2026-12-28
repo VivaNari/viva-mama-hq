@@ -51,3 +51,28 @@ export const COUNT_FIELD_BOUNDS: Record<string, { min: number; max: number }> = 
   pregnancies_count: { min: 2, max: 20 },
   living_children_count: { min: 0, max: 20 },
 };
+
+/**
+ * BUG-023: her health history, filled in from the profile instead of at sign-up, in the
+ * groups the client named. Same groups and order as the backend's health-history.ts.
+ * Questions not listed here are the sign-up answers ("About you").
+ */
+export const HISTORY_GROUPS = ["medical", "pregnancy", "delivery", "habits", "support"] as const;
+export type HistoryGroup = (typeof HISTORY_GROUPS)[number];
+
+export const HISTORY_GROUP_OF_NODE: Record<string, HistoryGroup> = {
+  health_history: "medical",
+  meds_history: "medical",
+  current_meds: "medical",
+  care_facility: "medical",
+  conception: "pregnancy",
+  pregnancy_conditions: "pregnancy",
+  parity: "pregnancy",
+  pregnancies: "pregnancy",
+  living_children: "pregnancy",
+  delivery_type: "delivery",
+  feeding: "delivery",
+  smoking: "habits",
+  alcohol: "habits",
+  support: "support",
+};

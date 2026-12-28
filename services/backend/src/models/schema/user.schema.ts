@@ -165,6 +165,13 @@ const userSchema = new Schema<IUser>(
                 default: false,
             },
         },
+        // BUG-023: reminders to fill her health history. `started_at` is when the job
+        // first saw her with something missing; reminders go on day 1, 3, 7, 21 and 35.
+        history_reminders: {
+            started_at: { type: Date, default: null },
+            count: { type: Number, default: 0 },
+            last_sent_at: { type: Date, default: null },
+        },
         childs: {
             type: [childSchema],
             default: [],

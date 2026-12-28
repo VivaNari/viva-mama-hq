@@ -280,7 +280,8 @@ describe("onboarding flow versions", () => {
 
         beforeEach(async () => {
             await seedSmallFlow(ONBOARDING_SLUG, ["old_a", "old_b"]);
-            await seedSmallFlow(ONBOARDING_SLUG_V3, ["new_a", "new_b", "new_c"]);
+            // Sign-up ids: v3 asks only those (BUG-022).
+            await seedSmallFlow(ONBOARDING_SLUG_V3, ["name", "location"]);
         });
 
         it("asks an old-app user only v2's questions, with v2's closing message", async () => {
@@ -301,7 +302,7 @@ describe("onboarding flow versions", () => {
 
             const asked = await runToEnd(String(user._id), ONBOARDING_SLUG_V3);
 
-            expect(asked).toEqual(["new_a", "new_b", "new_c"]);
+            expect(asked).toEqual(["name", "location"]);
             const saved = await UserModel.findById(user._id).lean();
             expect(saved!.is_onboarded.is_questionnaire_completed).toBe(true);
             expect(await lastMessageText(user._id)).toBe(
@@ -333,7 +334,7 @@ describe("onboarding flow versions", () => {
             } as any);
 
             expect(v3Start.success).toBe(true);
-            expect(v3Start.data!.nextQuestion!.id).toBe("new_a");
+            expect(v3Start.data!.nextQuestion!.id).toBe("name");
             expect(String(v3Start.data!.flowInstanceId)).not.toBe(
                 String(v2Start.data!.flowInstanceId),
             );

@@ -465,10 +465,11 @@ describe("PRD section 1 onboarding", () => {
             return asked;
         };
 
-        const COMMON_START = ["intro", "name", "abha", "dob", "location", "delivery_date"];
-        const MEASURES = ["weight", "height", "care_model"];
+        // BUG-022: v3 now asks only the short sign-up; the rest is her health history,
+        // filled in from the profile (BUG-023).
+        const SIGNUP = ["intro", "name", "dob", "location", "delivery_date"];
 
-        it("asks a pregnant mother with an earlier pregnancy everything that applies", async () => {
+        it("asks a pregnant mother only the sign-up questions", async () => {
             const asked = await questionsFor({
                 _id: "u",
                 user_category: EUserCategory.NP,
@@ -479,72 +480,27 @@ describe("PRD section 1 onboarding", () => {
                 },
             });
 
-            expect(asked).toEqual([
-                "intro",
-                "name",
-                "abha",
-                "abha_method",
-                "abha_number",
-                "dob",
-                "location",
-                "delivery_date",
-                ...MEASURES,
-                "care_facility",
-                "conception",
-                "pregnancy_conditions",
-                "health_history",
-                "meds_history",
-                "current_meds",
-                "smoking",
-                "alcohol",
-                "support",
-                "parity",
-                "pregnancies",
-                "living_children",
-            ]);
+            expect(asked).toEqual(SIGNUP);
         });
 
-        it("skips counts and the ABHA follow-ups for a first-time postpartum mother", async () => {
+        it("also asks a postpartum mother the delivery outcome, and nothing else", async () => {
             const asked = await questionsFor({
                 _id: "u",
                 user_category: EUserCategory.PP,
                 onboarding_data: { abha_status: "no", parity: "first_time" },
             });
 
-            expect(asked).toEqual(expect.arrayContaining(["delivery_type", "feeding", "parity"]));
-            for (const hidden of ["abha_method", "abha_number", "abha_card"]) {
-                expect(asked).not.toContain(hidden);
-            }
-            expect(asked).not.toContain("pregnancies");
-            expect(asked).not.toContain("living_children");
+            expect(asked).toEqual([...SIGNUP, "delivery_outcome"]);
         });
 
-        it("shows only the basics to a woman who is not pregnant", async () => {
+        it("asks a woman who is not pregnant only the sign-up questions", async () => {
             const asked = await questionsFor({
                 _id: "u",
                 user_category: EUserCategory.NN,
                 onboarding_data: { abha_status: "skip" },
             });
 
-            expect(asked).toEqual([
-                ...COMMON_START,
-                ...MEASURES,
-                "meds_history",
-                "current_meds",
-                "smoking",
-                "alcohol",
-            ]);
-        });
-
-        it("asks for her care route before a stillbirth answer can end the flow", async () => {
-            const asked = await questionsFor({
-                _id: "u",
-                user_category: EUserCategory.PP,
-                onboarding_data: { abha_status: "no" },
-            });
-
-            expect(asked.indexOf("care_model")).toBeLessThan(asked.indexOf("delivery_outcome"));
-            expect(asked.indexOf("care_facility")).toBeLessThan(asked.indexOf("delivery_outcome"));
+            expect(asked).toEqual(SIGNUP);
         });
 
         describe("in Hindi", () => {

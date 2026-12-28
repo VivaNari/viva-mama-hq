@@ -156,6 +156,7 @@ export const useChatSession = ({
             suggestedExperts: data.suggestedExperts || [],
             suggestedContents: data.suggestedContents || [],
             suggestCounsellor: data.suggestCounsellor === true,
+            suggestHistory: data.suggestHistory === true,
             pendingLogs: data.pendingLogs || [],
             replyTo: data.replyTo ?? null,
           };

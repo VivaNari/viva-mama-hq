@@ -33,6 +33,7 @@ import {
     WEEKLY_CHECKIN_MESSAGES,
     getFlowCompletionMessage,
     getStillBirthAckMessage,
+    isAskedAtSignup,
 } from "../../constants/chat";
 import {
     updateChildOnboardingData,
@@ -901,8 +902,11 @@ class WeeklyCheckinService {
         const answeredCount = await flowResponseModel.countDocuments({ flowInstanceId });
 
         // Total is approximate - just count question nodes
-        const questionNodes = flowDefinition.nodes.filter((node: IFlowNode) =>
-            ["QUESTION_SINGLE", "QUESTION_MULTI", "QUESTION_FREE"].includes(node.nodeType),
+        // BUG-022: v3 onboarding counts only the sign-up questions.
+        const questionNodes = flowDefinition.nodes.filter(
+            (node: IFlowNode) =>
+                ["QUESTION_SINGLE", "QUESTION_MULTI", "QUESTION_FREE"].includes(node.nodeType) &&
+                isAskedAtSignup(flowDefinition.slug, node.id),
         );
 
         return {

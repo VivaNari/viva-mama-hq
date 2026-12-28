@@ -19,6 +19,7 @@ import {
     NP_WOMEN_INDICATORS,
     NN_WOMEN_INDICATORS,
     isOnboardingNodeUnlocked,
+    isAskedAtSignup,
 } from "../../constants/chat";
 import logger, { createModuleLogger } from "../../utils/logger";
 
@@ -304,6 +305,12 @@ class FlowService {
             if (!node) {
                 log.warn({ nodeId: currentNodeId }, "Node not found in flow definition");
                 return null;
+            }
+
+            // BUG-022: v3 onboarding asks only the sign-up questions.
+            if (!isAskedAtSignup(flowDefinition.slug, node.id)) {
+                currentNodeId = node.next;
+                continue;
             }
 
             // Check eligibility

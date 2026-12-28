@@ -1,4 +1,5 @@
 import { Response } from "express";
+import { healthHistoryStatus } from "../users/health-history";
 import { ObjectId, Schema, Types } from "mongoose";
 import admin from "../../config/firebase";
 import conversationModel from "../../models/conversation.model";
@@ -460,6 +461,7 @@ class ChatFlowAIService extends BaseService<IFlowDefinition> {
                 suggestedExperts: reply.suggestedExperts ?? [],
                 suggestedContents: reply.suggestedContents ?? [],
                 suggestCounsellor: reply.suggestCounsellor === true,
+                suggestHistory: reply.suggestHistory === true,
                 pendingLogs: reply.pendingLogs ?? [],
                 replyTo: clientMessageId,
                 attachment: reply.attachmentVerdict
@@ -593,6 +595,8 @@ class ChatFlowAIService extends BaseService<IFlowDefinition> {
                     attachments: attachments.map((a) => chatAttachmentService.toChatbotRef(a)),
                     lang: answerLang,
                     allowedContents,
+                    // BUG-024: lets Viva offer the "Add your health details" button.
+                    historyMissing: healthHistoryStatus(userInstance).missingGroups,
                 },
             );
             chatbotMs = Date.now() - chatbotStartedAt;
@@ -640,6 +644,8 @@ class ChatFlowAIService extends BaseService<IFlowDefinition> {
             // A plain flag: the booking sheet itself resolves the counsellor, her fee
             // and any plan credit, exactly as from the Experts chip.
             const suggestCounsellor = llmResponse.suggest_counsellor === true;
+            // BUG-024: "Add your health details" under the answer.
+            const suggestHistory = llmResponse.suggest_history === true;
             // Logs the chatbot read out of her message, validated here before they
             // become a confirm card. Nothing is saved until she says yes.
             const pendingLogs = await this.chatLogProposalService.prepare(
@@ -669,6 +675,7 @@ class ChatFlowAIService extends BaseService<IFlowDefinition> {
                 suggestedExperts,
                 suggestedContents,
                 suggestCounsellor,
+                suggestHistory,
                 pendingLogs,
                 replyTo: clientMessageId,
                 sessionId,
@@ -696,6 +703,7 @@ class ChatFlowAIService extends BaseService<IFlowDefinition> {
                 suggestedExperts,
                 suggestedContents,
                 suggestCounsellor,
+                suggestHistory,
                 pendingLogs,
                 replyTo: clientMessageId,
                 attachment: attachmentVerdict

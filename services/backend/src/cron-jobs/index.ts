@@ -8,6 +8,7 @@ import { weeklyContentNotification } from "./weeklyContentNotification";
 import { subscriptionLifecycle } from "./subscriptionLifecycle";
 import { consultationReminders } from "./consultationReminders";
 import { babyAgeReminders } from "./babyAgeReminders";
+import { healthHistoryReminders } from "./healthHistoryReminders";
 import { customReminders } from "./customReminders";
 import { chatAttachmentJanitor } from "./chatAttachmentJanitor";
 import { healthRecordsJanitor } from "./healthRecordsJanitor";
@@ -114,6 +115,10 @@ export const initScheduledJobs = () => {
     // still unlogged in it. After pregnancy-transition/week-progression in the overnight
     // block, ahead of the day's traffic. See babyAgeReminders.ts.
     schedule("30 0 * * *", babyAgeReminders, "baby-age-reminders");
+
+    // 11:00 — remind mothers to fill their health history (BUG-023), in the daytime.
+    // See healthHistoryReminders.ts.
+    schedule("0 11 * * *", () => healthHistoryReminders(), "health-history-reminders");
 
     // Every 5 minutes — reminders she set herself, sent once their time has passed, so
     // normally within 5 minutes of it. Run on demand with `npm run job:custom-reminders`.

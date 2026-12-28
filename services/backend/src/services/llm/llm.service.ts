@@ -138,6 +138,8 @@ class LLMService {
             attachments?: TChatbotAttachmentRef[];
             lang?: string | null;
             allowedContents?: TAllowedContent[];
+            /** BUG-024: parts of her health history still empty. */
+            historyMissing?: string[];
         } = {},
     ): Promise<Record<string, unknown>> => {
         const attachments = options.attachments ?? [];
@@ -150,6 +152,7 @@ class LLMService {
             ...(options.lang ? { lang: options.lang } : {}),
             ...(attachments.length ? { attachments } : {}),
             ...(allowedContents.length ? { allowed_contents: allowedContents } : {}),
+            ...(options.historyMissing?.length ? { history_missing: options.historyMissing } : {}),
         };
         // Metadata only. What she asks a maternal-health assistant, and what it reads
         // off her reports, does not belong in logs.

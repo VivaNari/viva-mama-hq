@@ -20,6 +20,7 @@ import {
 import { bubbleStyles } from './styles';
 import { ConnectExpertButton } from './ConnectExpertButton';
 import { CounsellorCallButton } from './CounsellorCallButton';
+import { HealthHistoryButton } from './HealthHistoryButton';
 import { SuggestedContentCards } from './SuggestedContentCards';
 import { LogProposalCard } from './LogProposalCard';
 import { MarkdownText } from './MarkdownText';
@@ -285,6 +286,10 @@ export const AnimatedBubble: React.FC<AnimatedBubbleProps> = ({
 
                 {showOptions && isAi && (
                     <CounsellorCallButton suggestCounsellor={message.suggestCounsellor} />
+                )}
+
+                {showOptions && isAi && (
+                    <HealthHistoryButton suggestHistory={message.suggestHistory} />
                 )}
 
                 {showOptions && isAi && (

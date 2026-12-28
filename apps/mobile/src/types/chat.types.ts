@@ -83,6 +83,8 @@ export interface IAiMessage {
   suggestedContents?: ISuggestedContent[];
   /** Show "Request a call with a VivaMama counsellor" under the bubble. */
   suggestCounsellor?: boolean;
+  /** BUG-024: show "Add your health details" under this answer. */
+  suggestHistory?: boolean;
   /** Logs Viva read from her message, waiting for Yes / No. Absent means no card. */
   pendingLogs?: IPendingLog[];
   /** The clientMessageId of the turn this answers. */
@@ -181,6 +183,8 @@ export interface ISSEMessageData {
   suggestedExperts?: ISuggestedExpert[];
   suggestedContents?: ISuggestedContent[];
   suggestCounsellor?: boolean;
+  /** BUG-024: show "Add your health details" under this answer. */
+  suggestHistory?: boolean;
   pendingLogs?: IPendingLog[];
   /** She answered an earlier card by typing yes/no: its items as they now stand. */
   updatedPendingLogs?: { messageId: string; pendingLogs: IPendingLog[] };

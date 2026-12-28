@@ -113,6 +113,12 @@ export interface IUser {
     expiryDate: Date | null;
   };
   np_weeks: number;
+  /** BUG-023: which parts of her health history are still empty (server-computed). */
+  health_history_status?: {
+    complete: boolean;
+    groups: string[];
+    missingGroups: string[];
+  };
 }
 export interface IChildBirthMeasurements {
   head_circumference_cm?: number;

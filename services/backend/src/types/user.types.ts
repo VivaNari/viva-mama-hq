@@ -133,6 +133,12 @@ export interface IUser {
         is_questionnaire_completed: boolean;
         is_subscription_completed: boolean;
     };
+    /** BUG-023: health history reminders sent so far. */
+    history_reminders?: {
+        started_at: Date | null;
+        count: number;
+        last_sent_at: Date | null;
+    };
     childs: IChild[] | [];
     partner_referral_code: string | null;
     referral_code: string | null;

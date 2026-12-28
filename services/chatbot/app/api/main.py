@@ -96,6 +96,9 @@ class ChatRequest(BaseModel):
     # Contents this user may be suggested (approved, unchanged, her stage, with lock
     # state), computed by the core API. Never suggest anything outside this list.
     allowed_contents: List[AllowedContent] = Field(default_factory=list, max_length=500)
+    # BUG-024: parts of her health history still empty (medical, pregnancy, delivery,
+    # habits, support), computed by the core API.
+    history_missing: List[str] = Field(default_factory=list, max_length=10)
 
     @model_validator(mode="after")
     def _query_or_attachments(self) -> "ChatRequest":
@@ -128,6 +131,8 @@ class ChatResponse(BaseModel):
     suggested_contents: List[Dict[str, Any]] = []
     # Show a "Request a call with a VivaMama counsellor" button under this answer.
     suggest_counsellor: bool = False
+    # BUG-024: show an "Add your health details" button under this answer.
+    suggest_history: bool = False
     # Logs read from her message ("today my bp is 118/80"), as
     # {logType, fields, mode?, medicineRef?}. The core server validates them and
     # asks her to confirm before anything is saved.
@@ -430,6 +435,7 @@ async def chat_endpoint(req: ChatRequest, request: Request, ok: bool = Depends(r
             attachments=req.attachments or None,
             lang=req.lang,
             allowed_contents=[c.model_dump() for c in req.allowed_contents],
+            history_missing=list(req.history_missing),
         )
 
         elapsed = time.time() - start
@@ -451,6 +457,7 @@ async def chat_endpoint(req: ChatRequest, request: Request, ok: bool = Depends(r
             suggested_experts=getattr(result, "suggested_experts", []),
             suggested_contents=getattr(result, "suggested_contents", []),
             suggest_counsellor=bool(getattr(result, "suggest_counsellor", False)),
+            suggest_history=bool(getattr(result, "suggest_history", False)),
             proposed_logs=getattr(result, "proposed_logs", []),
             screening_result=getattr(result, "screening_result", None),
             escalation_banner=result.escalation_banner or None,

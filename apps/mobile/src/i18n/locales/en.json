@@ -198,7 +198,14 @@
     "careModelNeeded": "Please choose one, so we can show you the right logs and schedule.",
     "abhaNumber": "ABHA ID number",
     "abhaCardSaved": "Your ABHA card is saved in My records.",
-    "abhaCardUpload": "Add a photo of your ABHA card"
+    "abhaCardUpload": "Add a photo of your ABHA card",
+    "history": {
+      "medical": "Medical history",
+      "pregnancy": "Conception and pregnancy history",
+      "delivery": "Delivery history",
+      "habits": "Habits",
+      "support": "Support at home"
+    }
   },
   "aboutScore": {
     "whatIs": "What is the Viva Recovery Score?",
@@ -678,7 +685,8 @@
         "decline": "Not now"
       }
     },
-    "voiceSettings": "Read-aloud voice"
+    "voiceSettings": "Read-aloud voice",
+    "addHealthDetails": "Add your health details"
   },
   "subscription": {
     "choosePlan": "Choose a plan",
@@ -956,7 +964,13 @@
     "privacyPolicy": "Privacy Policy",
     "appVersion": "App Version",
     "trialEndsInDay": "Your trial ends in 1 day",
-    "trialEndsInDays": "Your trial ends in {{count}} days"
+    "trialEndsInDays": "Your trial ends in {{count}} days",
+    "healthHistory": {
+      "title": "Your health history",
+      "progress": "{{done}} of {{total}} parts done",
+      "body": "Add it so Viva can give you answers made for you.",
+      "cta": "Add details"
+    }
   },
   "menu": {
     "addPartner": "Add Partner",

@@ -29,6 +29,7 @@ import {
     NAME_QUERY,
     getFlowCompletionMessage,
     isOnboardingNodeUnlocked,
+    isAskedAtSignup,
 } from "../../constants/chat";
 import { ONBOARDING_SLUG } from "../../constants/conversationSlugs";
 import {
@@ -1517,6 +1518,12 @@ class ChatFlowService extends BaseService<IFlowDefinition> {
             if (!node) {
                 console.log(`Node ${currentNodeId} not found`);
                 return null;
+            }
+
+            // BUG-022: v3 onboarding asks only the sign-up questions.
+            if (!isAskedAtSignup(flowDefinition?.slug, node.id)) {
+                currentNodeId = node.next;
+                continue;
             }
 
             if (isNotPregnantYet && this.isPregnancyRelatedNode(node.id)) {

@@ -386,6 +386,7 @@ const ChatWithVivaAI: React.FC = () => {
                     suggestedExperts: reply.suggestedExperts || [],
                     suggestedContents: reply.suggestedContents || [],
                     suggestCounsellor: reply.suggestCounsellor === true,
+                    suggestHistory: reply.suggestHistory === true,
                     pendingLogs: reply.pendingLogs || [],
                     replyTo: id,
                 });

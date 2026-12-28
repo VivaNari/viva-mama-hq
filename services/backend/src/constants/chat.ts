@@ -1,3 +1,4 @@
+import { ONBOARDING_SLUG_V3 } from "./conversationSlugs";
 import { DEFAULT_FLOW_LANGUAGE, FlowLanguage } from "../types/chat.types";
 
 export const NAME_QUERY = "Please provide a valid name so that we can proceed.";
@@ -66,6 +67,24 @@ export const NN_WOMEN_INDICATORS = [
     "Pregnancy Count",
     "Living Children",
 ];
+
+/**
+ * BUG-022: the short sign-up. In onboarding-flow-v3 only these questions are asked; the
+ * rest are her health history, filled in later from the profile (BUG-023). Delivery
+ * outcome stays for postpartum mothers so a mother who lost her baby never gets baby
+ * content. The frozen v2 flow (Play Store build) still asks everything.
+ */
+export const SIGNUP_NODE_IDS = [
+    "intro",
+    "name",
+    "dob",
+    "location",
+    "delivery_date",
+    "delivery_outcome",
+] as const;
+
+export const isAskedAtSignup = (slug: string | undefined, nodeId: string): boolean =>
+    slug !== ONBOARDING_SLUG_V3 || (SIGNUP_NODE_IDS as readonly string[]).includes(nodeId);
 
 /**
  * Onboarding questions that only follow from an earlier answer. Both engines use this:
@@ -201,7 +220,7 @@ export const FLOW_COMPLETION_MESSAGES_I18N: Record<
 > = {
     en: {
         ONBOARDING:
-            "This gives me a clear picture. Viva is personalising your 1,000-day journey, from pregnancy through your baby's first two years.",
+            "Thank you! Viva is personalising your 1,000-day journey, from pregnancy through your baby's first two years. You can add your health history any time from your profile: it helps me personalise my answers for you.",
         ONBOARDING_LEGACY:
             "Thank you! That gives me a clear picture of your health, support, and daily life. I will now build your personalised recovery journey and connect you with the right support.",
         CHECK_IN:
@@ -211,7 +230,7 @@ export const FLOW_COMPLETION_MESSAGES_I18N: Record<
     },
     hi: {
         ONBOARDING:
-            "अब मुझे आपकी स्पष्ट तस्वीर मिल गई है। Viva आपकी 1,000 दिनों की यात्रा को आपके लिए तैयार कर रही है, गर्भावस्था से लेकर आपके शिशु के पहले दो वर्षों तक।",
+            "धन्यवाद! Viva आपकी 1,000 दिनों की यात्रा को आपके लिए तैयार कर रही है, गर्भावस्था से लेकर आपके शिशु के पहले दो वर्षों तक। आप कभी भी अपनी प्रोफ़ाइल से अपनी सेहत की जानकारी जोड़ सकती हैं: इससे मैं आपको और सही जवाब दे पाऊँगी।",
         ONBOARDING_LEGACY:
             "धन्यवाद, अब मुझे आपकी सेहत, सहारे और रोज़मर्रा की ज़िंदगी की स्पष्ट तस्वीर मिल गई है। मैं अब आपकी journey personalise करूँगी। हर रिकवरी अलग होती है, और मैं हर कोमल दिन आपके साथ चलूँगी।",
         CHECK_IN:
@@ -326,6 +345,23 @@ export const getVaccinationDueNotification = (
 ): NotificationCopy => {
     return VACCINATION_DUE_NOTIFICATION_I18N[lang] ?? VACCINATION_DUE_NOTIFICATION_I18N.en;
 };
+
+/** BUG-023: reminder to fill her health history from the profile. */
+export const HEALTH_HISTORY_NOTIFICATION_I18N: Record<FlowLanguage, NotificationCopy> = {
+    en: {
+        title: "Help Viva know you better",
+        body: "Add your health history in your profile. It takes 2 minutes and helps Viva give you answers made for you.",
+    },
+    hi: {
+        title: "Viva को अपने बारे में बताएँ",
+        body: "अपनी प्रोफ़ाइल में अपनी सेहत की जानकारी जोड़ें। इसमें 2 मिनट लगते हैं और Viva आपको आपके हिसाब से जवाब दे पाएगी।",
+    },
+};
+
+export const getHealthHistoryNotification = (
+    lang: FlowLanguage = DEFAULT_FLOW_LANGUAGE,
+): NotificationCopy =>
+    HEALTH_HISTORY_NOTIFICATION_I18N[lang] ?? HEALTH_HISTORY_NOTIFICATION_I18N.en;
 
 export const MILESTONE_DUE_NOTIFICATION_I18N: Record<FlowLanguage, NotificationCopy> = {
     en: {

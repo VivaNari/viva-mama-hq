@@ -198,7 +198,14 @@
     "careModelNeeded": "कृपया एक चुनें, ताकि हम आपको सही लॉग और समय-सारणी दिखा सकें।",
     "abhaNumber": "ABHA ID नंबर",
     "abhaCardSaved": "आपका ABHA कार्ड 'मेरे रिकॉर्ड' में सेव है।",
-    "abhaCardUpload": "अपने ABHA कार्ड की फ़ोटो जोड़ें"
+    "abhaCardUpload": "अपने ABHA कार्ड की फ़ोटो जोड़ें",
+    "history": {
+      "medical": "चिकित्सा इतिहास",
+      "pregnancy": "गर्भधारण और गर्भावस्था का इतिहास",
+      "delivery": "प्रसव का इतिहास",
+      "habits": "आदतें",
+      "support": "घर पर सहारा"
+    }
   },
   "aboutScore": {
     "whatIs": "विवा रिकवरी स्कोर क्या है?",
@@ -678,7 +685,8 @@
         "decline": "अभी नहीं"
       }
     },
-    "voiceSettings": "पढ़कर सुनाने की आवाज़"
+    "voiceSettings": "पढ़कर सुनाने की आवाज़",
+    "addHealthDetails": "अपनी सेहत की जानकारी जोड़ें"
   },
   "subscription": {
     "choosePlan": "एक प्लान चुनें",
@@ -956,7 +964,13 @@
     "privacyPolicy": "प्राइवेसी पॉलिसी",
     "appVersion": "ऐप वर्शन",
     "trialEndsInDay": "आपका ट्रायल 1 दिन में समाप्त होगा",
-    "trialEndsInDays": "आपका ट्रायल {{count}} दिनों में समाप्त होगा"
+    "trialEndsInDays": "आपका ट्रायल {{count}} दिनों में समाप्त होगा",
+    "healthHistory": {
+      "title": "आपकी सेहत की जानकारी",
+      "progress": "{{total}} में से {{done}} हिस्से पूरे",
+      "body": "इसे जोड़ें ताकि Viva आपको आपके हिसाब से जवाब दे सके।",
+      "cta": "जानकारी जोड़ें"
+    }
   },
   "menu": {
     "addPartner": "साथी जोड़ें",

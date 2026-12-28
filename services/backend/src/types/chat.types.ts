@@ -110,6 +110,8 @@ export interface IMessage {
     suggestedContents?: ISuggestedContent[];
     /** Show "Request a call with a VivaMama counsellor" under this answer. */
     suggestCounsellor?: boolean;
+    /** BUG-024: show "Add your health details" under this answer. */
+    suggestHistory?: boolean;
     pendingLogs?: IPendingLog[];
     createdAt: Date;
     updatedAt: Date;
@@ -419,6 +421,8 @@ export type AILLMResponse = {
      * offers the counsellor (mental health, client review row 9).
      */
     suggestCounsellor?: boolean;
+    /** BUG-024: show "Add your health details" under this answer. */
+    suggestHistory?: boolean;
     /** Drives the "Save this log?" card in the chat bubble. Empty means no card. */
     pendingLogs?: IPendingLog[];
     /**

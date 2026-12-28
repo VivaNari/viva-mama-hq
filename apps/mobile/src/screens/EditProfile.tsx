@@ -1,5 +1,6 @@
-import { useNavigation } from "@react-navigation/native";
-import React, { useEffect, useMemo, useState } from "react";
+import Lucide from "@react-native-vector-icons/lucide";
+import { useNavigation, useRoute } from "@react-navigation/native";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
     ActivityIndicator,
@@ -30,6 +31,8 @@ import { addMotherLog, getMotherLogs } from "../api/motherLogs.api";
 import {
     COUNT_FIELD_BOUNDS,
     HIDDEN_FOR_NOT_PREGNANT,
+    HISTORY_GROUPS,
+    HISTORY_GROUP_OF_NODE,
     NODE_ID_TO_ONBOARDING_FIELD,
 } from "../constants/onboardingFieldMap";
 import {
@@ -60,6 +63,11 @@ const hasAnswer = (value: AnswerValue): boolean =>
 const EditProfile = () => {
     const { t } = useTranslation();
     const navigation = useNavigation<any>();
+    // BUG-023: opened from the chat button, a reminder or the profile card, at a group.
+    const route = useRoute<any>();
+    const scrollRef = useRef<ScrollView>(null);
+    const groupOffsets = useRef<Record<string, number>>({});
+    const scrolledToSection = useRef(false);
     const insets = useSafeAreaInsets();
     const { userId, userToken } = useAuth();
 
@@ -83,6 +91,7 @@ const EditProfile = () => {
     const [showAbhaCard, setShowAbhaCard] = useState(false);
 
     const user = userData?.user;
+    const historyStatus = user?.health_history_status;
 
     useEffect(() => {
         const stored = user?.onboarding_data?.height_cm;
@@ -409,9 +418,190 @@ const EditProfile = () => {
         </View>
     );
 
+    const renderNodeField = (node: IFlowDefinitionNode) => {
+    const field = NODE_ID_TO_ONBOARDING_FIELD[node.id];
+    if (!field) return null;
+    if (isFieldHidden(field)) return null;
+
+    const isDelivery = node.id === DELIVERY_DATE_NODE_ID;
+    if (isDelivery && !deliveryEditable) {
+        const dd = user?.onboarding_data.delivery_date;
+        return (
+            <View key={node.id} style={styles.fieldBlock}>
+                <Text style={[styles.questionLabel, globalStyles.fontSemiBold]}>
+                    {node.text}
+                </Text>
+                <Text style={[styles.readOnlyValue, globalStyles.fontRegular]}>
+                    {dd
+                        ? new Date(dd as any).toLocaleDateString("en-GB", {
+                              day: "2-digit",
+                              month: "2-digit",
+                              year: "numeric",
+                          })
+                        : "—"}
+                </Text>
+                <Text style={[styles.helperText, globalStyles.fontRegular]}>
+                    {t("editProfile.deliveryDateLocked")}
+                </Text>
+            </View>
+        );
+    }
+
+    // Delivery outcome and type only apply once the baby has
+    // arrived, so they stay locked while the date is ahead of us.
+    const isPostDelivery = (
+        POST_DELIVERY_FIELDS as readonly string[]
+    ).includes(field);
+    const lockedUntilBirth = isPostDelivery && deliveryDateIsFuture;
+    const isMissing =
+        isPostDelivery &&
+        (missingPostDeliveryAnswers as readonly string[]).includes(field);
+
+    return (
+        <View key={node.id} style={styles.fieldBlock}>
+            <Text style={[styles.questionLabel, globalStyles.fontSemiBold]}>
+                {node.text}
+            </Text>
+            <View style={lockedUntilBirth && { opacity: 0.45 }}>
+                <OnboardingAnswerInput
+                    node={node}
+                    value={answers[field] ?? null}
+                    onChange={value => updateAnswer(field, value)}
+                    disabled={lockedUntilBirth}
+                    keyboardType={
+                        COUNT_FIELD_BOUNDS[field] ? "number-pad" : "default"
+                    }
+                />
+            </View>
+            {lockedUntilBirth && (
+                <Text style={[styles.helperText, globalStyles.fontRegular]}>
+                    {t("editProfile.availableAfterBirth")}
+                </Text>
+            )}
+            {isMissing && (
+                <Text style={[styles.errorText, globalStyles.fontRegular]}>
+                    {t("editProfile.answerRequired")}
+                </Text>
+            )}
+        </View>
+    );
+    };
+
+    const renderMedicalExtras = () => (
+        <>
+
+    <View style={styles.fieldBlock}>
+        <Text style={[styles.questionLabel, globalStyles.fontSemiBold]}>
+            {t("editProfile.height")}
+        </Text>
+        <View style={styles.input}>
+            <TextInput
+                placeholderTextColor={colors.gray}
+                style={[styles.inputFocusedValue, globalStyles.fontRegular]}
+                placeholder={t("editProfile.heightPlaceholder")}
+                value={heightInput}
+                onChangeText={text => setHeightInput(text.replace(/[^0-9]/g, ""))}
+                keyboardType="number-pad"
+                maxLength={3}
+            />
+        </View>
+    </View>
+
+    <View style={styles.fieldBlock}>
+        <Text style={[styles.questionLabel, globalStyles.fontSemiBold]}>
+            {t("editProfile.weight")}
+        </Text>
+        <View style={styles.input}>
+            <TextInput
+                placeholderTextColor={colors.gray}
+                style={[styles.inputFocusedValue, globalStyles.fontRegular]}
+                placeholder={t("editProfile.weightPlaceholder")}
+                value={weightInput}
+                onChangeText={text => setWeightInput(text.replace(/[^0-9.]/g, ""))}
+                keyboardType="decimal-pad"
+                maxLength={5}
+            />
+        </View>
+    </View>
+
+    <View style={styles.fieldBlock}>
+        <Text style={[styles.questionLabel, globalStyles.fontSemiBold]}>
+            {t("editProfile.careModel")}
+        </Text>
+        <OnboardingAnswerInput
+            node={careModelNode}
+            value={careModel}
+            onChange={value => setCareModel(value as string)}
+        />
+        {!careModel && (
+            <Text style={[styles.helperText, globalStyles.fontRegular]}>
+                {t("editProfile.careModelNeeded")}
+            </Text>
+        )}
+    </View>
+
+    <View style={styles.fieldBlock}>
+        <Text style={[styles.questionLabel, globalStyles.fontSemiBold]}>
+            {t("editProfile.abhaNumber")}
+        </Text>
+        <View style={styles.input}>
+            <TextInput
+                placeholderTextColor={colors.gray}
+                style={[styles.inputFocusedValue, globalStyles.fontRegular]}
+                placeholder={
+                    user?.onboarding_data?.abha_number_last4
+                        ? `**********${user.onboarding_data.abha_number_last4}`
+                        : t("chat.abha.numberPlaceholder")
+                }
+                value={abhaInput}
+                onChangeText={setAbhaInput}
+                keyboardType="number-pad"
+                maxLength={ABHA_NUMBER_LENGTH + 3}
+            />
+        </View>
+        {user?.onboarding_data?.abha_record_id && !showAbhaCard ? (
+            <Text style={[styles.helperText, globalStyles.fontRegular]}>
+                {t("editProfile.abhaCardSaved")}
+            </Text>
+        ) : null}
+        {showAbhaCard ? (
+            <AbhaCardInput
+                allowAlternatives={false}
+                onSubmit={async () => {
+                    setShowAbhaCard(false);
+                    if (userToken) await syncUserData(userToken);
+                    const refreshed = await chatDB.getUserData(userId as string);
+                    if (refreshed) setUserData(refreshed.data);
+                    Toast.show({
+                        type: "success",
+                        text1: t("common.success"),
+                        text2: t("chat.abha.cardAdded"),
+                        position: "bottom",
+                    });
+                }}
+            />
+        ) : (
+            <TouchableOpacity
+                onPress={() => setShowAbhaCard(true)}
+                accessibilityRole="button"
+            >
+                <Text
+                    style={[
+                        globalStyles.fontSemiBold,
+                        { color: colors.darkPurple, marginTop: 8 },
+                    ]}
+                >
+                    {t("editProfile.abhaCardUpload")}
+                </Text>
+            </TouchableOpacity>
+        )}
+    </View>
+        </>
+    );
     return (
         <View style={styles.container}>
             <ScrollView
+                ref={scrollRef}
                 // Header covers the top inset; the bottom is unprotected without this,
                 // which clips the save button under the gesture bar at targetSdk 36.
                 contentContainerStyle={[
@@ -437,187 +627,59 @@ const EditProfile = () => {
                     </View>
                 )}
 
-                {/* Onboarding answers */}
+                {/* Sign-up answers (BUG-022) */}
                 <View style={styles.card}>
                     <Text style={[styles.sectionHeader, globalStyles.fontBold]}>
                         {t("editProfile.aboutYou")}
                     </Text>
-                    {nodes.map(node => {
-                        const field = NODE_ID_TO_ONBOARDING_FIELD[node.id];
-                        if (!field) return null;
-                        if (isFieldHidden(field)) return null;
+                    {nodes.filter(node => !HISTORY_GROUP_OF_NODE[node.id]).map(renderNodeField)}
+                </View>
 
-                        const isDelivery = node.id === DELIVERY_DATE_NODE_ID;
-                        if (isDelivery && !deliveryEditable) {
-                            const dd = user?.onboarding_data.delivery_date;
-                            return (
-                                <View key={node.id} style={styles.fieldBlock}>
-                                    <Text style={[styles.questionLabel, globalStyles.fontSemiBold]}>
-                                        {node.text}
-                                    </Text>
-                                    <Text style={[styles.readOnlyValue, globalStyles.fontRegular]}>
-                                        {dd
-                                            ? new Date(dd as any).toLocaleDateString("en-GB", {
-                                                  day: "2-digit",
-                                                  month: "2-digit",
-                                                  year: "numeric",
-                                              })
-                                            : "—"}
-                                    </Text>
-                                    <Text style={[styles.helperText, globalStyles.fontRegular]}>
-                                        {t("editProfile.deliveryDateLocked")}
-                                    </Text>
-                                </View>
-                            );
-                        }
-
-                        // Delivery outcome and type only apply once the baby has
-                        // arrived, so they stay locked while the date is ahead of us.
-                        const isPostDelivery = (
-                            POST_DELIVERY_FIELDS as readonly string[]
-                        ).includes(field);
-                        const lockedUntilBirth = isPostDelivery && deliveryDateIsFuture;
-                        const isMissing =
-                            isPostDelivery &&
-                            (missingPostDeliveryAnswers as readonly string[]).includes(field);
-
-                        return (
-                            <View key={node.id} style={styles.fieldBlock}>
-                                <Text style={[styles.questionLabel, globalStyles.fontSemiBold]}>
-                                    {node.text}
+                {/* Health history, in the groups the client named (BUG-023) */}
+                {HISTORY_GROUPS.map(group => {
+                    const groupNodes = nodes.filter(node => HISTORY_GROUP_OF_NODE[node.id] === group);
+                    const fields = groupNodes.map(renderNodeField).filter(Boolean);
+                    if (!fields.length && group !== "medical") return null;
+                    const missing = historyStatus?.missingGroups?.includes(group);
+                    return (
+                        <View
+                            key={group}
+                            style={styles.card}
+                            onLayout={e => {
+                                groupOffsets.current[group] = e.nativeEvent.layout.y;
+                                const target =
+                                    route.params?.section === "missing"
+                                        ? historyStatus?.missingGroups?.[0]
+                                        : route.params?.section;
+                                if (target === group && !scrolledToSection.current) {
+                                    scrolledToSection.current = true;
+                                    scrollRef.current?.scrollTo({
+                                        y: e.nativeEvent.layout.y,
+                                        animated: true,
+                                    });
+                                }
+                            }}
+                        >
+                            <View
+                                style={{
+                                    flexDirection: "row",
+                                    justifyContent: "space-between",
+                                    alignItems: "center",
+                                    marginBottom: 12,
+                                }}
+                            >
+                                <Text style={[styles.sectionHeader, globalStyles.fontBold, { marginBottom: 0 }]}>
+                                    {t(`editProfile.history.${group}`)}
                                 </Text>
-                                <View style={lockedUntilBirth && { opacity: 0.45 }}>
-                                    <OnboardingAnswerInput
-                                        node={node}
-                                        value={answers[field] ?? null}
-                                        onChange={value => updateAnswer(field, value)}
-                                        disabled={lockedUntilBirth}
-                                        keyboardType={
-                                            COUNT_FIELD_BOUNDS[field] ? "number-pad" : "default"
-                                        }
-                                    />
-                                </View>
-                                {lockedUntilBirth && (
-                                    <Text style={[styles.helperText, globalStyles.fontRegular]}>
-                                        {t("editProfile.availableAfterBirth")}
-                                    </Text>
-                                )}
-                                {isMissing && (
-                                    <Text style={[styles.errorText, globalStyles.fontRegular]}>
-                                        {t("editProfile.answerRequired")}
-                                    </Text>
+                                {historyStatus && !missing && (
+                                    <Lucide name="circle-check" size={18} color={colors.darkPurple} />
                                 )}
                             </View>
-                        );
-                    })}
-
-                    <View style={styles.fieldBlock}>
-                        <Text style={[styles.questionLabel, globalStyles.fontSemiBold]}>
-                            {t("editProfile.height")}
-                        </Text>
-                        <View style={styles.input}>
-                            <TextInput
-                                placeholderTextColor={colors.gray}
-                                style={[styles.inputFocusedValue, globalStyles.fontRegular]}
-                                placeholder={t("editProfile.heightPlaceholder")}
-                                value={heightInput}
-                                onChangeText={text => setHeightInput(text.replace(/[^0-9]/g, ""))}
-                                keyboardType="number-pad"
-                                maxLength={3}
-                            />
+                            {fields}
+                            {group === "medical" && renderMedicalExtras()}
                         </View>
-                    </View>
-
-                    <View style={styles.fieldBlock}>
-                        <Text style={[styles.questionLabel, globalStyles.fontSemiBold]}>
-                            {t("editProfile.weight")}
-                        </Text>
-                        <View style={styles.input}>
-                            <TextInput
-                                placeholderTextColor={colors.gray}
-                                style={[styles.inputFocusedValue, globalStyles.fontRegular]}
-                                placeholder={t("editProfile.weightPlaceholder")}
-                                value={weightInput}
-                                onChangeText={text => setWeightInput(text.replace(/[^0-9.]/g, ""))}
-                                keyboardType="decimal-pad"
-                                maxLength={5}
-                            />
-                        </View>
-                    </View>
-
-                    <View style={styles.fieldBlock}>
-                        <Text style={[styles.questionLabel, globalStyles.fontSemiBold]}>
-                            {t("editProfile.careModel")}
-                        </Text>
-                        <OnboardingAnswerInput
-                            node={careModelNode}
-                            value={careModel}
-                            onChange={value => setCareModel(value as string)}
-                        />
-                        {!careModel && (
-                            <Text style={[styles.helperText, globalStyles.fontRegular]}>
-                                {t("editProfile.careModelNeeded")}
-                            </Text>
-                        )}
-                    </View>
-
-                    <View style={styles.fieldBlock}>
-                        <Text style={[styles.questionLabel, globalStyles.fontSemiBold]}>
-                            {t("editProfile.abhaNumber")}
-                        </Text>
-                        <View style={styles.input}>
-                            <TextInput
-                                placeholderTextColor={colors.gray}
-                                style={[styles.inputFocusedValue, globalStyles.fontRegular]}
-                                placeholder={
-                                    user?.onboarding_data?.abha_number_last4
-                                        ? `**********${user.onboarding_data.abha_number_last4}`
-                                        : t("chat.abha.numberPlaceholder")
-                                }
-                                value={abhaInput}
-                                onChangeText={setAbhaInput}
-                                keyboardType="number-pad"
-                                maxLength={ABHA_NUMBER_LENGTH + 3}
-                            />
-                        </View>
-                        {user?.onboarding_data?.abha_record_id && !showAbhaCard ? (
-                            <Text style={[styles.helperText, globalStyles.fontRegular]}>
-                                {t("editProfile.abhaCardSaved")}
-                            </Text>
-                        ) : null}
-                        {showAbhaCard ? (
-                            <AbhaCardInput
-                                allowAlternatives={false}
-                                onSubmit={async () => {
-                                    setShowAbhaCard(false);
-                                    if (userToken) await syncUserData(userToken);
-                                    const refreshed = await chatDB.getUserData(userId as string);
-                                    if (refreshed) setUserData(refreshed.data);
-                                    Toast.show({
-                                        type: "success",
-                                        text1: t("common.success"),
-                                        text2: t("chat.abha.cardAdded"),
-                                        position: "bottom",
-                                    });
-                                }}
-                            />
-                        ) : (
-                            <TouchableOpacity
-                                onPress={() => setShowAbhaCard(true)}
-                                accessibilityRole="button"
-                            >
-                                <Text
-                                    style={[
-                                        globalStyles.fontSemiBold,
-                                        { color: colors.darkPurple, marginTop: 8 },
-                                    ]}
-                                >
-                                    {t("editProfile.abhaCardUpload")}
-                                </Text>
-                            </TouchableOpacity>
-                        )}
-                    </View>
-                </View>
+                    );
+                })}
 
                 {saveBlocked && (
                     <Text

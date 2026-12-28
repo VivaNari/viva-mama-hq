@@ -107,6 +107,12 @@ export default function RootNavigator() {
                     navigationRef.current?.navigate("AppStack", {
                         screen: "DashboardTabNavigator",
                     });
+                } else if (type === 'HEALTH_HISTORY') {
+                    // BUG-023: the reminder opens her profile at the first part still empty.
+                    navigationRef.current?.navigate("AppStack", {
+                        screen: "EditProfile",
+                        params: { section: "missing" },
+                    });
                 } else if (type === 'CUSTOM_REMINDER') {
                     navigationRef.current?.navigate("AppStack", {
                         screen: REMINDER_SCREENS[category ?? ''] ?? 'Reminders',

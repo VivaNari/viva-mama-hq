@@ -1,4 +1,5 @@
 import { Request, Response } from "express";
+import { healthHistoryStatus } from "./health-history";
 import { OAuth2Client } from "google-auth-library";
 import { StatusCodes } from "http-status-codes";
 import env from "../../config/env";
@@ -158,7 +159,14 @@ export default class UserService extends BaseService<IUser> {
 
             sendResponse({
                 data: {
-                    user: { ...user, np_weeks, active_checkin, checkin_programme_ended },
+                    user: {
+                        ...user,
+                        np_weeks,
+                        active_checkin,
+                        checkin_programme_ended,
+                        // BUG-023: which parts of her health history are still empty.
+                        health_history_status: healthHistoryStatus(user as any),
+                    },
                     significance,
                     recoveryScoreBriefInfo,
                     NNWomanRecoveryScoreText,

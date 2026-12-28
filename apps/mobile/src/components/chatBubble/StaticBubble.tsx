@@ -20,6 +20,7 @@ import { bubbleStyles } from './styles';
 import { ConnectExpertButton } from './ConnectExpertButton';
 import { CopyAnswerButton } from './CopyAnswerButton';
 import { CounsellorCallButton } from './CounsellorCallButton';
+import { HealthHistoryButton } from './HealthHistoryButton';
 import { SuggestedContentCards } from './SuggestedContentCards';
 import { LogProposalCard } from './LogProposalCard';
 import { MarkdownText } from './MarkdownText';
@@ -357,6 +358,10 @@ export const StaticBubble: React.FC<StaticBubbleProps> = ({
 
                 {isAi && (
                     <CounsellorCallButton suggestCounsellor={message.suggestCounsellor} />
+                )}
+
+                {isAi && (
+                    <HealthHistoryButton suggestHistory={message.suggestHistory} />
                 )}
 
                 {isAi && (

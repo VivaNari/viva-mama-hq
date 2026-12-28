@@ -78,6 +78,7 @@ from app.chains.emotional import (
 )
 from app.chains.feeding import feeding_note
 from app.screening.context import asks_about_check, knowledge_note as mood_check_knowledge
+from app.chains.history_button import SHOWN_KEY as HISTORY_SHOWN_KEY, history_note, take_history_tag
 from app.screening.flow import OFFER_NOTE as MOOD_OFFER_NOTE
 from app.screening.flow import handle as screening_handle
 from app.screening.flow import new_offer_state, offer_text, should_offer
@@ -517,6 +518,8 @@ class ChatResponse:
     # True when the answer offers a call with the VivaMama counsellor: the app shows a
     # "Request a call" button that opens the same booking sheet as the chat chip.
     suggest_counsellor: bool = False
+    # BUG-024: show an "Add your health details" button under this answer.
+    suggest_history: bool = False
     # A finished mood check (Clinician Rule A5): {tool, score, outcome, stage, ...}. The
     # core server saves it on the user; the profile then says when she was last checked.
     screening_result: Optional[Dict[str, Any]] = None
@@ -1877,6 +1880,7 @@ async def chat_once(
     attachments: Optional[List[Any]] = None,
     lang: Optional[str] = None,
     allowed_contents: Optional[List[Dict[str, Any]]] = None,
+    history_missing: Optional[List[str]] = None,
 ) -> ChatResponse:
     """
     Process a single chat message with full production features.
@@ -2702,6 +2706,17 @@ async def chat_once(
         prompt_query += EMOTIONAL_NOTE_WITH_MOOD_OFFER if mood_offer else EMOTIONAL_NOTE
         prompt_profile = profile_for_emotional_reply(prompt_profile)
         logger.info(f"[{request_id}] Emotional support mode")
+    # BUG-024: the health history button, once per chat, never with a safety or
+    # emotional reply, an expert request or the mood check offer.
+    history_offer = bool(history_missing) and not (
+        expert_mode or services_mode or crisis or unsafe_home or clinical_level
+        or emotional or mood_offer
+    )
+    if history_offer:
+        shown = await loop.run_in_executor(None, memory.get_announced_alerts, session_id)
+        history_offer = HISTORY_SHOWN_KEY not in shown
+    if history_offer:
+        prompt_query += history_note(history_missing or [])
     if mood_offer:
         # Last, so nothing after it asks for questions.
         prompt_query += MOOD_OFFER_NOTE
@@ -2794,6 +2809,9 @@ async def chat_once(
     # Always strip [[SUGGEST]] tags, even when no cards were offered, so a stray tag
     # never reaches her. A failed or blocked answer gets no cards.
     draft_answer, card_picks = extract_picks(draft_answer, card_plan.plan)
+    # BUG-024: always strip the tag; the button only when it was offered this turn.
+    draft_answer, history_tag = take_history_tag(draft_answer)
+    suggest_history = history_offer and history_tag and llm_ok
     if not llm_ok:
         card_picks = []
 
@@ -3049,6 +3067,10 @@ async def chat_once(
     # Issue #17: Async memory operations
     await loop.run_in_executor(None, memory.append, session_id, "user", safe_text)
     await loop.run_in_executor(None, memory.append, session_id, "assistant", final_answer)
+    if suggest_history:
+        await loop.run_in_executor(
+            None, memory.mark_alerts_announced, session_id, [HISTORY_SHOWN_KEY]
+        )
     # Overwritten every turn (None clears it) so "yes" never resolves to a stale offer.
     await loop.run_in_executor(None, memory.set_followup_topic, session_id, offered_topic)
 
@@ -3110,6 +3132,7 @@ async def chat_once(
         proposed_logs=log_outcome.proposals,
         suggested_contents=suggested_contents,
         suggest_counsellor=suggest_counsellor,
+        suggest_history=suggest_history,
         screening_result=screening_result,
         # BUG-017: a turn the model could not answer does not cost her a question.
         quota_refund=llm_failed,

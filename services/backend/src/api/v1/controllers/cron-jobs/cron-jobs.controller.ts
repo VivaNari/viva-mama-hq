@@ -9,6 +9,7 @@ import { checkinNotification } from "../../../../cron-jobs/checkinNotification";
 import { subscriptionLifecycle } from "../../../../cron-jobs/subscriptionLifecycle";
 import { consultationReminders } from "../../../../cron-jobs/consultationReminders";
 import { babyAgeReminders } from "../../../../cron-jobs/babyAgeReminders";
+import { healthHistoryReminders } from "../../../../cron-jobs/healthHistoryReminders";
 import { customReminders } from "../../../../cron-jobs/customReminders";
 import { chatAttachmentJanitor } from "../../../../cron-jobs/chatAttachmentJanitor";
 import { healthRecordsJanitor } from "../../../../cron-jobs/healthRecordsJanitor";
@@ -79,6 +80,9 @@ export const runConsultationReminders = (_req: Request, res: Response): Promise<
 
 export const runBabyAgeReminders = (_req: Request, res: Response): Promise<void> =>
     runJob(res, "baby-age-reminders", () => babyAgeReminders());
+
+export const runHealthHistoryReminders = (_req: Request, res: Response): Promise<void> =>
+    runJob(res, "health-history-reminders", () => healthHistoryReminders());
 
 export const runCustomReminders = (_req: Request, res: Response): Promise<void> =>
     runJob(res, "custom-reminders", () => customReminders());
