@@ -40,6 +40,13 @@ def history_note(missing: Iterable[str]) -> str:
     )
 
 
+# The app's button title (chat.addHealthDetails in en.json / hi.json): keep them the same.
+BUTTON_LINE = {
+    "en": "For a more personal answer, tap the **Add your health details** button below and add your health history.",
+    "hi": "और सही जवाब के लिए नीचे दिए गए **अपनी सेहत की जानकारी जोड़ें** बटन पर टैप करें और अपनी सेहत की जानकारी जोड़ें।",
+}
+
+
 def take_history_tag(answer: str) -> Tuple[str, bool]:
     """Remove every [[HISTORY]] tag; report whether there was one."""
     found = bool(_TAG.search(answer or ""))
@@ -60,7 +67,7 @@ _TOPICS = [
     (  # medicines and supplements
         r"\b(medicine|medicines|medication|tablet|tablets|pill|pills|paracetamol|ibuprofen|"
         r"antibiotic|antibiotics|supplement|supplements|iron|calcium|folic|vitamin|vitamins|"
-        r"dawai|dawa|dava|goli)\b|दवा|दवाई|गोली|सप्लीमेंट",
+        r"dawai|dawa|dava|goli)\b|दवा|दवाई|गोली|सप्लीमेंट|पैरासिटामोल|आयरन|कैल्शियम|विटामिन",
         ("medical", "habits"),
     ),
     (  # exercise and activity

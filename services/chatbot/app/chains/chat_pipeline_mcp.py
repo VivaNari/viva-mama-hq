@@ -79,6 +79,7 @@ from app.chains.emotional import (
 from app.chains.feeding import feeding_note
 from app.screening.context import asks_about_check, knowledge_note as mood_check_knowledge
 from app.chains.history_button import (
+    BUTTON_LINE as HISTORY_BUTTON_LINE,
     SHOWN_KEY as HISTORY_SHOWN_KEY,
     history_note,
     take_history_tag,
@@ -3054,6 +3055,9 @@ async def chat_once(
         )
 
     final_answer = (banner + "\n\n" if banner else "") + draft_answer
+    if suggest_history:
+        # Point her to the button under the answer, in her language.
+        final_answer = final_answer.rstrip() + "\n\n" + HISTORY_BUTTON_LINE[template_language(safe_text)]
 
     # ---------------- Expert Suggestion ----------------
     # Match against draft_answer, not final_answer: the escalation banner is text we

@@ -71,6 +71,19 @@ class Pipeline(PipelineTestCase):
         self.replies = ["Yes, paracetamol is generally safe while breastfeeding."]
         r = self.ask("can I take Paracetamol", ["medical"])
         self.assertTrue(r.suggest_history)
+        self.assertTrue(r.answer.endswith("add your health history."))
+        self.assertIn("**Add your health details**", r.answer)
+
+    def test_button_line_in_hindi(self):
+        self.replies = ["हाँ, पैरासिटामोल आम तौर पर सुरक्षित है।"]
+        r = self.ask("क्या मैं पैरासिटामोल ले सकती हूँ", ["medical"])
+        self.assertTrue(r.suggest_history)
+        self.assertIn("अपनी सेहत की जानकारी जोड़ें", r.answer)
+
+    def test_no_button_line_without_the_button(self):
+        self.replies = ["Hello! How can I help you today?"]
+        r = self.ask("hi", ["medical"])
+        self.assertNotIn("Add your health details", r.answer)
 
     def test_no_button_off_topic_without_the_tag(self):
         self.replies = ["Hello! How can I help you today?"]
