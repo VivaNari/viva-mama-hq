@@ -47,8 +47,17 @@ const Option: React.FC<OptionProps> = ({ label, selected, onPress }) => (
  * birth date, so her postnatal timing starts from the right day. A due date that passed with
  * no word from her asks the same question in plain terms.
  */
-const DeliveryPrompt: React.FC<{ position: Pregnant; onChanged: () => void }> = ({ position, onChanged }) => {
+/** BUG-029: placed from her due date because the birth was never confirmed. */
+type EstimatedBirth = Extract<JourneyPosition, { kind: 'postpartum' }>;
+
+const DeliveryPrompt: React.FC<{ position: Pregnant | EstimatedBirth; onChanged: () => void }> = ({
+    position,
+    onChanged,
+}) => {
     const { t } = useTranslation();
+    const estimated = position.kind === 'postpartum';
+    const inLabour = position.kind === 'pregnant' && position.inLabour;
+    const awaitingBirth = position.kind === 'pregnant' && position.awaitingBirth;
     const navigation = useNavigation<any>();
     const [sheet, setSheet] = useState(false);
     const [date, setDate] = useState<Date | null>(null);
@@ -103,7 +112,13 @@ const DeliveryPrompt: React.FC<{ position: Pregnant; onChanged: () => void }> = 
 
     return (
         <View style={styles.prompt}>
-            {position.awaitingBirth && !position.inLabour ? (
+            {estimated ? (
+                <>
+                    <Text style={[styles.promptTitle, globalStyles.fontBold]}>{t('journey.delivery.confirmTitle')}</Text>
+                    <Text style={[styles.cardBody, globalStyles.fontRegular]}>{t('journey.delivery.confirmBody')}</Text>
+                </>
+            ) : null}
+            {awaitingBirth && !inLabour ? (
                 <>
                     <Text style={[styles.promptTitle, globalStyles.fontBold]}>{t('journey.delivery.arrivedTitle')}</Text>
                     <Text style={[styles.cardBody, globalStyles.fontRegular]}>{t('journey.delivery.arrivedBody')}</Text>
@@ -115,10 +130,12 @@ const DeliveryPrompt: React.FC<{ position: Pregnant; onChanged: () => void }> = 
                 onPress={() => setSheet(true)}
                 accessibilityRole="button"
             >
-                <Text style={[styles.bigButtonText, globalStyles.fontSemiBold]}>{t('journey.delivery.babyHere')}</Text>
+                <Text style={[styles.bigButtonText, globalStyles.fontSemiBold]}>
+                    {t(estimated ? 'journey.delivery.confirmButton' : 'journey.delivery.babyHere')}
+                </Text>
             </TouchableOpacity>
 
-            {!position.inLabour ? (
+            {!inLabour && !estimated ? (
                 <TouchableOpacity
                     style={[styles.bigButton, styles.promptButtonQuiet]}
                     onPress={startLabour}

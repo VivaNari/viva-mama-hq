@@ -32,7 +32,9 @@ const mockGetReminders = jest.fn();
 const mockCreateReminder = jest.fn();
 jest.mock('../src/api/motherLogs.api', () => ({
   getCareSchedule: (...args: unknown[]) => mockGetCareSchedule(...args),
+  setCareScheduleItem: (...args: unknown[]) => mockSetCareScheduleItem(...args),
 }));
+const mockSetCareScheduleItem = jest.fn();
 jest.mock('../src/api/reminders.api', () => ({
   getReminders: (...args: unknown[]) => mockGetReminders(...args),
   createReminder: (...args: unknown[]) => mockCreateReminder(...args),
@@ -65,7 +67,7 @@ const settled = () => waitFor(() => expect(mockGetReminders).toHaveBeenCalled())
 
 beforeEach(async () => {
   jest.clearAllMocks();
-  mockGetCareSchedule.mockResolvedValue([]);
+  mockGetCareSchedule.mockResolvedValue({ doneIds: [], missedIds: [] });
   mockGetReminders.mockResolvedValue([]);
   mockCreateReminder.mockResolvedValue({});
   await i18n.changeLanguage('en');
@@ -98,11 +100,29 @@ describe('at week 28', () => {
   });
 
   it('moves on when she has ticked an item', async () => {
-    mockGetCareSchedule.mockResolvedValue(['p2b']);
+    mockGetCareSchedule.mockResolvedValue({ doneIds: ['p2b'], missedIds: [] });
     const screen = show(userAt(UserCategoryEnum.NP, daysFromNow(84), CareModelEnum.PRIVATE));
 
     await waitFor(() => expect(screen.queryByText('OGCT / GTT for gestational diabetes')).toBeNull());
     expect(screen.getByText('Growth scan')).toBeTruthy();
+  });
+
+  it('lets her mark a check missed on the card, and moves on (BUG-029)', async () => {
+    mockSetCareScheduleItem.mockResolvedValue({ doneIds: [], missedIds: ['p2b'] });
+    const screen = show(userAt(UserCategoryEnum.NP, daysFromNow(84), CareModelEnum.PRIVATE));
+    await settled();
+    fireEvent.press(await screen.findByLabelText('Missed it: OGCT / GTT for gestational diabetes'));
+    expect(mockSetCareScheduleItem).toHaveBeenCalledWith('anc', 'p2b', 'missed');
+    await waitFor(() => expect(screen.queryByText('OGCT / GTT for gestational diabetes')).toBeNull());
+    expect(screen.getByText('Growth scan')).toBeTruthy();
+  });
+
+  it('lets her mark a check done on the card', async () => {
+    mockSetCareScheduleItem.mockResolvedValue({ doneIds: ['p2b'], missedIds: [] });
+    const screen = show(userAt(UserCategoryEnum.NP, daysFromNow(84), CareModelEnum.PRIVATE));
+    await settled();
+    fireEvent.press(await screen.findByLabelText('Done: OGCT / GTT for gestational diabetes'));
+    expect(mockSetCareScheduleItem).toHaveBeenCalledWith('anc', 'p2b', 'done');
   });
 
   it('sets a one-time reminder for the next item, once', async () => {
@@ -175,6 +195,26 @@ describe('around the birth', () => {
     await settled();
     expect(screen.getByText('Has your baby arrived?')).toBeTruthy();
     expect(screen.queryByText('The first week: your body is healing')).toBeNull();
+  });
+
+  it('moves on 14 days after an unconfirmed due date, and asks to confirm (BUG-029)', async () => {
+    const screen = show(
+      userAt(UserCategoryEnum.PP, daysFromNow(-20), CareModelEnum.PUBLIC, { delivery_date_estimated: true }),
+    );
+    await settled();
+    expect(screen.getByText("Confirm your baby's birth date")).toBeTruthy();
+    expect(screen.getByText('Confirm birth date')).toBeTruthy();
+    expect(screen.getByText('Your postnatal checks')).toBeTruthy();
+    expect(screen.queryByText('My labour has started')).toBeNull();
+  });
+
+  it('shows delivery as a point on the bar: days after birth are Acute postpartum (BUG-029)', async () => {
+    const screen = show(userAt(UserCategoryEnum.PP, daysFromNow(-1), CareModelEnum.PUBLIC));
+    await settled();
+    expect(screen.getByTestId('stage-delivery-marker')).toBeTruthy();
+    expect(screen.queryByTestId('stage-segment-delivery')).toBeNull();
+    expect(screen.getAllByText('Acute postpartum').length).toBeGreaterThan(1); // heading + name
+    expect(screen.getAllByText('Going home').length).toBeGreaterThan(0);
   });
 
   it('reads the PNC schedule after the birth', async () => {

@@ -107,6 +107,12 @@ export default function RootNavigator() {
                     navigationRef.current?.navigate("AppStack", {
                         screen: "DashboardTabNavigator",
                     });
+                } else if (type === 'JOURNEY_BIRTH' || type === 'JOURNEY_CHECK') {
+                    // BUG-029: confirm the birth, or mark a check, on the Journey (first tab).
+                    navigationRef.current?.navigate("AppStack", {
+                        screen: "DashboardTabNavigator",
+                        params: { screen: "Dashboard" },
+                    });
                 } else if (type === 'HEALTH_HISTORY') {
                     // BUG-023: the reminder opens her profile at the first part still empty.
                     navigationRef.current?.navigate("AppStack", {

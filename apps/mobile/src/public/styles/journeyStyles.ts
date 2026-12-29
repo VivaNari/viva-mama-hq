@@ -23,7 +23,31 @@ export const journeyStyles = StyleSheet.create({
   },
   barStage: { fontSize: 17, color: colors.vivaInk, flexShrink: 1 },
   barWhere: { fontSize: 12, color: colors.journeyMuted },
-  barSegments: { flexDirection: "row", gap: 4 },
+  barSegments: { flexDirection: "row", gap: 4, alignItems: "center" },
+  // BUG-029: delivery is one moment on the bar, not a segment.
+  barMarker: {
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    borderWidth: 2,
+    borderColor: colors.journeySegOff,
+    backgroundColor: colors.white,
+  },
+  barMarkerPassed: { borderColor: colors.darkPurple, backgroundColor: colors.darkPurple },
+  barMarkerOn: { borderColor: colors.darkPurple, backgroundColor: colors.white },
+  barMarkerSpace: { width: 12 },
+  // BUG-029: Done / Missed it on a Coming up row.
+  rowActions: { flexDirection: "row", gap: 8, marginTop: 6 },
+  rowAction: {
+    paddingVertical: 4,
+    paddingHorizontal: 10,
+    borderRadius: 99,
+    borderWidth: 1,
+    borderColor: colors.journeyTeal,
+  },
+  rowActionDone: { backgroundColor: colors.journeyTeal },
+  rowActionText: { fontSize: 11, color: colors.journeyTeal },
+  rowActionTextDone: { color: colors.white },
   barSegment: {
     flex: 1,
     height: 6,

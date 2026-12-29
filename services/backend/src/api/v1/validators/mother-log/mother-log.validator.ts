@@ -290,8 +290,10 @@ export const chatLogConfirmValidator = Joi.object({
 
 /** PUT /mother-logs/anc-schedule/:itemId and /mother-logs/pnc-schedule/:itemId */
 export const careScheduleItemValidator = Joi.object({
-    done: Joi.boolean().required(),
-});
+    // Older app builds send done; newer ones a status (BUG-029: "missed").
+    done: Joi.boolean(),
+    status: Joi.string().valid("done", "missed", "none"),
+}).xor("done", "status");
 
 /** POST /mother-medicines: a preset or a name she typed, never both. */
 export const motherMedicineCreateValidator = Joi.object({

@@ -88,9 +88,17 @@ describe('a date only the due-date job set', () => {
         expect(position.awaitingBirth).toBe(true);
     });
 
-    it('moves on to M-P41 and holds there', () => {
+    it('moves on to M-P41 and holds there for 14 days', () => {
         expect(rowOf(estimated(7))).toBe('M-P41');
-        expect(rowOf(estimated(40))).toBe('M-P41');
+        expect(rowOf(estimated(14))).toBe('M-P41');
+    });
+
+    it('after 14 days moves to postpartum from the due date, flagged to confirm (BUG-029)', () => {
+        const position = journeyPosition(estimated(20), NOW) as any;
+        expect(position.kind).toBe('postpartum');
+        expect(position.day).toBe(20);
+        expect(position.estimatedBirth).toBe(true);
+        expect((journeyPosition(estimated(40), NOW) as any).kind).toBe('postpartum');
     });
 
     it('shows postpartum content once the date is confirmed', () => {

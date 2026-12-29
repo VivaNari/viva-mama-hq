@@ -68,23 +68,34 @@ export const setDailyMotherLog = async (
   return res.data.data;
 };
 
-export const getCareSchedule = async (kind: CareKind): Promise<string[]> => {
-  const res = await apiClientInterceptor().get<ApiEnvelope<{ doneItemIds: string[] }>>(
-    API_MOTHER_LOGS_SCHEDULE[kind],
-  );
-  return res.data.data?.doneItemIds ?? [];
+/** BUG-029: what she marked on her schedule. A missed item is not done. */
+export interface CareScheduleMarks {
+  doneIds: string[];
+  missedIds: string[];
+}
+export type CareScheduleStatus = 'done' | 'missed' | 'none';
+
+type MarksEnvelope = ApiEnvelope<{ doneItemIds: string[]; missedItemIds?: string[] }>;
+const toMarks = (data: MarksEnvelope['data'] | undefined): CareScheduleMarks => ({
+  doneIds: data?.doneItemIds ?? [],
+  missedIds: data?.missedItemIds ?? [],
+});
+
+export const getCareSchedule = async (kind: CareKind): Promise<CareScheduleMarks> => {
+  const res = await apiClientInterceptor().get<MarksEnvelope>(API_MOTHER_LOGS_SCHEDULE[kind]);
+  return toMarks(res.data.data);
 };
 
 export const setCareScheduleItem = async (
   kind: CareKind,
   itemId: string,
-  done: boolean,
-): Promise<string[]> => {
-  const res = await apiClientInterceptor().put<ApiEnvelope<{ doneItemIds: string[] }>>(
+  status: CareScheduleStatus,
+): Promise<CareScheduleMarks> => {
+  const res = await apiClientInterceptor().put<MarksEnvelope>(
     `${API_MOTHER_LOGS_SCHEDULE[kind]}/${itemId}`,
-    { done },
+    { status },
   );
-  return res.data.data?.doneItemIds ?? [];
+  return toMarks(res.data.data);
 };
 
 export const getMedicines = async (): Promise<MedicinesSnapshot> => {

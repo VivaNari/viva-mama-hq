@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { CareRoute } from '@vivamama/care-schedules';
 
 import { recordError } from '../../analytics';
-import { getCareSchedule } from '../../api/motherLogs.api';
+import { CareScheduleStatus, getCareSchedule, setCareScheduleItem } from '../../api/motherLogs.api';
 import { createReminder, getReminders } from '../../api/reminders.api';
 import { colors } from '../../public/assets/colors';
 import { globalStyles } from '../../public/styles';
@@ -56,8 +56,9 @@ const ComingUpCard: React.FC<ComingUpCardProps> = ({ position, route, context })
         useCallback(() => {
             let cancelled = false;
             getCareSchedule(kind)
-                .then(ids => {
-                    if (!cancelled) setDoneIds(new Set(ids));
+                .then(marks => {
+                    // BUG-029: a missed check leaves the card too, so it moves on.
+                    if (!cancelled) setDoneIds(new Set([...marks.doneIds, ...marks.missedIds]));
                 })
                 .catch(error => recordError(error, 'ComingUpCard.loadSchedule'));
             getReminders()
@@ -93,6 +94,24 @@ const ComingUpCard: React.FC<ComingUpCardProps> = ({ position, route, context })
             return { big: t('journey.comingUp.inWeeks', { count: Math.round(days / DAYS_PER_WEEK) }) };
         }
         return { big: t('journey.comingUp.inMonths', { count: Math.round(days / DAYS_PER_MONTH) }) };
+    };
+
+    // BUG-029: "Done" or "Missed it" right on the card. Hidden at once; put back if it fails.
+    const [marking, setMarking] = useState<string | null>(null);
+    const mark = async (row: ComingUpRow, status: CareScheduleStatus) => {
+        if (marking) return;
+        const before = doneIds;
+        setMarking(row.id);
+        setDoneIds(previous => new Set([...previous, row.id]));
+        try {
+            const marks = await setCareScheduleItem(kind, row.id, status);
+            setDoneIds(new Set([...marks.doneIds, ...marks.missedIds]));
+        } catch (error) {
+            setDoneIds(before);
+            showLogError(t, 'save', error, 'ComingUpCard.mark');
+        } finally {
+            setMarking(null);
+        }
     };
 
     const next = rows[0];
@@ -145,6 +164,32 @@ const ComingUpCard: React.FC<ComingUpCardProps> = ({ position, route, context })
                             <View style={styles.dateBody}>
                                 <Text style={[styles.dateLabel, globalStyles.fontSemiBold]}>{labelOf(row)}</Text>
                                 <Text style={[styles.dateTiming, globalStyles.fontRegular]}>{timingOf(row)}</Text>
+                                {row.dayOfMonth ? null : (
+                                    <View style={styles.rowActions}>
+                                        <TouchableOpacity
+                                            style={[styles.rowAction, styles.rowActionDone]}
+                                            onPress={() => mark(row, 'done')}
+                                            disabled={!!marking}
+                                            accessibilityRole="button"
+                                            accessibilityLabel={`${t('journey.comingUp.markDone')}: ${labelOf(row)}`}
+                                        >
+                                            <Text style={[styles.rowActionText, styles.rowActionTextDone, globalStyles.fontSemiBold]}>
+                                                {t('journey.comingUp.markDone')}
+                                            </Text>
+                                        </TouchableOpacity>
+                                        <TouchableOpacity
+                                            style={styles.rowAction}
+                                            onPress={() => mark(row, 'missed')}
+                                            disabled={!!marking}
+                                            accessibilityRole="button"
+                                            accessibilityLabel={`${t('journey.comingUp.markMissed')}: ${labelOf(row)}`}
+                                        >
+                                            <Text style={[styles.rowActionText, globalStyles.fontSemiBold]}>
+                                                {t('journey.comingUp.markMissed')}
+                                            </Text>
+                                        </TouchableOpacity>
+                                    </View>
+                                )}
                             </View>
                         </View>
                     );

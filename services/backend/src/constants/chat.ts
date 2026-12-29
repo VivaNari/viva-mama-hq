@@ -363,6 +363,38 @@ export const getHealthHistoryNotification = (
 ): NotificationCopy =>
     HEALTH_HISTORY_NOTIFICATION_I18N[lang] ?? HEALTH_HISTORY_NOTIFICATION_I18N.en;
 
+/** BUG-029: her due date has passed and the birth is not confirmed. */
+export const JOURNEY_BIRTH_NOTIFICATION_I18N: Record<FlowLanguage, NotificationCopy> = {
+    en: {
+        title: "Has your baby arrived?",
+        body: "Tell Viva your baby's birth date, so your Journey shows the right care for you and your baby.",
+    },
+    hi: {
+        title: "क्या आपका बच्चा आ गया है?",
+        body: "Viva को अपने बच्चे की जन्म तारीख बताएँ, ताकि आपकी Journey में आपके और बच्चे के लिए सही देखभाल दिखे।",
+    },
+};
+
+/** BUG-029: a check on her care schedule is due, or about to close, and is not marked. */
+export const JOURNEY_CHECK_NOTIFICATION_I18N: Record<FlowLanguage, NotificationCopy> = {
+    en: {
+        title: "Time for your checkup",
+        body: "A checkup on your care schedule is due. Had it already? Mark it done in your Journey.",
+    },
+    hi: {
+        title: "आपकी जाँच का समय",
+        body: "आपकी देखभाल की एक जाँच का समय है। जाँच हो गई? अपनी Journey में उसे पूरा मार्क करें।",
+    },
+};
+
+export const getJourneyNotification = (
+    kind: "birth" | "check",
+    lang: FlowLanguage = DEFAULT_FLOW_LANGUAGE,
+): NotificationCopy => {
+    const copy = kind === "birth" ? JOURNEY_BIRTH_NOTIFICATION_I18N : JOURNEY_CHECK_NOTIFICATION_I18N;
+    return copy[lang] ?? copy.en;
+};
+
 export const MILESTONE_DUE_NOTIFICATION_I18N: Record<FlowLanguage, NotificationCopy> = {
     en: {
         title: "New milestones to check",

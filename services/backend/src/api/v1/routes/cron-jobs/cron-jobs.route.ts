@@ -11,6 +11,7 @@ import {
     runConsultationReminders,
     runBabyAgeReminders,
     runHealthHistoryReminders,
+    runJourneyNudges,
     runCustomReminders,
     runChatAttachmentJanitor,
     runHealthRecordsJanitor,
@@ -42,6 +43,7 @@ cronJobsRouter.post("/consultation-reminders", runConsultationReminders);
 cronJobsRouter.post("/baby-age-reminders", runBabyAgeReminders);
 // 11:00 IST — health history reminders (BUG-023). Needs its own Cloud Scheduler entry.
 cronJobsRouter.post("/health-history-reminders", runHealthHistoryReminders);
+cronJobsRouter.post("/journey-nudges", runJourneyNudges);
 // Every 5 minutes — reminders she set (on the Reminders screen or through Viva), sent
 // at their time. Needs its own Cloud Scheduler entry per environment. See customReminders.ts.
 cronJobsRouter.post("/custom-reminders", runCustomReminders);

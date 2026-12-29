@@ -139,6 +139,8 @@ export interface IUser {
         count: number;
         last_sent_at: Date | null;
     };
+    /** BUG-029: when the last Journey nudge was sent. */
+    journey_nudged_at?: Date | null;
     childs: IChild[] | [];
     partner_referral_code: string | null;
     referral_code: string | null;

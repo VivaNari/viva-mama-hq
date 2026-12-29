@@ -9,6 +9,7 @@ import { subscriptionLifecycle } from "./subscriptionLifecycle";
 import { consultationReminders } from "./consultationReminders";
 import { babyAgeReminders } from "./babyAgeReminders";
 import { healthHistoryReminders } from "./healthHistoryReminders";
+import { journeyNudges } from "./journeyNudges";
 import { customReminders } from "./customReminders";
 import { chatAttachmentJanitor } from "./chatAttachmentJanitor";
 import { healthRecordsJanitor } from "./healthRecordsJanitor";
@@ -119,6 +120,10 @@ export const initScheduledJobs = () => {
     // 11:00 — remind mothers to fill their health history (BUG-023), in the daytime.
     // See healthHistoryReminders.ts.
     schedule("0 11 * * *", () => healthHistoryReminders(), "health-history-reminders");
+
+    // 10:00 — Journey nudges: confirm the birth, mark a due check (BUG-029).
+    // See journeyNudges.ts.
+    schedule("0 10 * * *", () => journeyNudges(), "journey-nudges");
 
     // Every 5 minutes — reminders she set herself, sent once their time has passed, so
     // normally within 5 minutes of it. Run on demand with `npm run job:custom-reminders`.

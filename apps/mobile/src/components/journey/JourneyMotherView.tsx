@@ -72,7 +72,8 @@ const JourneyMotherView: React.FC<JourneyMotherViewProps> = ({ position, userDat
     return (
         <View style={styles.section}>
             <StageBar position={position} />
-            {position.kind === 'pregnant' && showsDeliveryPrompt(position) ? (
+            {(position.kind === 'pregnant' && showsDeliveryPrompt(position)) ||
+            (position.kind === 'postpartum' && position.estimatedBirth) ? (
                 <DeliveryPrompt position={position} onChanged={onChanged} />
             ) : null}
             <CardRail>

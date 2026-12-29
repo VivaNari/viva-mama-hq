@@ -109,6 +109,27 @@ describe("mother log routes", () => {
         expect(schedule.body.data.doneItemIds).toEqual(["m3a"]);
     });
 
+    it("marks a check missed, then done, and lists both apart (BUG-029)", async () => {
+        const { auth } = await signedInMother();
+        const put = (id: string, body: object) =>
+            request(app).put(`${API}/mother-logs/pnc-schedule/${id}`).set("Authorization", auth).send(body);
+
+        expect((await put("m3a", { status: "missed" })).body.data).toEqual({
+            doneItemIds: [],
+            missedItemIds: ["m3a"],
+        });
+        expect((await put("m3a", { status: "done" })).body.data).toEqual({
+            doneItemIds: ["m3a"],
+            missedItemIds: [],
+        });
+        expect((await put("m3a", { status: "none" })).body.data).toEqual({
+            doneItemIds: [],
+            missedItemIds: [],
+        });
+        expect((await put("m3a", { status: "skipped" })).status).toBe(400);
+        expect((await put("m3a", { done: true, status: "done" })).status).toBe(400);
+    });
+
     it("removes an entry by id", async () => {
         const { auth } = await signedInMother();
         const created = await request(app)

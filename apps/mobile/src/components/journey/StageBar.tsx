@@ -25,40 +25,82 @@ const whereLabel = (position: Placed, t: TFunction): string => {
     return t('journey.where.monthsAfterBirth', { months: Math.floor(position.day / DAYS_PER_MONTH) });
 };
 
+/** The stretches on the bar. Delivery is a marker between Pregnancy and Acute postpartum. */
+const BAR_STAGES = JOURNEY_STAGES.filter(stage => stage !== 'delivery');
+const MARKER_AFTER = BAR_STAGES.indexOf('pregnancy');
+const ACUTE_POSTPARTUM_DAYS = 42;
+
 const StageBar: React.FC<{ position: Placed }> = ({ position }) => {
     const { t } = useTranslation();
-    const current = JOURNEY_STAGES.indexOf(position.stage);
+    // BUG-029: the birth is a moment. In labour she is at the marker; from the birth on
+    // she is in Acute postpartum (days 0–2 still read "Birth day" / "Going home").
+    const atMarker = position.stage === 'delivery' && position.kind === 'pregnant';
+    const barStage: JourneyStage =
+        position.stage === 'delivery'
+            ? position.kind === 'pregnant'
+                ? 'pregnancy'
+                : 'acutePostpartum'
+            : position.stage;
+    const current = BAR_STAGES.indexOf(barStage);
+    const progress =
+        position.stage === 'delivery' && position.kind === 'postpartum'
+            ? position.day / ACUTE_POSTPARTUM_DAYS
+            : atMarker
+              ? 1
+              : position.progress;
+    const born = position.kind === 'postpartum';
 
     const fill = (index: number): number => {
         if (index < current) return 1;
-        return index === current ? position.progress : 0;
+        return index === current ? progress : 0;
     };
 
     return (
         <View style={styles.bar}>
             <Text style={[styles.barCaption, globalStyles.fontBold]}>{t('journey.barCaption')}</Text>
             <View style={styles.barRow}>
-                <Text style={[styles.barStage, globalStyles.fontBold]}>{t(`journey.stages.${position.stage}`)}</Text>
+                <Text style={[styles.barStage, globalStyles.fontBold]}>
+                    {t(`journey.stages.${atMarker ? 'delivery' : barStage}`)}
+                </Text>
                 <Text style={[styles.barWhere, globalStyles.fontRegular]}>{whereLabel(position, t)}</Text>
             </View>
             <View style={styles.barSegments}>
-                {JOURNEY_STAGES.map((stage, index) => (
-                    <View key={stage} style={styles.barSegment}>
-                        <View style={[styles.barFill, { width: `${Math.round(fill(index) * 100)}%` }]} />
-                    </View>
+                {BAR_STAGES.map((stage, index) => (
+                    <React.Fragment key={stage}>
+                        <View style={styles.barSegment} testID={`stage-segment-${stage}`}>
+                            <View style={[styles.barFill, { width: `${Math.round(fill(index) * 100)}%` }]} />
+                        </View>
+                        {index === MARKER_AFTER ? (
+                            <View
+                                testID="stage-delivery-marker"
+                                accessible
+                                accessibilityLabel={t('journey.stages.delivery')}
+                                accessibilityState={{ selected: atMarker }}
+                                style={[
+                                    styles.barMarker,
+                                    born && styles.barMarkerPassed,
+                                    atMarker && styles.barMarkerOn,
+                                ]}
+                            />
+                        ) : null}
+                    </React.Fragment>
                 ))}
             </View>
             <View style={styles.barNames}>
-                {JOURNEY_STAGES.map((stage: JourneyStage, index) => (
-                    <Text
-                        key={stage}
-                        style={[
-                            styles.barName,
-                            index === current ? [styles.barNameOn, globalStyles.fontSemiBold] : globalStyles.fontRegular,
-                        ]}
-                    >
-                        {t(`journey.stages.${stage}`)}
-                    </Text>
+                {BAR_STAGES.map((stage: JourneyStage, index) => (
+                    <React.Fragment key={stage}>
+                        <Text
+                            style={[
+                                styles.barName,
+                                index === current && !atMarker
+                                    ? [styles.barNameOn, globalStyles.fontSemiBold]
+                                    : globalStyles.fontRegular,
+                            ]}
+                        >
+                            {t(`journey.stages.${stage}`)}
+                        </Text>
+                        {index === MARKER_AFTER ? <View style={styles.barMarkerSpace} /> : null}
+                    </React.Fragment>
                 ))}
             </View>
         </View>

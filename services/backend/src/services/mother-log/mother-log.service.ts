@@ -235,31 +235,45 @@ class MotherLogService extends BaseService<IMotherLog> {
 
     // ── ANC and PNC schedules ───────────────────────────────────────────────────
 
-    scheduleDone = async (userId: string, kind: CareKind): Promise<string[]> => {
+    /** Items she marked done. A missed one is not done (older app builds read only this). */
+    scheduleDone = async (userId: string, kind: CareKind): Promise<string[]> =>
+        (await this.scheduleMarks(userId, kind)).doneItemIds;
+
+    /** BUG-029: done items, and items she said she missed (so Coming up moves on). */
+    scheduleMarks = async (
+        userId: string,
+        kind: CareKind,
+    ): Promise<{ doneItemIds: string[]; missedItemIds: string[] }> => {
         const ticks = await motherLogModel
             .find({ userId, logType: `${kind}_schedule_item` })
-            .select("fields.itemId")
+            .select("fields.itemId fields.missed")
             .lean();
-        return ticks.map((tick) => tick.fields.itemId as string);
+        const doneItemIds: string[] = [];
+        const missedItemIds: string[] = [];
+        for (const tick of ticks) {
+            (tick.fields?.missed ? missedItemIds : doneItemIds).push(tick.fields.itemId as string);
+        }
+        return { doneItemIds, missedItemIds };
     };
 
     setScheduleItem = async ({
         kind,
         userId,
         itemId,
-        done,
+        status,
         context,
     }: {
         kind: CareKind;
         userId: string;
         itemId: string;
-        done: boolean;
+        /** done, missed (BUG-029), or none to clear it. */
+        status: "done" | "missed" | "none";
         context: MotherContext;
     }) => {
         const logType = `${kind}_schedule_item`;
         const filter = { userId, logType, "fields.itemId": itemId };
 
-        if (!done) {
+        if (status === "none") {
             await motherLogModel.deleteOne(filter);
             return;
         }
@@ -269,6 +283,8 @@ class MotherLogService extends BaseService<IMotherLog> {
             await motherLogModel.updateOne(
                 filter,
                 {
+                    // Done after missed (or the other way) changes the same mark.
+                    $set: { "fields.missed": status === "missed" },
                     // `fields.itemId` comes from the filter's equality on insert.
                     $setOnInsert: {
                         userId,

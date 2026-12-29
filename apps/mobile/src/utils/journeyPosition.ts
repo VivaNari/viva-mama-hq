@@ -13,6 +13,8 @@ const FULL_TERM_DAYS = 280;
 
 /** Labour rarely outlasts this. After it, a false alarm must not leave her stuck on M-D1. */
 const LABOUR_WINDOW_DAYS = 3;
+/** BUG-029: past the due date with no birth confirmed, she is pregnant this long, then postpartum. */
+export const AWAITING_BIRTH_DAYS = 14;
 /** Stays on the Delivery rows for the minimum hospital stay after a normal birth. */
 const DELIVERY_STAGE_LAST_DAY = 2;
 const ACUTE_POSTPARTUM_LAST_DAY = 42;
@@ -66,6 +68,11 @@ export type JourneyPosition =
           /** Days since the birth; the day of birth is day 0. */
           day: number;
           progress: number;
+          /**
+           * BUG-029: the birth was never confirmed and the due date is more than 14 days
+           * past, so she is placed from the due date. The Journey offers to confirm it.
+           */
+          estimatedBirth?: boolean;
       };
 
 const rowById = (id: string): JourneyMotherRow => {
@@ -124,7 +131,9 @@ export const journeyPosition = (user: JourneyUser | null | undefined, now: Date 
     const deliveryDate = new Date(data.delivery_date);
     const daysSinceDate = istDaysBetween(deliveryDate, now);
 
-    if (category === UserCategoryEnum.PP && !data.delivery_date_estimated) {
+    const estimatedBirth =
+        category === UserCategoryEnum.PP && !!data.delivery_date_estimated && daysSinceDate > AWAITING_BIRTH_DAYS;
+    if ((category === UserCategoryEnum.PP && !data.delivery_date_estimated) || estimatedBirth) {
         const day = Math.max(daysSinceDate, 0);
         const row = postpartumRow(day);
         const stage = postpartumStage(day, row);
@@ -135,6 +144,7 @@ export const journeyPosition = (user: JourneyUser | null | undefined, now: Date 
             helpSet: row.helpSet,
             day,
             progress: clamp(postpartumProgress(day, stage), 0, 1),
+            ...(estimatedBirth ? { estimatedBirth: true } : {}),
         };
     }
 

@@ -172,6 +172,8 @@ const userSchema = new Schema<IUser>(
             count: { type: Number, default: 0 },
             last_sent_at: { type: Date, default: null },
         },
+        // BUG-029: the last Journey nudge (birth confirmation or a check), one a day at most.
+        journey_nudged_at: { type: Date, default: null },
         childs: {
             type: [childSchema],
             default: [],

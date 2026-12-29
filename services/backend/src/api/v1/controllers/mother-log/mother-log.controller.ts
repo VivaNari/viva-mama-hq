@@ -212,9 +212,9 @@ export default class MotherLogController {
 
     private getSchedule = (kind: CareKind) => async (req: Request, res: Response, next: NextFunction) => {
         try {
-            const doneItemIds = await this.service.scheduleDone(req.user._id, kind);
+            const marks = await this.service.scheduleMarks(req.user._id, kind);
             sendResponse({
-                data: { doneItemIds },
+                data: marks,
                 statusCode: StatusCodes.OK,
                 success: true,
                 message: messages.MOTHER_LOG_SCHEDULE_FETCH_SUCCESS,
@@ -237,13 +237,13 @@ export default class MotherLogController {
                 kind,
                 userId: req.user._id,
                 itemId,
-                done: req.body.done,
+                status: req.body.status ?? (req.body.done ? "done" : "none"),
                 context,
             });
-            const doneItemIds = await this.service.scheduleDone(req.user._id, kind);
+            const marks = await this.service.scheduleMarks(req.user._id, kind);
 
             sendResponse({
-                data: { doneItemIds },
+                data: marks,
                 statusCode: StatusCodes.OK,
                 success: true,
                 message: messages.MOTHER_LOG_SAVED_SUCCESS,

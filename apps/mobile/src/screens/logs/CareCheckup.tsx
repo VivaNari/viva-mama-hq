@@ -57,12 +57,17 @@ const CareCheckup: React.FC<CareCheckupProps> = ({ kind, initialTab = 'log' }) =
     const [done, setDone] = useState(false);
     const [saving, setSaving] = useState(false);
     const [doneIds, setDoneIds] = useState<Set<string>>(new Set());
+    // BUG-029: checks she said she missed (from the Journey's Coming up card).
+    const [missedIds, setMissedIds] = useState<Set<string>>(new Set());
     const [scheduleLoading, setScheduleLoading] = useState(true);
 
     useFocusEffect(
         useCallback(() => {
             getCareSchedule(kind)
-                .then(ids => setDoneIds(new Set(ids)))
+                .then(marks => {
+                    setDoneIds(new Set(marks.doneIds));
+                    setMissedIds(new Set(marks.missedIds));
+                })
                 .catch(error => showLogError(t, 'load', error, 'CareCheckup.loadSchedule'))
                 .finally(() => setScheduleLoading(false));
         }, [kind, t]),
@@ -86,7 +91,9 @@ const CareCheckup: React.FC<CareCheckupProps> = ({ kind, initialTab = 'log' }) =
         const nextDone = !doneIds.has(id);
         setDoneIds(prev => toggled(prev, id));
         try {
-            setDoneIds(new Set(await setCareScheduleItem(kind, id, nextDone)));
+            const marks = await setCareScheduleItem(kind, id, nextDone ? 'done' : 'none');
+            setDoneIds(new Set(marks.doneIds));
+            setMissedIds(new Set(marks.missedIds));
         } catch (error) {
             setDoneIds(before);
             showLogError(t, 'save', error, 'CareCheckup.toggleItem');
@@ -203,6 +210,7 @@ const CareCheckup: React.FC<CareCheckupProps> = ({ kind, initialTab = 'log' }) =
                                             </Text>
                                             <Text style={[logsStyles.itemSub, { fontSize: 10.5 }, globalStyles.fontRegular]}>
                                                 {t(`${copy}.schedule.${route}.${id}.timing`)}
+                                                {!isDone && missedIds.has(id) ? ` · ${t('journey.comingUp.missedTag')}` : ''}
                                             </Text>
                                         </View>
                                         <TouchableOpacity

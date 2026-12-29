@@ -2580,7 +2580,10 @@
       "fullSchedule": "See full schedule",
       "fullScheduleMore": "See full schedule, {{count}} more",
       "allDoneTitle": "You are up to date",
-      "allDoneBody": "Nothing else is due on your schedule right now."
+      "allDoneBody": "Nothing else is due on your schedule right now.",
+      "markDone": "Done",
+      "markMissed": "Missed it",
+      "missedTag": "Missed"
     },
     "remember": {
       "title": "Remember today",
@@ -2620,7 +2623,10 @@
       "welcomeBody": "Your postnatal plan starts today. Add your baby's details to see their schedule too.",
       "addBaby": "Add my baby's details",
       "later": "Later",
-      "saveError": "That did not save. Please try again."
+      "saveError": "That did not save. Please try again.",
+      "confirmTitle": "Confirm your baby's birth date",
+      "confirmBody": "Your Journey now follows your due date. Tell us the real birth date so your care plan is right for you and your baby.",
+      "confirmButton": "Confirm birth date"
     },
     "notice": {
       "lossTitle": "We are here with you",
