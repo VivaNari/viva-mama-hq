@@ -163,8 +163,16 @@ _BODY_SENTENCE = re.compile(
 )
 
 
+# BUG-027: her height, weight and BMI (decimals, so not matched by the pattern above).
+_SIZE_SENTENCE = re.compile(
+    r"Her height: \d+ cm\.\s*|Her latest logged weight: .*?(?<!\d)\.(?!\d)\s*|"
+    r"Her (?:height|weight)(?: and weight)? (?:is|are) not known \([^)]*\)\.\s*"
+)
+
+
 def profile_for_emotional_reply(profile_context: str) -> str:
-    return _BODY_SENTENCE.sub("", profile_context or "").strip()
+    out = _BODY_SENTENCE.sub("", profile_context or "")
+    return _SIZE_SENTENCE.sub("", out).strip()
 
 
 # Guardrail 9 (final sheet): the suggestion matches what actually happens at that hour.

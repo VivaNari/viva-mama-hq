@@ -284,3 +284,97 @@ def drop_meta_sentences(answer: str) -> str:
             lines.append(" ".join(kept))
     out = re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
     return out or answer
+
+
+# ---------------------------------------------------------------- repeated tips (BUG-027)
+
+# The client: answers "repeat themselves" (child fever). Nothing is cut by count, so no
+# important point can be lost: only a bullet that says the same as an earlier bullet is
+# removed. Safety and referral lines are never touched.
+_PROTECTED = re.compile(
+    r"doctor|dr\.|hospital|clinic|\b108\b|\b112\b|14416|tele-?manas|vivamama|expert|counsell?or|"
+    r"\*\*add your health details\*\*|"
+    r"डॉक्टर|डॉ\.|अस्पताल|क्लिनिक|टेली-?मानस|एक्सपर्ट|काउंसलर|"
+    r"\b(?:daktar|aspatal)\b",
+    re.I,
+)
+# A request for a plan or steps: longer answers are fine and repeated portions are normal
+# ("1 katori dal" at lunch and at dinner).
+_PLAN_REQUEST = re.compile(
+    r"\b(?:diet|meal|food|exercise|workout|sleep|feeding|daily) ?(?:plan|chart|routine|schedule)\b|"
+    r"\bplan\b|\bchart\b|\broutine\b|\bschedule\b|\bstep[- ]by[- ]step\b|\bsteps\b|\bexercises?\b|"
+    r"\bsample (?:day|menu|diet)\b|\bmenu\b|\bwhole day\b|\bfull day\b|\bdin bh?ar\b|\bpure din\b|"
+    r"प्लान|चार्ट|दिनचर्या|व्यायाम|दिन भर|पूरे दिन|तरीक़?ा",
+    re.I,
+)
+_STOP_WORDS = {
+    "the", "and", "for", "with", "your", "you", "her", "his", "she", "him", "its", "this", "that",
+    "can", "will", "may", "are", "was", "has", "have", "from", "into", "out", "not", "but", "all",
+    "any", "some", "more", "very", "also", "just", "too", "it's", "them", "they", "their", "what",
+    "when", "how", "who", "one", "two", "she's", "you're", "baby", "babies",
+    "के", "की", "का", "को", "में", "से", "और", "है", "हैं", "पर", "भी", "तो", "ही", "लिए", "एक",
+    "कर", "करें", "दें", "आप", "अपने", "अपनी", "उसे", "इसे", "उसको", "बच्चे", "बच्चा", "बच्ची", "यह", "वह",
+    "ko", "ke", "ki", "ka", "me", "mein", "se", "aur", "hai", "hain", "par", "bhi", "toh", "hi",
+    "liye", "ek", "kar", "karen", "karein", "de", "den", "dein", "aap", "apne", "apni", "use", "bacche",
+    "to", "of", "in", "on", "at", "is", "it", "be", "as", "or", "an", "if", "so", "do", "because",
+    "ताकि", "इससे", "जिससे", "इसलिए", "क्योंकि", "हो", "होगा", "होगी", "होता", "होती", "न", "ना",
+    "taaki", "isse", "jisse", "isliye", "kyunki", "ho", "hoga", "hogi",
+}
+_WORD = re.compile(r"[\w\u0900-\u097F']+")
+_EN_SUFFIX = re.compile(r"(?:ing|ed|es|s)$")
+
+
+def is_plan_request(text: str) -> bool:
+    return bool(_PLAN_REQUEST.search(text or ""))
+
+
+def _content_words(line: str) -> set:
+    words = set()
+    for w in _WORD.findall((line or "").lower()):
+        if w in _STOP_WORDS or w.isdigit() or len(w) < 2:
+            continue
+        if w.isascii() and len(w) > 4:
+            w = _EN_SUFFIX.sub("", w)
+        words.add(w)
+    return words
+
+
+def _same_point(a: set, b: set) -> bool:
+    """Two bullets make the same point: at least 3 shared words, covering 75% of the shorter."""
+    shared = len(a & b)
+    return shared >= 3 and shared / max(1, min(len(a), len(b))) >= 0.75
+
+
+def drop_repeated_bullets(answer: str) -> str:
+    """
+    Remove a bullet that repeats an earlier bullet. Never removes a line about a doctor,
+    hospital, 108, Tele-MANAS, an expert or the health-details button, and never empties
+    the list. Callers skip it for plans and emergencies.
+    """
+    if not answer:
+        return answer
+    lines = answer.split("\n")
+    seen: list = []
+    drop = set()
+    bullets = 0
+    for i, ln in enumerate(lines):
+        if not _BULLET.match(ln):
+            continue
+        bullets += 1
+        words = _content_words(_BULLET.sub("", ln))
+        if not _PROTECTED.search(ln) and any(_same_point(words, s) for s in seen):
+            drop.add(i)
+            continue
+        seen.append(words)
+    if not drop or len(drop) >= bullets:
+        return answer
+    return "\n".join(ln for i, ln in enumerate(lines) if i not in drop)
+
+
+LONG_ANSWER_WORDS = 150
+
+
+def answer_word_count(answer: str) -> int:
+    """Words she reads (machine tags not counted)."""
+    text = re.sub(r"\[\[[^\]]*\]\]", " ", answer or "")
+    return len(_WORD.findall(text))

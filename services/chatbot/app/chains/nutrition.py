@@ -10,9 +10,13 @@ A7 — extra energy by stage (ICMR-NIN Nutrient Requirements for Indians, 2020):
   pregnancy, first trimester (to week 13)   no extra calories
   pregnancy, second and third trimester     about +350 kcal a day
   breastfeeding, baby 0-6 months            about +600 kcal a day
-Explained as food portions, not numbers alone. Underweight, obese, diabetic (GDM) or
-anaemic mothers get no number: the nutritionist sets her targets. Her weight is not in
-the profile, so BMI comes from a condition in her profile or what she says.
+Explained as food portions, not numbers alone. Underweight, overweight, diabetic (GDM) or
+anaemic mothers get no number: they still get personal portions, and the nutritionist can
+fine-tune them (BUG-027). Underweight or overweight comes from her latest logged weight
+and height (after delivery only), a condition in her profile, or what she says.
+
+BUG-027 — the client: "not everything needs expert advice". A question about her own
+diet gets portions personal to her stage, weight and feeding, with no expert line.
 
 A8 — herbs and traditional foods for milk supply: only the approved list, in food amounts,
 with an honest evidence level; never as a supplement in pregnancy and never with doses.
@@ -85,9 +89,15 @@ _BABY_FOOD = _rx(
 BREASTFEEDING_MAX_DAYS = 182  # A7: +600 kcal for 0-6 months
 
 
+# Her BMI from the latest weight log, labelled by get_user_profile_tool (postpartum only).
+_PROFILE_BMI_OUT_OF_RANGE = re.compile(r"Her latest logged weight: [^\n]*?BMI [\d.]+ \((?:underweight|overweight)\)")
+
+
 def _individual_targets(text: str, profile_context: str) -> bool:
     m = _PROFILE_CONDITIONS.search(profile_context or "")
     if m and _INDIVIDUAL_PROFILE.search(m.group(1)):
+        return True
+    if _PROFILE_BMI_OUT_OF_RANGE.search(profile_context or ""):
         return True
     return bool(_INDIVIDUAL_SAID.search(text or ""))
 
@@ -99,9 +109,10 @@ def _youngest_age_days(profile_context: str) -> Optional[int]:
 
 CALORIE_INDIVIDUAL = (
     "\n(EXTRA CALORIES — clinical rule A7: her weight or a condition (low blood, diabetes, "
-    "very low or high weight) means her calorie target is set individually. Give NO calorie "
-    "number and no gram amounts or sample chart amounts. Give healthy food choices, say the VivaMama nutritionist (dietitian) can set "
-    "the right amounts for her, and that her weight is checked at each visit.)"
+    "low or high weight) means her calorie target is set individually. Give NO calorie "
+    "number and no gram amounts or sample chart amounts. Still give personal portions in "
+    "everyday measures (katori, roti, glass, handful) suited to her condition, and end with "
+    "ONE short line that the VivaMama nutritionist (dietitian) can fine-tune the amounts for her.)"
 )
 CALORIE_FIRST_TRIMESTER = (
     "\n(EXTRA CALORIES — clinical rule A7: she is in the first 3 months. She does NOT need to "
@@ -272,11 +283,23 @@ def guard_herbs(answer: str) -> str:
     return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip() or answer
 
 
+PERSONAL_PORTIONS = (
+    "\n(HER OWN DIET — make it personal: use her stage, height, latest logged weight, BMI and "
+    "feeding from USER PROFILE, and give portions in everyday measures (katori, roti count, "
+    "glass, handful) for her, not general food lists. A plain diet or food question needs NO "
+    "expert referral line: add one only if a condition above says so or she asks for an "
+    "expert. If USER PROFILE says her height or weight is not known, still give a useful "
+    "start, then ask for it in ONE short line at the end so you can make it more exact.)"
+)
+
+
 def nutrition_notes(text: str, profile_context: str) -> List[str]:
     """The diet notes that apply to her message (usually none)."""
     notes: List[str] = []
     if is_diet_question(text):
         notes.append(NIN_NOTE)
+        if not _BABY_FOOD.search(text or ""):
+            notes.append(PERSONAL_PORTIONS)
         cal = calorie_note(text, profile_context)
         if cal:
             notes.append(cal)

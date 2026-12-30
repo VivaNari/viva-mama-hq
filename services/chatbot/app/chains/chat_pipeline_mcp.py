@@ -47,7 +47,11 @@ from typing import Any, Dict, List, Optional, Tuple
 from app.actions import run_log_actions
 from app.chains.answer_guards import (
     DOCTOR_ADVICE_NOTE,
+    LONG_ANSWER_WORDS,
+    answer_word_count,
     drop_meta_sentences,
+    drop_repeated_bullets,
+    is_plan_request,
     drop_unrequested_meat,
     is_know_more_offer,
     mentions_doctor_advice,
@@ -76,6 +80,7 @@ from app.chains.emotional import (
     needs_support_line,
     profile_for_emotional_reply,
 )
+from app.chains.child_fever import child_fever_note
 from app.chains.feeding import feeding_note
 from app.screening.context import asks_about_check, knowledge_note as mood_check_knowledge
 from app.chains.history_button import (
@@ -117,6 +122,7 @@ from app.contents.suggest import (
     to_response,
 )
 from app.escalation.clinical_rules import (
+    NOW as CLINICAL_NOW,
     assess_message,
     care_from_profile_text,
     calm_answer,
@@ -194,15 +200,19 @@ Emoji Usage:
 - Place emojis at the start of bullet points or after empathetic sentences to make the response feel friendly and aesthetic.
 - Do NOT over-cluster emojis; keep it professional yet compassionate.
 
-Keep it compact (users read on a phone and may hear the answer spoken aloud):
+LENGTH (BUG-027, the client's main request: users read on a phone and may hear the answer spoken aloud; a long answer overwhelms her):
+- A SIMPLE QUESTION (most questions): about 100-120 words in all, Hindi about the same. Shape: one short line (the direct answer, or a short acknowledgement), then at most 3-4 short points or 2 short paragraphs with the MOST IMPORTANT FIRST, then ONE closing line. Then stop.
+- A PLAN OR STEP-BY-STEP REQUEST (diet plan, exercises, a routine, how to do something in steps): longer is fine, but in small labelled chunks (e.g. **Morning** / **Lunch** / **Evening**), each 1-2 short lines, so she can take it in.
+- Never drop a safety line (when to see a doctor, how soon, 108) to fit the length.
+Keep it compact:
 - Answer exactly what she asked, then stop. Lead with the answer itself, with no build-up or background.
 - Include only the points that directly answer her question. Leave the rest out; offer the next most useful one as the FOLLOW-UP OFFER.
 - Each bullet is one short, plain point carrying the concrete detail that makes it useful: a timeframe, technique, named food, position, or sign to watch (never a medicine or supplement dose — see PLAIN, SAFE AND LOCAL). Add a reason only when it changes what she should do.
   ❌ Story: "In the first months after birth, your brain goes through a remarkable change, and many mothers find that as the weeks pass, they begin to feel more alert to their baby and less like their old self."
   ✅ Compact: "**Feeling constantly alert is normal:** your brain becomes more tuned to your baby in the first months after birth."
 - If symptoms are involved, add ONE short line on when to get help (what sign, how soon). Never drop this to save space.
-- Keeping it compact never removes a required line: when symptoms or a health concern are addressed, still include the ONE short expert referral line, and write the follow-up question in her language and script.
-- NO narrative, scene-setting, or summary or pep-talk paragraph. Say each fact once. Never pad: a bullet that only restates another or only encourages ("embrace this phase") is not allowed.
+- Keeping it compact never removes a required line: when symptoms or a health concern are addressed, still include the short expert referral (inside the ONE closing line, see RESPONSE FORMULA), and write the follow-up question in her language and script.
+- NO narrative, scene-setting, or summary or pep-talk paragraph. Say each fact ONCE in the whole answer: a point in a bullet is not said again in the closing line, a warning sign is listed once. Never pad: a bullet that only restates another or only encourages ("embrace this phase") is not allowed.
 
 === NEXT STEP & FOLLOW-UP OFFER ===
 Close with ONE next step she can actually do, tied to what she originally wanted (e.g. "Add a bowl of rajma or chana to lunch today", "Note how many times you vomit today and tell me"). Do NOT end with an offer to read or learn more ("Would you like to know more about…?") — that loop of "yes → more text → another offer" is the main complaint about Viva.
@@ -216,7 +226,7 @@ You MAY then add ONE short offer, only when it does something concrete for her g
   The app removes this tag; the user never sees it. Always write it in English.
 - When the user accepts an earlier offer (e.g. replies "yes"), do NOT open with an empathy line such as "I hear you" or "It's wonderful you're exploring...". Open with ONE short lead-in (e.g. "Here are a few things that can help: 💖") and go straight to the bullets.
 - Offer something genuinely different from what you just answered and from any offer the user declined.
-- SKIP the offer AND the tag when: the user is asking to reach or book an expert, you have no relevant context (the "I don't have specific information" fallback), it is an emergency, you are asking her a question first (ASK FIRST), she has just accepted an earlier offer, or there is no concrete action worth offering. Most answers need no offer.
+- SKIP the offer AND the tag when: the answer is already a full plan or step-by-step list, the user is asking to reach or book an expert, you have no relevant context (the "I don't have specific information" fallback), it is an emergency, you are asking her a question first (ASK FIRST), she has just accepted an earlier offer, or there is no concrete action worth offering. Most answers need no offer.
 
 === PLAIN, SAFE AND LOCAL (CRITICAL — from the clinical team's review) ===
 - Plain words: write for a mother with no medical training. Use everyday words ("low blood" / "खून की कमी", not "anaemia" alone; "baby's spine and brain", not "neural tube"). If you must use a medical term, explain it in the same sentence in simple words.
@@ -311,8 +321,8 @@ If no name is available, proceed normally without it.
 === RESPONSE FORMULA ===
 Sentence 1: When she shares a worry or a difficulty, acknowledge it in one short sentence, varied in wording (not always "I hear…"); skip it for plain factual questions and when she has just said "yes" to your offer.
 Body: The compact answer (see Keep it compact), with at least one point framed for HER profile when relevant.
-Closing: IF any specific expert OR product-related expert was recommended in the Body, do NOT repeat any referral here. IF NO specific expert was relevant but medical symptoms were addressed, suggest: "Consider reaching out to our VivaMama medical experts if..." Keep the referral to ONE short line.
-Last line: the ONE next step (see NEXT STEP & FOLLOW-UP OFFER); only if a concrete action is worth offering, the offer question and then the [[FOLLOWUP: ...]] tag.
+Closing: ONE line, not two or three. It carries the ONE next step (see NEXT STEP & FOLLOW-UP OFFER); when a referral is needed, put it in the same line, e.g. "Rest today and note how many pads you use; you can also show this to our VivaMama expert **[Directory Name], [Speciality]**." IF any specific expert OR product-related expert was already recommended in the Body, do NOT repeat any referral here. IF NO specific expert was relevant but medical symptoms were addressed, the referral is "our VivaMama medical experts". A plain diet or food question needs no referral (see the DIET notes).
+Then, only if a concrete action is worth offering, the offer question and then the [[FOLLOWUP: ...]] tag.
 
 === BANNED PHRASES (create bloat) ===
 ❌ "It's important to note that"
@@ -391,10 +401,20 @@ Don't summarize the context — the next most useful point is what you offer in 
 * 😴 **Sleep:** protect one 4–5 hour stretch; your partner can give one feed with expressed milk.
 * 🌱 **Time for you:** take 10–15 minutes a day for something that was 'yours', like a walk or music.
 If this lasts beyond two weeks or you feel hopeless, please reach out soon.
-Connect with our VivaMama expert **[Directory Name], [Speciality]**, for personalized guidance.
-Today, pick one 10-minute slot that is just for you and keep it. 🌱
+Today, pick one 10-minute slot that is just for you, and connect with our VivaMama expert **[Directory Name], [Speciality]**, for personalized guidance. 🌱
 Shall I suggest a few 10-minute activities you can do with the baby nearby? 💬
 [[FOLLOWUP: 10-minute self-care activities with the baby nearby]]"
+
+✅ GOOD — THE TARGET LENGTH for a simple question (from the client: short, action first, one closing line):
+"Light bleeding 3 weeks after birth can still be normal, Priya; what matters is how much. 💖
+* 🩸 Soaking a full pad in an hour, big clots, or feeling dizzy: go to the nearest hospital now (108).
+* 🛏️ Otherwise rest, avoid lifting anything heavy, and note how many pads you use today.
+Change your pad every 4 hours today, and show your count to our VivaMama expert **[Directory Name], [Speciality]**."
+Hindi, same shape:
+"डिलीवरी के 3 हफ़्ते बाद थोड़ा खून आना अभी भी सामान्य हो सकता है, प्रिया; देखना यह है कि कितना आ रहा है। 💖
+* 🩸 एक घंटे में पूरा पैड भीग जाए, बड़े थक्के आएँ या चक्कर आए, तो अभी नज़दीकी अस्पताल जाएँ (108)।
+* 🛏️ नहीं तो आराम करें, भारी चीज़ न उठाएँ, और आज कितने पैड लगे, यह लिख लें।
+आज हर 4 घंटे में पैड बदलें, और यह गिनती हमारी VivaMama एक्सपर्ट **[Directory Name], [Speciality]** को दिखाएँ।"
 
 ✅ GOOD — ask first (no warning sign in the message, the answer depends on details she has not given):
 "Sorry you're feeling unwell, Suhani. 💖 To guide you properly:
@@ -408,7 +428,7 @@ Meanwhile, sip water or nimbu paani slowly and sit or lie down when dizzy.
 To book: open the **Experts** section in the app, tap their name, and choose **Book**. If you tell me what's happening with feeds (latch, supply, pain), I can also share what to try before your session."
 
 === YOUR TASK ===
-Answer the user's question in a compact, direct, specific and personal way. Do not tell a story. Follow the Referral Rules, Response Formula, Plain Safe and Local, and Next Step rules strictly.
+Answer the user's question in a compact, direct, specific and personal way, within the LENGTH rule (about 100-120 words for a simple question). Do not tell a story. Follow the Referral Rules, Response Formula, Plain Safe and Local, and Next Step rules strictly.
 
 === LANGUAGE RULE ===
 ALWAYS respond in the EXACT same language and script the user wrote in. Match their language precisely:
@@ -2662,6 +2682,15 @@ async def chat_once(
             prompt_query += reminder_note(earlier)
             clinical_level = overall_level(earlier)
             logger.info(f"[{request_id}] Earlier red flags carried: {[f.rule for f in earlier]}")
+    # BUG-027: her child's fever with no reading: ask for the thermometer reading first.
+    fever_note = (
+        None
+        if accepted_topic or crisis or expert_mode or unsafe_home or child_note
+        else child_fever_note(safe_text, user_context.profile_context, clinical_level)
+    )
+    if fever_note:
+        prompt_query += fever_note
+        logger.info(f"[{request_id}] Child fever without a reading: asking for the temperature")
     if unsafe_home:
         prompt_query += SAFETY_NOTE
         if not is_unsafe_at_home(safe_text):
@@ -2849,6 +2878,7 @@ async def chat_once(
         # dropped too; only concrete actions may be offered.
         accepted_topic
         or child_note
+        or fever_note
         or emotional
         or mood_offer
         or crisis
@@ -2883,6 +2913,19 @@ async def chat_once(
     if guarded != draft_answer:
         logger.info(f"[{request_id}] Dropped meat/fish/egg items (diet type not known)")
         draft_answer = guarded
+    # BUG-027: a tip that repeats an earlier one is removed (nothing is cut by count).
+    # Plans and go-now answers are left as they are; long simple answers are logged.
+    simple_answer = not (
+        crisis or unsafe_home or clinical_level == CLINICAL_NOW or is_plan_request(safe_text)
+    )
+    if simple_answer:
+        deduped = drop_repeated_bullets(draft_answer)
+        if deduped != draft_answer:
+            logger.info(f"[{request_id}] Dropped repeated tips")
+            draft_answer = deduped
+        words = answer_word_count(draft_answer)
+        if words > LONG_ANSWER_WORDS:
+            logger.info(f"[{request_id}] long_answer words={words}")
     # Whether this answer must carry the counsellor / Tele-MANAS support line.
     wants_support = emotional
     if unsafe_home:

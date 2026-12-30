@@ -30,7 +30,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
 from app.screening.context import latest_result, result_line
-from app.mcp.db_connection import get_users_collection
+from app.mcp.db_connection import get_mother_logs_collection, get_users_collection
 from bson import ObjectId
 
 logger = logging.getLogger(__name__)
@@ -220,6 +220,43 @@ def _health_history_sentence(history: Any) -> str:
     return f"Health history (she has been told she has or had): {'; '.join(labels)}."
 
 
+def _latest_weight(user_id: Any) -> Optional[Dict[str, Any]]:
+    """
+    BUG-027: her newest weight log ({"kg", "date"}), for personal diet portions. None when
+    she has not logged one or the read fails: the profile never fails because of it.
+    """
+    try:
+        doc = get_mother_logs_collection().find_one(
+            {"userId": user_id, "logType": "weight"},
+            {"fields.weightKg": 1, "logDate": 1},
+            sort=[("logDate", -1), ("loggedAt", -1)],
+        )
+    except Exception as e:
+        logger.warning("Latest weight not read for user_id=%s: %s", user_id, e)
+        return None
+    if not doc:
+        return None
+    try:
+        kg = float((doc.get("fields") or {}).get("weightKg"))
+    except (TypeError, ValueError):
+        return None
+    if not 25 <= kg <= 250:
+        return None
+    return {"kg": round(kg, 1), "date": _format_date(doc.get("logDate")) or None}
+
+
+def bmi_for(weight_kg: Any, height_cm: Any) -> Optional[float]:
+    """BMI to one decimal, as the backend's bmiFor; None without a usable height."""
+    try:
+        w, h = float(weight_kg), float(height_cm)
+    except (TypeError, ValueError):
+        return None
+    if not 100 <= h <= 230 or w <= 0:
+        return None
+    m = h / 100
+    return round(w / (m * m), 1)
+
+
 def get_user_profile(user_id: str) -> Dict[str, Any]:
     """
     Fetch user profile data from MongoDB and format it for the chatbot.
@@ -368,6 +405,8 @@ def get_user_profile(user_id: str) -> Dict[str, Any]:
             # to the chatbot (backend deriveRiskFlags, previous_loss).
             "living_children_count": onboarding.get("living_children_count"),
             "height_cm": onboarding.get("height_cm"),
+            # BUG-027: her newest logged weight, for personal diet portions.
+            "latest_weight": _latest_weight(user_doc.get("_id")),
             "care_model": _text(onboarding.get("care_model")),
             "care_facility": _text(onboarding.get("care_facility")),
             # Lifestyle factors (relevant for recommendations)
@@ -600,6 +639,47 @@ def _last_mood_check(screenings: Any) -> Optional[str]:
     return max(dates) if dates else None
 
 
+# WHO adult cut-offs. During pregnancy her weight includes the pregnancy, so no label.
+BMI_UNDERWEIGHT = 18.5
+BMI_OVERWEIGHT = 25.0
+
+
+def _body_sentence(profile: Dict[str, Any]) -> str:
+    """BUG-027: her height, latest logged weight and BMI, for personal diet portions."""
+    height = profile.get("height_cm")
+    try:
+        height = round(float(height)) if height is not None else None
+    except (TypeError, ValueError):
+        height = None
+    if height is not None and not 100 <= height <= 230:
+        height = None
+    weight = profile.get("latest_weight") or None
+    out = []
+    if height:
+        out.append(f"Her height: {height} cm.")
+    if weight:
+        when = f" (logged on {weight['date']})" if weight.get("date") else ""
+        line = f"Her latest logged weight: {weight['kg']:g} kg{when}"
+        bmi = bmi_for(weight["kg"], height)
+        if bmi is not None:
+            line += f"; BMI {bmi:g}"
+            if profile.get("stage") == STAGE_PREGNANCY:
+                line += " (her weight includes the pregnancy, so do not call her under- or overweight from it)"
+            elif bmi < BMI_UNDERWEIGHT:
+                line += " (underweight)"
+            elif bmi >= BMI_OVERWEIGHT:
+                line += " (overweight)"
+        out.append(line + ".")
+    if not (height and weight):
+        missing = " and ".join(
+            w for w, have in (("height", height), ("weight", weight)) if not have
+        )
+        verb = "are" if " and " in missing else "is"
+        pronoun = "them" if " and " in missing else "it"
+        out.append(f"Her {missing} {verb} not known (ask for {pronoun} only for a diet or weight question).")
+    return " ".join(out)
+
+
 def format_profile_for_prompt(profile: Dict[str, Any]) -> str:
     """
     Format the user profile into a natural language string for the LLM prompt.
@@ -715,6 +795,10 @@ def format_profile_for_prompt(profile: Dict[str, Any]) -> str:
     age = profile.get("age_years")
     if isinstance(age, int):
         parts.append(f"Her age: {age} years.")
+
+    body = _body_sentence(profile)
+    if body:
+        parts.append(body)
 
     medications = profile.get("current_medications") or []
     if medications:

@@ -769,6 +769,11 @@ def _child_fever(t: str) -> bool:
     return _found(FEVER, t) or bool(FEELS_HOT.search(t))
 
 
+def fever_now(text: str) -> bool:
+    """A fever (or feeling hot) she reports now: not negated, not a habit or a "what if"."""
+    return _child_fever(text or "")
+
+
 # A4: newborn (under 2 months). `w` here is the baby's age in days.
 _A4: List[_Rule] = [
     _Rule("A4.1", NOW, "your baby not feeding", "बच्चे का दूध न पीना",

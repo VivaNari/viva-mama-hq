@@ -393,3 +393,16 @@ def check_database_health() -> dict:
 
 
 get_mongo_client()
+
+
+def get_mother_logs_collection() -> Collection:
+    """
+    Get the 'mother_logs' collection (her own logs: weight, BP, sugar, water...).
+    Schema reference: src/models/schema/mother-log.schema.ts
+
+    Key fields used by chatbot (BUG-027, her latest weight for diet answers):
+    - userId, logType ("weight"), logDate, loggedAt
+    - fields.weightKg
+    """
+    db = get_database()
+    return db["mother_logs"]
