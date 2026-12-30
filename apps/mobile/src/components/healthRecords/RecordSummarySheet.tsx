@@ -16,8 +16,9 @@ import { AnalyticsEvent, track } from '../../analytics';
 import { colors } from '../../public/assets/colors';
 import { globalStyles } from '../../public/styles';
 import { IHealthRecord, IHealthRecordItem } from '../../types/healthRecords.types';
-import { formatDay, recordLabelKey } from '../../utils/healthRecords';
+import { formatDay, recordLabelKey, refusedBodyKey } from '../../utils/healthRecords';
 import BottomSheetModal from '../chatAttachments/BottomSheetModal';
+import ConfirmOwner from './ConfirmOwner';
 import { MarkdownText } from '../chatBubble/MarkdownText';
 
 interface IRecordSummarySheetProps {
@@ -27,10 +28,19 @@ interface IRecordSummarySheetProps {
     onViewFile: (record: IHealthRecord) => void;
     onDelete: (record: IHealthRecordItem) => void;
     onRetry?: (record: IHealthRecordItem) => void;
+    /** BUG-035: her answer when the name on the record is not hers. */
+    onAnswerName?: (record: IHealthRecordItem, mine: boolean) => void;
 }
 
 /** What Viva wrote about one record, and what she can do with it. */
-const RecordSummarySheet = ({ record, onClose, onViewFile, onDelete, onRetry }: IRecordSummarySheetProps) => {
+const RecordSummarySheet = ({
+    record,
+    onClose,
+    onViewFile,
+    onDelete,
+    onRetry,
+    onAnswerName,
+}: IRecordSummarySheetProps) => {
     const { t, i18n } = useTranslation();
     const { height } = useWindowDimensions();
     const [full, setFull] = useState<IHealthRecord | null>(null);
@@ -89,17 +99,26 @@ const RecordSummarySheet = ({ record, onClose, onViewFile, onDelete, onRetry }: 
                         baseStyle={[styles.summaryText, globalStyles.fontRegular]}
                     />
                 ) : null}
-                {full && !full.summary ? (
+                {full && full.status === 'NEEDS_CONFIRMATION' && onAnswerName ? (
+                    <ConfirmOwner onView={() => onViewFile(full)} onAnswer={mine => onAnswerName(record, mine)} />
+                ) : null}
+                {full && !full.summary && full.status !== 'NEEDS_CONFIRMATION' ? (
                     <Text style={[styles.message, globalStyles.fontRegular]}>
                         {(full.category === 'abha_card' ? t('healthRecords.abhaCardNoSummary') : null) ||
                             full.message ||
-                            t(full.status === 'PROCESSING' ? 'healthRecords.stillReading' : 'healthRecords.failedBody')}
+                            t(
+                                full.status === 'PROCESSING'
+                                    ? 'healthRecords.stillReading'
+                                    : full.status === 'REJECTED'
+                                      ? refusedBodyKey(full.reasonCode)
+                                      : 'healthRecords.failedBody',
+                            )}
                     </Text>
                 ) : null}
             </ScrollView>
 
             <View style={styles.actions}>
-                {full && full.files.length > 0 ? (
+                {full && full.files.length > 0 && full.status !== 'NEEDS_CONFIRMATION' ? (
                     <Action icon="file-search" label={t('healthRecords.viewFile')} onPress={() => onViewFile(full)} />
                 ) : null}
                 {record.status === 'FAILED' && onRetry ? (

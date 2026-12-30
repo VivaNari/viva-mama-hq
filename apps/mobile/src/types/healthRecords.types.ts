@@ -3,7 +3,8 @@ import { AttachmentKind } from './chat.types';
 export type RecordCategory = 'scan' | 'lab' | 'prescription' | 'mch' | 'abha_card';
 export type ScanType = 'dating' | 'anomaly' | 'growth';
 export type RecordSubjectType = 'MOTHER' | 'CHILD';
-export type RecordStatus = 'DRAFT' | 'PROCESSING' | 'READY' | 'REJECTED' | 'FAILED';
+// NEEDS_CONFIRMATION: the name on it is not hers; she is asked before it is read (BUG-035).
+export type RecordStatus = 'DRAFT' | 'PROCESSING' | 'READY' | 'REJECTED' | 'FAILED' | 'NEEDS_CONFIRMATION';
 export type RecordSeverity = 'NONE' | 'MEDIUM' | 'HIGH';
 
 export interface IQuota {

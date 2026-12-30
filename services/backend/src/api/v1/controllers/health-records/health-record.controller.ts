@@ -226,6 +226,27 @@ class HealthRecordController {
         }
     };
 
+    /** BUG-035: { mine } when the name on the record is not hers. */
+    confirm = async (request: Request, response: Response, next: NextFunction) => {
+        const userId = userIdOf(request);
+        try {
+            const mine = Boolean(request.body?.mine);
+            const record = await healthRecordService.confirm(
+                userId,
+                String(request.params.id),
+                mine,
+            );
+            return ok(
+                response,
+                { record: await healthRecordService.toView(record) },
+                mine ? messages.HEALTH_RECORD_SUBMITTED : messages.HEALTH_RECORD_NOT_MINE,
+                mine ? StatusCodes.ACCEPTED : StatusCodes.OK,
+            );
+        } catch (err) {
+            return handle(err, response, next, userId);
+        }
+    };
+
     list = async (request: Request, response: Response, next: NextFunction) => {
         const userId = userIdOf(request);
         try {

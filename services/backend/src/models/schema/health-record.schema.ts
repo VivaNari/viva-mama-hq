@@ -88,6 +88,7 @@ const healthRecordSchema = new Schema<IHealthRecord>(
         submittedAt: { type: Date, default: null },
         attempts: { type: Number, default: 0 },
         quotaRefunded: { type: Boolean, default: false },
+        nameConfirmed: { type: Boolean, default: false },
         deletedAt: { type: Date, default: null },
         purgeAt: { type: Date, default: null },
     },

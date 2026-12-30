@@ -30,6 +30,9 @@ class RecordAnalyzeRequest(BaseModel):
     subject: RecordSubject
     files: List[AttachmentRef] = Field(..., min_length=1, max_length=MAX_RECORD_FILES)
     lang: Literal["en", "hi"] = "en"
+    # BUG-035: she confirmed the record is hers after the name on it did not match her
+    # profile, so the name is not checked again.
+    name_confirmed: bool = False
 
     @model_validator(mode="after")
     def _one_pdf_or_photos(self) -> "RecordAnalyzeRequest":
@@ -41,8 +44,9 @@ class RecordAnalyzeRequest(BaseModel):
 
 class RecordAnalyzeResponse(BaseModel):
     request_id: str
-    # ANALYZED -> the record is saved; ERROR -> it may be retried; anything else is a
-    # refusal and the core API deletes the files.
+    # ANALYZED -> the record is saved; ERROR -> it may be retried; NEEDS_CONFIRMATION ->
+    # the name on it is not hers: nothing was summarised, the core API keeps the files and
+    # asks her; anything else is a refusal and the core API deletes the files.
     verdict: str
     reason_code: str
     document_type: Optional[str] = None

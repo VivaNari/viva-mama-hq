@@ -75,6 +75,15 @@ const RecordCard = ({ record, width, selecting, selected, onOpen, onSummary, onL
                     </View>
                 ) : null}
 
+                {record.status === 'NEEDS_CONFIRMATION' ? (
+                    <View style={[styles.statusOverlay, styles.statusAsk]}>
+                        <Lucide name="user-search" size={20} color={colors.white} />
+                        <Text style={[styles.statusText, globalStyles.fontSemiBold]}>
+                            {t('healthRecords.checkName')}
+                        </Text>
+                    </View>
+                ) : null}
+
                 {record.kind === 'IMAGE' && record.fileCount > 1 ? (
                     <View style={styles.countBadge}>
                         <Lucide name="layers" size={11} color={colors.white} />
@@ -146,6 +155,7 @@ const styles = StyleSheet.create({
         paddingHorizontal: 8,
     },
     statusBad: { backgroundColor: 'rgba(192,57,43,0.55)' },
+    statusAsk: { backgroundColor: 'rgba(181,118,26,0.6)' },
     statusText: { color: colors.white, fontSize: 12, textAlign: 'center' },
     countBadge: {
         position: 'absolute',

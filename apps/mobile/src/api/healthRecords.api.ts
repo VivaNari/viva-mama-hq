@@ -10,6 +10,7 @@ import {
   HEALTH_RECORD_FILES,
   HEALTH_RECORD_FILE_URL,
   HEALTH_RECORD_RETRY,
+  HEALTH_RECORD_CONFIRM,
   HEALTH_RECORD_SUBMIT,
   HEALTH_SUMMARY,
   HEALTH_SUMMARY_BY_ID,
@@ -105,6 +106,16 @@ export const retryHealthRecord = async (recordId: string): Promise<{ record: IHe
       { 'axios-retry': { retries: 0 } } as AxiosRequestConfig,
     )
   ).data.data;
+
+/** BUG-035: her answer when the name on the record is not hers. Yes reads it now. */
+export const confirmHealthRecord = async (recordId: string, mine: boolean): Promise<IHealthRecord> =>
+  (
+    await client().post<Envelope<{ record: IHealthRecord }>>(
+      HEALTH_RECORD_CONFIRM(recordId),
+      { mine },
+      { 'axios-retry': { retries: 0 } } as AxiosRequestConfig,
+    )
+  ).data.data.record;
 
 export const getHealthRecord = async (recordId: string): Promise<IHealthRecord> =>
   (await client().get<Envelope<{ record: IHealthRecord }>>(HEALTH_RECORD(recordId))).data.data.record;

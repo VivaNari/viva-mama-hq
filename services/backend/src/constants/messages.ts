@@ -148,6 +148,7 @@ export const messages = {
     HEALTH_RECORD_FILE_ADDED: "Page added",
     HEALTH_RECORD_FILE_REMOVED: "Page removed",
     HEALTH_RECORD_SUBMITTED: "Reading your record",
+    HEALTH_RECORD_NOT_MINE: "Record not saved",
     HEALTH_RECORD_FETCHED: "Record fetched successfully",
     HEALTH_RECORDS_FETCHED: "Records fetched successfully",
     HEALTH_RECORD_UPDATED: "Record updated",

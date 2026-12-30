@@ -382,6 +382,79 @@ describe("adding a record", () => {
         await usedBecomes(userId, EUsageCounterKey.RECORD_UPLOAD, 0);
     });
 
+    // BUG-035: someone else's name on it. She is asked; only "Yes" gets a summary.
+    const nameMismatch = {
+        request_id: "r-name",
+        verdict: "NEEDS_CONFIRMATION",
+        reason_code: "NAME_MISMATCH",
+        document_type: "prescription",
+        severity: "NONE",
+        critical_matches: [],
+    };
+
+    it("asks her when the name is not hers, then reads it once she says it is", async () => {
+        const { userId, auth } = await createMother();
+        const id = await draft(auth, { category: "prescription" });
+        await api(auth).page(id, await jpeg());
+        mockAnalyzeRecord.mockResolvedValueOnce(nameMismatch);
+        await api(auth).post(`/health-records/${id}/submit`, {});
+
+        const waiting = await settled(id);
+        expect(waiting.status).toBe(EHealthRecordStatus.NEEDS_CONFIRMATION);
+        expect(waiting.verdict?.reasonCode).toBe("NAME_MISMATCH");
+        expect(waiting.summary ?? null).toBeNull();
+        expect(gcs.keys()).toHaveLength(1);
+        const view = await api(auth).get(`/health-records/${id}`);
+        expect(view.body.data.record.status).toBe("NEEDS_CONFIRMATION");
+        expect(await used(userId, EUsageCounterKey.RECORD_UPLOAD)).toBe(1);
+
+        mockAnalyzeRecord.mockResolvedValueOnce(analyzed());
+        const yes = await api(auth).post(`/health-records/${id}/confirm`, { mine: true });
+        expect(yes.status).toBe(202);
+        const ready = await settled(id);
+        expect(ready.status).toBe(EHealthRecordStatus.READY);
+        expect(ready.nameConfirmed).toBe(true);
+        expect(mockAnalyzeRecord.mock.calls.at(-1)[0]).toMatchObject({ name_confirmed: true });
+        // One unit for the record, not two.
+        expect(await used(userId, EUsageCounterKey.RECORD_UPLOAD)).toBe(1);
+        // Answering twice is refused.
+        const again = await api(auth).post(`/health-records/${id}/confirm`, { mine: true });
+        expect(again.status).toBe(409);
+    });
+
+    it("deletes it and gives the upload back when she says it is not hers", async () => {
+        const { userId, auth } = await createMother();
+        const id = await draft(auth, { category: "prescription" });
+        await api(auth).page(id, await jpeg());
+        mockAnalyzeRecord.mockResolvedValueOnce(nameMismatch);
+        await api(auth).post(`/health-records/${id}/submit`, {});
+        await settled(id);
+
+        expect((await api(auth).post(`/health-records/${id}/confirm`, {})).status).toBe(400);
+        const no = await api(auth).post(`/health-records/${id}/confirm`, { mine: false });
+        expect(no.status).toBe(200);
+        expect(no.body.data.record.status).toBe("REJECTED");
+        expect(no.body.data.record.reasonCode).toBe("NOT_MINE");
+        const record = await settled(id);
+        expect(record.files).toHaveLength(0);
+        expect(record.purgeAt).toBeTruthy();
+        expect(gcs.keys()).toHaveLength(0);
+        await usedBecomes(userId, EUsageCounterKey.RECORD_UPLOAD, 0);
+        expect(mockAnalyzeRecord).toHaveBeenCalledTimes(1);
+    });
+
+    it("only a record waiting for her answer can be confirmed", async () => {
+        const { auth } = await createMother();
+        const id = await draft(auth);
+        await api(auth).page(id, await jpeg());
+        mockAnalyzeRecord.mockResolvedValueOnce(analyzed());
+        await api(auth).post(`/health-records/${id}/submit`, {});
+        await settled(id);
+        const res = await api(auth).post(`/health-records/${id}/confirm`, { mine: false });
+        expect(res.status).toBe(409);
+        expect((await healthRecordModel.findById(id))?.status).toBe(EHealthRecordStatus.READY);
+    });
+
     it("keeps a failed record's files, refunds it, and lets her retry", async () => {
         const { userId, auth } = await createMother();
         const id = await draft(auth);
@@ -457,6 +530,9 @@ describe("her records", () => {
         ).toBe(404);
         expect((await api(other.auth).del(`/health-records/${id}`)).status).toBe(404);
         expect((await api(other.auth).get(`/health-records/${id}/files/x/url`)).status).toBe(404);
+        expect(
+            (await api(other.auth).post(`/health-records/${id}/confirm`, { mine: false })).status,
+        ).toBe(404);
         const bulk = await api(other.auth).post("/health-records/delete", { ids: [id] });
         expect(bulk.body.data.deleted).toBe(0);
         expect(await healthRecordModel.exists({ _id: id })).toBeTruthy();
@@ -728,6 +804,30 @@ describe("health records janitor", () => {
         expect((await healthRecordModel.findById(stuck))?.status).toBe(EHealthRecordStatus.FAILED);
         expect(await used(userId, EUsageCounterKey.RECORD_UPLOAD)).toBe(0);
         expect(gcs.keys().every((k) => !k.includes(stale))).toBe(true);
+    });
+
+    it("refuses a record she never confirmed within a week", async () => {
+        const { userId, auth } = await createMother();
+        const id = await draft(auth, { category: "prescription" });
+        await api(auth).page(id, await jpeg());
+        mockAnalyzeRecord.mockResolvedValueOnce({
+            request_id: "r",
+            verdict: "NEEDS_CONFIRMATION",
+            reason_code: "NAME_MISMATCH",
+            severity: "NONE",
+            critical_matches: [],
+        });
+        await api(auth).post(`/health-records/${id}/submit`, {});
+        await settled(id);
+
+        expect((await healthRecordsJanitor(new Date())).unconfirmed).toBe(0);
+        const result = await healthRecordsJanitor(new Date(Date.now() + 8 * 24 * 60 * 60 * 1000));
+        expect(result.unconfirmed).toBe(1);
+        const record = await healthRecordModel.findById(id).lean();
+        expect(record?.status).toBe(EHealthRecordStatus.REJECTED);
+        expect(record?.verdict?.reasonCode).toBe("NOT_CONFIRMED");
+        expect(gcs.keys()).toHaveLength(0);
+        await usedBecomes(userId, EUsageCounterKey.RECORD_UPLOAD, 0);
     });
 });
 

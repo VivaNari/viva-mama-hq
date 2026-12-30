@@ -21,6 +21,8 @@ export type TRecordAnalyzePayload = {
     subject: TRecordSubjectPayload;
     files: TChatbotAttachmentRef[];
     lang: "en" | "hi";
+    /** She confirmed it is hers after a name mismatch: the name is not checked again. */
+    name_confirmed?: boolean;
 };
 
 export type TRecordAnalyzeResult = {

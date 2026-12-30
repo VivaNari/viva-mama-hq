@@ -9,6 +9,7 @@ import HealthRecordController, {
     requireHealthRecordsConsent,
 } from "../../controllers/health-records/health-record.controller";
 import {
+    confirmHealthRecordValidator,
     createHealthRecordValidator,
     deleteHealthRecordsValidator,
     generateHealthSummaryValidator,
@@ -100,5 +101,14 @@ healthRecordRouter.post(
 );
 
 healthRecordRouter.post("/health-records/:id/retry", auth, requireHealthRecords, controller.retry);
+
+// BUG-035: she answers whether a record whose name did not match is hers.
+healthRecordRouter.post(
+    "/health-records/:id/confirm",
+    auth,
+    requireHealthRecords,
+    requestValidator(confirmHealthRecordValidator),
+    controller.confirm,
+);
 
 export default healthRecordRouter;

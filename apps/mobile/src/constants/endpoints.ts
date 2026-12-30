@@ -67,6 +67,7 @@ export const HEALTH_RECORD_FILE_URL = (id: string, fileId: string) =>
   `${API_VERSION_URL}/health-records/${id}/files/${fileId}/url`;
 export const HEALTH_RECORD_SUBMIT = (id: string) => `${API_VERSION_URL}/health-records/${id}/submit`;
 export const HEALTH_RECORD_RETRY = (id: string) => `${API_VERSION_URL}/health-records/${id}/retry`;
+export const HEALTH_RECORD_CONFIRM = (id: string) => `${API_VERSION_URL}/health-records/${id}/confirm`;
 export const HEALTH_SUMMARY = `${API_VERSION_URL}/health-records/summary`;
 export const HEALTH_SUMMARY_LATEST = `${API_VERSION_URL}/health-records/summary/latest`;
 export const HEALTH_SUMMARY_HISTORY = `${API_VERSION_URL}/health-records/summary/history`;

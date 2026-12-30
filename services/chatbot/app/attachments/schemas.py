@@ -161,12 +161,17 @@ class AnalysisOutput(BaseModel):
         ...,
         description=(
             "True only if, on reading, this is clearly not a health document, or the "
-            "report states the patient is male, or it is for an animal. Nothing else makes "
-            "it someone else's: not the patient name, and not a mismatch with her stage "
-            "(a fertility or pregnancy report while she is postpartum is an earlier or a "
-            "new report of hers). Then leave every other field empty."
+            "report states the patient is male, or it is for an animal, or (only when the "
+            "prompt has a NAME CHECK) the printed patient name is clearly someone else's. "
+            "Nothing else makes it someone else's: not the age, and not a mismatch with "
+            "her stage (a fertility or pregnancy report while she is postpartum is an "
+            "earlier or a new report of hers). Then leave every other field empty except "
+            "out_of_scope_reason."
         ),
     )
+    out_of_scope_reason: Optional[
+        Literal["not_health", "male_patient", "animal", "name_mismatch"]
+    ] = Field(None, description="Only when out_of_scope is true: why.")
     document_title: str = ""
     report_date: Optional[str] = None
     summary: str = ""

@@ -48,6 +48,11 @@ export const submitHealthRecordValidator = Joi.object({
     lang: Joi.string().max(10).allow("", null),
 });
 
+/** BUG-035: her answer when the name on the record is not hers. */
+export const confirmHealthRecordValidator = Joi.object({
+    mine: Joi.boolean().required(),
+});
+
 export const updateHealthRecordValidator = Joi.object({
     category: Joi.string().valid(...Object.values(EHealthRecordCategory)),
     scanType: Joi.string()

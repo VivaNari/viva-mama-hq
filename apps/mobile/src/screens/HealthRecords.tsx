@@ -16,7 +16,7 @@ import { Lucide } from '@react-native-vector-icons/lucide';
 import { useTranslation } from 'react-i18next';
 import Toast from 'react-native-toast-message';
 
-import { getHealthRecord, retryHealthRecord } from '../api/healthRecords.api';
+import { confirmHealthRecord, getHealthRecord, retryHealthRecord } from '../api/healthRecords.api';
 import RecordCard from '../components/healthRecords/RecordCard';
 import RecordSummarySheet from '../components/healthRecords/RecordSummarySheet';
 import { useRecordViewer } from '../components/healthRecords/useRecordViewer';
@@ -118,6 +118,20 @@ const HealthRecords: React.FC = () => {
                 );
         },
         [selecting, toggle, viewer, t],
+    );
+
+    /** BUG-035: her answer when the name on a record is not hers. */
+    const answerName = useCallback(
+        async (record: IHealthRecordItem, mine: boolean) => {
+            setSheetRecord(null);
+            try {
+                await confirmHealthRecord(record.id, mine);
+                list.replace();
+            } catch (error: any) {
+                Toast.show({ type: 'error', text1: t(recordErrorKey(serverErrorCode(error))), position: 'bottom' });
+            }
+        },
+        [list, t],
     );
 
     const retryRead = useCallback(
@@ -290,6 +304,7 @@ const HealthRecords: React.FC = () => {
                 }}
                 onDelete={record => confirmDelete([record])}
                 onRetry={retryRead}
+                onAnswerName={answerName}
             />
             {viewer.element}
         </SafeAreaView>

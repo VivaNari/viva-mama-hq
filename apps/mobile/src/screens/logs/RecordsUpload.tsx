@@ -8,7 +8,9 @@ import AttachmentConsentSheet from '../../components/chatAttachments/AttachmentC
 import AttachmentSourceSheet from '../../components/chatAttachments/AttachmentSourceSheet';
 import ImageViewerModal from '../../components/chatAttachments/ImageViewerModal';
 import { MarkdownText } from '../../components/chatBubble/MarkdownText';
+import ConfirmOwner from '../../components/healthRecords/ConfirmOwner';
 import RecordPagesGrid from '../../components/healthRecords/RecordPagesGrid';
+import { useRecordViewer } from '../../components/healthRecords/useRecordViewer';
 import { LinkButton, PrimaryButton, SecondaryButton } from '../../components/logs/Buttons';
 import Chip from '../../components/logs/Chip';
 import { AmberNote } from '../../components/logs/Feedback';
@@ -19,11 +21,12 @@ import { colors } from '../../public/assets/colors';
 import { globalStyles } from '../../public/styles';
 import { logsStyles } from '../../public/styles/logsStyles';
 import { RecordCategory, ScanType } from '../../types/healthRecords.types';
-import { recordLabelKey, toRecordsLang } from '../../utils/healthRecords';
+import { recordLabelKey, refusedBodyKey, toRecordsLang } from '../../utils/healthRecords';
 
 const CATEGORIES: RecordCategory[] = ['scan', 'lab', 'prescription', 'mch'];
 const SCAN_TYPES: ScanType[] = ['dating', 'anomaly', 'growth'];
 const ME = 'me';
+
 
 /**
  * Add a scan, lab report, prescription or MCH card: what it is, who it is for, then
@@ -94,6 +97,7 @@ const RecordsUpload: React.FC = () => {
                     onAnother={draft.reset}
                     onOpenRecords={() => navigation.navigate('HealthRecords')}
                     onRetry={draft.retryRead}
+                    onAnswerName={draft.answerName}
                 />
             </LogScreen>
         );
@@ -251,6 +255,7 @@ const ResultState = ({
     onAnother,
     onOpenRecords,
     onRetry,
+    onAnswerName,
 }: {
     phase: 'processing' | 'done';
     record: ReturnType<typeof useRecordDraft>['record'];
@@ -258,9 +263,21 @@ const ResultState = ({
     onAnother: () => void;
     onOpenRecords: () => void;
     onRetry: () => void;
+    onAnswerName: (mine: boolean) => void;
 }) => {
     const { t } = useTranslation();
+    const viewer = useRecordViewer();
     const status = record?.status;
+
+    // BUG-035: the name on it is not hers. She checks the file and answers first.
+    if (phase === 'done' && record && status === 'NEEDS_CONFIRMATION') {
+        return (
+            <>
+                <ConfirmOwner onView={() => viewer.open(record)} onAnswer={onAnswerName} />
+                {viewer.element}
+            </>
+        );
+    }
 
     if (phase === 'processing' || status === 'PROCESSING' || !record) {
         return (
@@ -315,7 +332,12 @@ const ResultState = ({
                 {t(status === 'FAILED' ? 'healthRecords.failedTitle' : 'healthRecords.rejectedTitle')}
             </Text>
             <Text style={[logsStyles.doneSub, globalStyles.fontRegular]}>
-                {record.message || t(status === 'FAILED' ? 'healthRecords.failedBody' : 'healthRecords.rejectedBody')}
+                {record.message ||
+                    t(
+                        status === 'FAILED'
+                            ? 'healthRecords.failedBody'
+                            : refusedBodyKey(record.reasonCode),
+                    )}
             </Text>
             <Text style={[logsStyles.footnote, globalStyles.fontRegular]}>{t('healthRecords.notCounted')}</Text>
             {status === 'FAILED' ? (

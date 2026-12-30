@@ -45,6 +45,23 @@ _CATEGORY_LABEL = {
 _SCAN_LABEL = {"dating": "dating scan", "anomaly": "anomaly scan", "growth": "growth scan"}
 
 
+# BUG-035: the name on the record is not hers. Not a refusal: the app asks her whether
+# it is hers, and only then is it summarised.
+NEEDS_CONFIRMATION = "NEEDS_CONFIRMATION"
+
+# Why the analysis refused a saved record (BUG-035), as a verdict and a reason code.
+_OUT_OF_SCOPE = {
+    "male_patient": (Verdict.OTHER_PERSON, "MALE_PATIENT"),
+    "animal": (Verdict.UNRELATED, "ANIMAL"),
+    "not_health": (Verdict.UNRELATED, "ANALYSIS_NOT_HEALTH"),
+}
+
+
+def out_of_scope_decision(reason: Optional[str], category: Optional[str]) -> Decision:
+    verdict, code = _OUT_OF_SCOPE.get(reason or "", (Verdict.UNRELATED, "ANALYSIS_OUT_OF_SCOPE"))
+    return Decision(verdict, code, category)
+
+
 def record_hint(req: RecordAnalyzeRequest) -> str:
     """What she said this record is, for the analysis prompt. Built from enums only."""
     what = _CATEGORY_LABEL[req.category]
@@ -75,7 +92,9 @@ async def analyze_record(req: RecordAnalyzeRequest, request_id: str) -> RecordAn
         )
         message = None
         if decision.verdict != Verdict.ANALYZED:
-            message = record_refusal_message(decision.verdict, lang)
+            message = record_refusal_message(
+                decision.verdict, lang, decision.reason_code, req.subject.type
+            )
         return RecordAnalyzeResponse(
             request_id=request_id,
             verdict=decision.verdict.value,
@@ -112,13 +131,30 @@ async def analyze_record(req: RecordAnalyzeRequest, request_id: str) -> RecordAn
         profile = ""
 
     try:
-        analysis = await analyze("", media, lang, profile, request_id, record_hint(req))
+        analysis = await analyze(
+            "", media, lang, profile, request_id, record_hint(req),
+            check_name=not req.name_confirmed,
+        )
     except AnalysisError as e:
         logger.warning(f"[{request_id}] Record analysis failed: {e}")
         return done(Decision(Verdict.ERROR, "ANALYSIS_FAILED", decision.category))
+    name_mismatch = analysis.out_of_scope and analysis.out_of_scope_reason == "name_mismatch"
+    if name_mismatch and not req.name_confirmed:
+        logger.info(
+            f"[{request_id}] record_verdict verdict={NEEDS_CONFIRMATION} "
+            f"reason_code=NAME_MISMATCH category={req.category} subject={req.subject.type} "
+            f"document_type={decision.category} kinds={kinds} files={len(req.files)} "
+            f"latency_ms={(time.time() - started) * 1000:.0f}"
+        )
+        return RecordAnalyzeResponse(
+            request_id=request_id,
+            verdict=NEEDS_CONFIRMATION,
+            reason_code="NAME_MISMATCH",
+            document_type=decision.category,
+        )
     if analysis.out_of_scope:
-        # The second reader disagreed with triage. Fail closed.
-        return done(Decision(Verdict.UNRELATED, "ANALYSIS_OUT_OF_SCOPE", decision.category))
+        # The second reader disagreed with triage. Fail closed, saying why.
+        return done(out_of_scope_decision(analysis.out_of_scope_reason, decision.category))
 
     analysis, lint_hits = lint(analysis)
     if lint_hits:

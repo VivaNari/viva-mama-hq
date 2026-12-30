@@ -1,6 +1,9 @@
 import healthRecordModel from "../models/health-record.model";
 import healthSummaryModel from "../models/health-summary.model";
-import { healthRecordService } from "../services/health-records/health-record.service";
+import {
+    CONFIRM_WAIT_DAYS,
+    healthRecordService,
+} from "../services/health-records/health-record.service";
 import {
     healthSummaryService,
     SUMMARY_PENDING_TIMEOUT_MS,
@@ -15,6 +18,7 @@ const DRAFT_AFTER_MS = 24 * 60 * 60 * 1000;
 /** Longer than the chatbot's worst case for one record, so only a lost read is caught. */
 const PROCESSING_AFTER_MS = 10 * 60 * 1000;
 const BATCH = 200;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Hourly. Keeps records and summaries from getting stuck:
@@ -22,11 +26,19 @@ const BATCH = 200;
  *   - records still PROCESSING after 10 min (the instance died mid-read): FAILED and
  *     refunded, so she can retry
  *   - summaries still PENDING after 10 min: FAILED and refunded
+ *   - records waiting a week for her to confirm the name on them (BUG-035): refused,
+ *     with their pages deleted
  * Prefixes whose delete failed are retried by the chat attachment janitor, which
  * handles pending_gcs_purges for every bucket.
  */
 export const healthRecordsJanitor = async (now: Date = new Date()) => {
-    const result = { drafts: 0, stuckRecords: 0, stuckSummaries: 0, failures: 0 };
+    const result = {
+        drafts: 0,
+        stuckRecords: 0,
+        stuckSummaries: 0,
+        unconfirmed: 0,
+        failures: 0,
+    };
     try {
         const drafts = await healthRecordModel
             .find({
@@ -57,6 +69,22 @@ export const healthRecordsJanitor = async (now: Date = new Date()) => {
         for (const record of stuck) {
             await healthRecordService.markFailed(record, "TIMEOUT");
             result.stuckRecords += 1;
+        }
+
+        const unconfirmed = await healthRecordModel
+            .find({
+                status: EHealthRecordStatus.NEEDS_CONFIRMATION,
+                deletedAt: null,
+                updatedAt: { $lt: new Date(now.getTime() - CONFIRM_WAIT_DAYS * DAY_MS) },
+            })
+            .limit(BATCH);
+        for (const record of unconfirmed) {
+            try {
+                if (await healthRecordService.expireUnconfirmed(record)) result.unconfirmed += 1;
+            } catch (error) {
+                result.failures += 1;
+                log.error({ err: error, recordId: String(record._id) }, "Expiring a record failed");
+            }
         }
 
         const pending = await healthSummaryModel

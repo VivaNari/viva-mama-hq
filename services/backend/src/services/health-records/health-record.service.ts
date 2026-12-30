@@ -31,6 +31,11 @@ const log = createModuleLogger(logger, "health-records");
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 /** A refused record stays listed this long, so she sees why it was not added. */
 const REJECTED_KEPT_DAYS = 7;
+/** BUG-035: reason codes of a record refused after the name on it did not match. */
+export const NOT_MINE = "NOT_MINE";
+export const NOT_CONFIRMED = "NOT_CONFIRMED";
+/** How long a record waits for her answer before it is refused. */
+export const CONFIRM_WAIT_DAYS = 7;
 const SIGNED_URL_TTL_SEC = 900;
 const LIST_PAGE = 20;
 
@@ -499,6 +504,7 @@ class HealthRecordService {
                 ...(f.pageCount ? { page_count: Math.min(f.pageCount, 20) } : {}),
             })),
             lang: record.lang,
+            ...(record.nameConfirmed ? { name_confirmed: true } : {}),
         });
         await this.applyResult(record, result);
     }
@@ -541,24 +547,109 @@ class HealthRecordService {
             return;
         }
 
+        // BUG-035: the name on it is not hers. Nothing was summarised; the files and the
+        // upload unit are kept while the app asks her whether it is hers.
+        if (result.verdict === EHealthRecordStatus.NEEDS_CONFIRMATION) {
+            await healthRecordModel.updateOne(live, {
+                $set: { status: EHealthRecordStatus.NEEDS_CONFIRMATION, verdict, message: null },
+            });
+            return;
+        }
+
         // Refused: not a health record of hers or her baby's. Nothing about it is kept
         // but the reason; the files go now and the record in a week.
+        await this.reject(record, live, verdict, result.message ?? null);
+    }
+
+    /** Refuse a record: the files go now, the record in a week, the unit comes back. */
+    private async reject(
+        record: IHealthRecord,
+        match: Record<string, unknown>,
+        verdict: { code: string; reasonCode: string; documentType: string | null },
+        message: string | null,
+    ): Promise<boolean> {
         const updated = await healthRecordModel.findOneAndUpdate(
-            live,
+            match,
             {
                 $set: {
                     status: EHealthRecordStatus.REJECTED,
                     verdict,
-                    message: result.message ?? null,
+                    message,
                     files: [],
                     purgeAt: new Date(Date.now() + REJECTED_KEPT_DAYS * MS_PER_DAY),
                 },
             },
             { new: true },
         );
-        if (!updated) return;
+        if (!updated) return false;
         await this.purgeObjects(String(record.userId), String(record._id), record.bucket);
         await this.refundOnce(record);
+        return true;
+    }
+
+    /**
+     * BUG-035: her answer when the name on the record is not hers. Yes: it is read and
+     * summarised now, without the name check (no new unit: the first was kept). No: it is
+     * refused like any record that is not hers.
+     */
+    async confirm(userId: string, recordId: string, mine: boolean): Promise<IHealthRecord> {
+        const record = await this.getOwned(userId, recordId);
+        const waiting = {
+            _id: record._id,
+            userId: record.userId,
+            status: EHealthRecordStatus.NEEDS_CONFIRMATION,
+            deletedAt: null,
+        };
+        if (record.status !== EHealthRecordStatus.NEEDS_CONFIRMATION) {
+            throw new HealthRecordError(EHealthRecordError.NOT_AWAITING_CONFIRMATION, 409);
+        }
+        if (!mine) {
+            const done = await this.reject(
+                record,
+                waiting,
+                {
+                    code: "REJECTED",
+                    reasonCode: NOT_MINE,
+                    documentType: record.verdict?.documentType ?? null,
+                },
+                null,
+            );
+            if (!done)
+                throw new HealthRecordError(EHealthRecordError.NOT_AWAITING_CONFIRMATION, 409);
+            return this.getOwned(userId, recordId);
+        }
+        const started = await healthRecordModel.findOneAndUpdate(
+            waiting,
+            {
+                $set: {
+                    status: EHealthRecordStatus.PROCESSING,
+                    nameConfirmed: true,
+                    submittedAt: new Date(),
+                    message: null,
+                    verdict: null,
+                },
+                $inc: { attempts: 1 },
+            },
+            { new: true },
+        );
+        if (!started)
+            throw new HealthRecordError(EHealthRecordError.NOT_AWAITING_CONFIRMATION, 409);
+        this.startAnalysis(started);
+        return started;
+    }
+
+    /** A record she never answered for within a week: refused like "not mine". */
+    async expireUnconfirmed(record: IHealthRecord): Promise<boolean> {
+        return this.reject(
+            record,
+            { _id: record._id, status: EHealthRecordStatus.NEEDS_CONFIRMATION, deletedAt: null },
+            {
+                code: "REJECTED",
+                reasonCode: NOT_CONFIRMED,
+                documentType: record.verdict?.documentType ?? null,
+            },
+            null,
+        );
     }
 
     async markFailed(record: IHealthRecord, reasonCode: string, message: string | null = null) {

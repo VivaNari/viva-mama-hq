@@ -10,6 +10,9 @@ import { TAttachmentKind, TAttachmentMime } from "./chat-attachment.types";
  *               (deleted by the janitor after 24h if never submitted)
  *   PROCESSING  submitted; the chatbot is reading it
  *   READY       accepted and summarised
+ *   NEEDS_CONFIRMATION  the name on it is not the one in her profile (BUG-035);
+ *               nothing is summarised until she says it is hers. "Not mine", or no
+ *               answer within a week, makes it REJECTED.
  *   REJECTED    not a health record of hers or her baby's; the files are deleted at
  *               once and the record itself goes after a week
  *   FAILED      reading failed; the files are kept so she can retry
@@ -20,6 +23,7 @@ export enum EHealthRecordStatus {
     READY = "READY",
     REJECTED = "REJECTED",
     FAILED = "FAILED",
+    NEEDS_CONFIRMATION = "NEEDS_CONFIRMATION",
 }
 
 export enum EHealthRecordCategory {
@@ -65,6 +69,7 @@ export enum EHealthRecordError {
     SUMMARY_NOT_FOUND = "HEALTH_SUMMARY_NOT_FOUND",
     SUMMARY_IN_PROGRESS = "HEALTH_SUMMARY_IN_PROGRESS",
     STORAGE_UNAVAILABLE = "HEALTH_RECORD_STORAGE_UNAVAILABLE",
+    NOT_AWAITING_CONFIRMATION = "HEALTH_RECORD_NOT_AWAITING_CONFIRMATION",
 }
 
 export class HealthRecordError extends Error {
@@ -126,6 +131,8 @@ export interface IHealthRecord {
     submittedAt: Date | null;
     attempts: number;
     quotaRefunded: boolean;
+    /** She said it is hers after the name on it did not match (BUG-035). */
+    nameConfirmed: boolean;
     /** Set the moment she deletes it: every read skips it, and a late chatbot answer is dropped. */
     deletedAt: Date | null;
     /** TTL: only REJECTED records expire on their own. */

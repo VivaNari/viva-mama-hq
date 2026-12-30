@@ -154,24 +154,47 @@ class TestSubjectRule(unittest.TestCase):
                 ),
                 "OK",
             )
-        prompt = analysis.ANALYSIS_PROMPT
+        chat = analysis.build_analysis_message("", [], "en", "")
+        prompt = chat.content[0]["text"]
         for phrase in ("trying to conceive", "HSG", "her own health", "out_of_scope=true"):
             self.assertIn(phrase, prompt)
-        # A different patient name (nickname, married surname), or a report that does not
-        # match her stage (fertility report while postpartum), never makes it someone else's.
+        # In chat a different patient name (nickname, married surname), or a report that
+        # does not match her stage (fertility report while postpartum), never makes it
+        # someone else's.
         self.assertIn("NEVER decide who it belongs to from the patient NAME", prompt)
         self.assertIn("NEVER decide it from her stage", prompt)
+        self.assertNotIn("NAME CHECK", prompt)
 
-    def test_chat_turns_are_unchanged(self) -> None:
-        self.assertEqual(self.verdict("any", subject_evidence="child"), "OK")
-        self.assertEqual(self.verdict("any", subject_evidence="adult_male"), "OTHER_PERSON")
+    def test_a_saved_record_checks_the_name_but_never_the_age(self) -> None:
+        # BUG-035: a saved record must carry her name (first names, spellings allowed).
+        msg = analysis.build_analysis_message("", [], "en", "", "a prescription", True)
+        prompt = msg.content[0]["text"]
+        self.assertIn("NAME CHECK", prompt)
+        self.assertIn("Shobhita / Sobhita", prompt)
+        self.assertIn('"name_mismatch"', prompt)
+        self.assertNotIn("NEVER decide who it belongs to from the patient NAME", prompt)
+        for p in (prompt, analysis.build_analysis_message("", [], "en", "").content[0]["text"]):
+            self.assertIn("NEVER decide it from the printed AGE", p)
+            self.assertIn("bones and joints", p)
 
-    def test_record_refusals_do_not_mention_the_chat_quota(self) -> None:
-        for lang in ("en", "hi"):
-            for v in (Verdict.UNRELATED, Verdict.OTHER_PERSON, Verdict.UNREADABLE):
-                text = record_refusal_message(v, lang)
-                self.assertNotIn("daily question", text)
-                self.assertNotIn("सवाल ख़र्च", text)
+    def test_a_refusal_says_what_is_wrong(self) -> None:
+        self.assertIn(
+            "added under your baby",
+            record_refusal_message(Verdict.OTHER_PERSON, "en", "SUBJECT_MISMATCH", "child"),
+        )
+        self.assertIn(
+            "added under you,",
+            record_refusal_message(Verdict.OTHER_PERSON, "en", "SUBJECT_MISMATCH", "mother"),
+        )
+        self.assertIn(
+            "बच्चे के नाम से जोड़ा गया",
+            record_refusal_message(Verdict.OTHER_PERSON, "hi", "SUBJECT_MISMATCH", "child"),
+        )
+        # No known reason: the general message, as before.
+        self.assertEqual(
+            record_refusal_message(Verdict.UNRELATED, "en", "NOT_HEALTH"),
+            record_refusal_message(Verdict.UNRELATED, "en"),
+        )
 
 
 class TestDates(unittest.TestCase):
@@ -197,12 +220,15 @@ class TestDates(unittest.TestCase):
 
 
 class TestAnalyzeRecord(unittest.TestCase):
-    def run_with(self, triage_batch, analysis=None, subject="mother"):
+    def run_with(
+        self, triage_batch, analysis=None, subject="mother", lang="en", name_confirmed=False
+    ):
         calls = {"analyze": 0}
 
         async def fake_analyze(*a, **kw):
             calls["analyze"] += 1
             calls["hint"] = a[5] if len(a) > 5 else kw.get("record_hint")
+            calls["check_name"] = kw.get("check_name")
             return analysis or cbc()
 
         async def fake_triage(*a, **kw):
@@ -221,7 +247,9 @@ class TestAnalyzeRecord(unittest.TestCase):
             mock.patch.object(rec, "analyze", fake_analyze),
             mock.patch.object(rec, "fetch_user_context", fake_ctx),
         ):
-            res = asyncio.run(rec.analyze_record(analyze_req(subject), "r1"))
+            req = analyze_req(subject, lang=lang)
+            req.name_confirmed = name_confirmed
+            res = asyncio.run(rec.analyze_record(req, "r1"))
         return res, calls
 
     def test_an_accepted_record_is_summarised(self) -> None:
@@ -245,6 +273,55 @@ class TestAnalyzeRecord(unittest.TestCase):
         self.assertIsNone(res.analysis)
         self.assertIsNone(res.summary_markdown)
         self.assertIn("wasn't saved", res.message)
+
+    def test_a_name_mismatch_asks_her_first(self) -> None:
+        # BUG-035: someone else's name on it. Nothing is summarised and nothing refused:
+        # the app asks her whether it is hers.
+        batch = TriageBatch(files=[triage_file(document_type="prescription")])
+        res, calls = self.run_with(
+            batch, AnalysisOutput(out_of_scope=True, out_of_scope_reason="name_mismatch")
+        )
+        self.assertTrue(calls["check_name"])
+        self.assertEqual((res.verdict, res.reason_code), ("NEEDS_CONFIRMATION", "NAME_MISMATCH"))
+        self.assertIsNone(res.message)
+        self.assertIsNone(res.summary_markdown)
+
+    def test_once_she_confirms_the_name_is_not_checked(self) -> None:
+        batch = TriageBatch(files=[triage_file(document_type="prescription")])
+        res, calls = self.run_with(batch, cbc(), name_confirmed=True)
+        self.assertFalse(calls["check_name"])
+        self.assertEqual(res.verdict, "ANALYZED")
+        # Never asks twice.
+        res, _ = self.run_with(
+            batch,
+            AnalysisOutput(out_of_scope=True, out_of_scope_reason="name_mismatch"),
+            name_confirmed=True,
+        )
+        self.assertEqual(res.verdict, "UNRELATED")
+
+    def test_each_out_of_scope_reason_has_its_code(self) -> None:
+        batch = TriageBatch(files=[triage_file()])
+        for reason, verdict, code in (
+            ("male_patient", "OTHER_PERSON", "MALE_PATIENT"),
+            ("animal", "UNRELATED", "ANIMAL"),
+            ("not_health", "UNRELATED", "ANALYSIS_NOT_HEALTH"),
+            (None, "UNRELATED", "ANALYSIS_OUT_OF_SCOPE"),
+        ):
+            res, _ = self.run_with(
+                batch, AnalysisOutput(out_of_scope=True, out_of_scope_reason=reason)
+            )
+            self.assertEqual((res.verdict, res.reason_code), (verdict, code), reason)
+            self.assertIn("wasn't saved", res.message)
+        res, _ = self.run_with(
+            batch, AnalysisOutput(out_of_scope=True, out_of_scope_reason="male_patient")
+        )
+        self.assertIn("male patient", res.message)
+
+    def test_her_report_under_her_baby_says_so(self) -> None:
+        res, calls = self.run_with(TriageBatch(files=[triage_file()]), subject="child")
+        self.assertEqual(res.reason_code, "SUBJECT_MISMATCH")
+        self.assertEqual(calls["analyze"], 0)
+        self.assertIn("added under your baby", res.message)
 
     def test_a_storage_failure_is_retryable(self) -> None:
         async def broken(refs):

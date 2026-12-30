@@ -202,5 +202,50 @@ _RECORD_MESSAGES = {
 }
 
 
-def record_refusal_message(verdict: Verdict, lang: str) -> str:
-    return _RECORD_MESSAGES.get(lang, _RECORD_MESSAGES["en"])[verdict]
+# BUG-035: when the reason is known, say exactly what is wrong. Nothing printed on the
+# file (such as the name on it) is repeated back.
+_RECORD_REASON_MESSAGES = {
+    "en": {
+        "MALE_PATIENT": (
+            "This record is for a male patient, so it wasn't saved. You can only add "
+            "records for yourself or your baby."
+        ),
+        "SUBJECT_MISMATCH:child": (
+            "This looks like your own record, but it was added under your baby, so it "
+            "wasn't saved. Please add it again under yourself."
+        ),
+        "SUBJECT_MISMATCH:mother": (
+            "This looks like your baby's record, but it was added under you, so it wasn't "
+            "saved. Please add it again under your baby."
+        ),
+    },
+    "hi": {
+        "MALE_PATIENT": (
+            "यह रिकॉर्ड किसी पुरुष मरीज़ का है, इसलिए इसे सेव नहीं किया गया। आप केवल अपने या "
+            "अपने बच्चे के रिकॉर्ड जोड़ सकती हैं।"
+        ),
+        "SUBJECT_MISMATCH:child": (
+            "यह आपका अपना रिकॉर्ड लगता है, लेकिन इसे बच्चे के नाम से जोड़ा गया था, इसलिए सेव "
+            "नहीं हुआ। कृपया इसे अपने नाम से दोबारा जोड़ें।"
+        ),
+        "SUBJECT_MISMATCH:mother": (
+            "यह आपके बच्चे का रिकॉर्ड लगता है, लेकिन इसे आपके नाम से जोड़ा गया था, इसलिए सेव "
+            "नहीं हुआ। कृपया इसे बच्चे के नाम से दोबारा जोड़ें।"
+        ),
+    },
+}
+
+
+def record_refusal_message(
+    verdict: Verdict,
+    lang: str,
+    reason_code: Optional[str] = None,
+    subject_type: Optional[str] = None,
+) -> str:
+    """The message for a refused record: the reason's own when there is one."""
+    lang = lang if lang in _RECORD_MESSAGES else "en"
+    key = reason_code or ""
+    if key == "SUBJECT_MISMATCH":
+        key = f"{key}:{subject_type}"
+    reason = _RECORD_REASON_MESSAGES[lang].get(key)
+    return reason or _RECORD_MESSAGES[lang][verdict]

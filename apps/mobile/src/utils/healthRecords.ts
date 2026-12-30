@@ -75,3 +75,14 @@ export const formatDay = (isoDay: string, locale: string): string =>
 /** The language to ask the server for, from the app's UI locale. */
 export const toRecordsLang = (language?: string | null): 'en' | 'hi' =>
   String(language ?? '').toLowerCase().startsWith('hi') ? 'hi' : 'en';
+
+/**
+ * The text for a record that was not saved and carries no message of its own: when she
+ * said the record is not hers, or never answered about the name on it (BUG-035).
+ */
+export const refusedBodyKey = (reasonCode: string | null | undefined): string =>
+  reasonCode === 'NOT_MINE'
+    ? 'healthRecords.notMineBody'
+    : reasonCode === 'NOT_CONFIRMED'
+      ? 'healthRecords.notConfirmedBody'
+      : 'healthRecords.rejectedBody';

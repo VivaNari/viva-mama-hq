@@ -4,6 +4,7 @@ import { t } from "i18next";
 
 import {
   acceptHealthRecordsConsent,
+  confirmHealthRecord,
   createHealthRecord,
   deleteHealthRecord,
   getHealthRecord,
@@ -345,6 +346,30 @@ export const useRecordDraft = (meta: TRecordMeta, lang: string) => {
     }
   }, [record, waitForResult]);
 
+  /**
+   * BUG-035: her answer when the name on the record is not hers. Yes: Viva reads it
+   * now. No: it is not saved and the upload comes back.
+   */
+  const answerName = useCallback(
+    async (mine: boolean) => {
+      if (!record) return;
+      if (mine) setPhase("processing");
+      try {
+        const answered = await confirmHealthRecord(record.id, mine);
+        setRecord(answered);
+        if (mine) waitForResult(record.id);
+        else {
+          setPhase("done");
+          refreshConfig();
+        }
+      } catch (error) {
+        setPhase("done");
+        toast(serverErrorCode(error));
+      }
+    },
+    [record, waitForResult, refreshConfig],
+  );
+
   /** Start over for another record. */
   const reset = useCallback(() => {
     controllers.current.forEach(c => c.abort());
@@ -380,6 +405,7 @@ export const useRecordDraft = (meta: TRecordMeta, lang: string) => {
     retry,
     submit,
     retryRead,
+    answerName,
     reset,
     /** Saving waits until every page is up (retry or remove a failed one first). */
     canSubmit: phase === "editing" && uploaded > 0 && uploaded === pages.length && !!draft.current,

@@ -32,6 +32,21 @@ class AnalysisError(Exception):
     """The analysis call failed or returned nothing usable."""
 
 
+# Who the patient is, by name. Chat answers keep the old rule; a saved record must
+# carry her name (BUG-035: refused with a message that says so).
+NAME_SCOPE = ', or the patient name is clearly someone else\'s ("name_mismatch")'
+NAME_RULE_CHAT = """- NEVER decide who it belongs to from the patient NAME: her app name is often a
+  nickname, and reports carry married surnames, other spellings or a family member's
+  name. A woman's report is hers."""
+NAME_RULE_RECORD = """- NAME CHECK (saved records only): compare the patient name printed on it with her
+  name in the profile ("You are assisting <name>"); for a record saved under her baby,
+  the baby's name or "Baby of <her name>" also match. Compare FIRST names only: a
+  different or married surname, a short form, initials, or another spelling
+  (Shobhita / Sobhita / शोभिता) is a MATCH. No name printed, a name you cannot read, or
+  no name in the profile is a MATCH. Only when the printed first name is clearly a
+  different person's: out_of_scope=true, out_of_scope_reason="name_mismatch"."""
+
+
 ANALYSIS_PROMPT = """ROLE: You explain a health document to a mother using the VivaMama app, in
 simple, warm {language}. About her (may be partial): {profile}
 
@@ -40,11 +55,13 @@ baby/child. IN SCOPE is anything about her pregnancy (including trying to concei
 fertility tests such as HSG, follicular study, AMH, hormone panels), her postpartum
 recovery, her own health during this time (thyroid, blood counts, sugar, any report
 of hers), or her baby's/child's health. Set out_of_scope=true, leaving everything
-else empty, only when it is clearly not a health document, or the report states the
-patient is male, or it is for an animal. Whose report it is was already checked:
-- NEVER decide who it belongs to from the patient NAME: her app name is often a
-  nickname, and reports carry married surnames, other spellings or a family member's
-  name. A woman's report is hers.
+else empty, only when it is clearly not a health document (out_of_scope_reason=
+"not_health"), or the report states the patient is male ("male_patient"), or it is for
+an animal ("animal"){name_scope}. Whose report it is was already checked:
+- Any specialty is in scope when it is hers: bones and joints, skin, teeth, eyes,
+  general medicine, even if it has nothing to do with pregnancy.
+{name_rule}
+- NEVER decide it from the printed AGE, the doctor's specialty or the hospital.
 - NEVER decide it from her stage either: a fertility or pregnancy report while she is
   postpartum, or an older report from before this pregnancy, is still hers.
 
@@ -119,8 +136,11 @@ def build_analysis_message(
     lang: str,
     profile: str,
     record_hint: str = "",
+    check_name: bool = False,
 ) -> HumanMessage:
     text = ANALYSIS_PROMPT.format(
+        name_scope=NAME_SCOPE if check_name else "",
+        name_rule=NAME_RULE_RECORD if check_name else NAME_RULE_CHAT,
         record_hint=f"SAVED AS: {record_hint}\n\n" if record_hint else "",
         language=_LANGUAGE.get(lang, _LANGUAGE["en"]),
         profile=(profile or "not available")[:800],
@@ -143,11 +163,14 @@ async def analyze(
     profile: str,
     request_id: str,
     record_hint: str = "",
+    check_name: bool = False,
 ) -> AnalysisOutput:
     """Structured analysis, with one retry on an unusable result. Raises AnalysisError."""
     llm = get_llm(settings.attachment_analysis_model, analyzer=True)
     structured = llm.with_structured_output(AnalysisOutput)
-    message = build_analysis_message(caption, media_parts, lang, profile, record_hint)
+    message = build_analysis_message(
+        caption, media_parts, lang, profile, record_hint, check_name
+    )
     last_error = "empty"
     for attempt in range(2):
         try:

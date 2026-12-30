@@ -13,6 +13,7 @@ const mockApi = {
   removeHealthRecordFile: jest.fn(),
   submitHealthRecord: jest.fn(),
   retryHealthRecord: jest.fn(),
+  confirmHealthRecord: jest.fn(),
   getHealthRecord: jest.fn(),
   updateHealthRecord: jest.fn(),
   deleteHealthRecord: jest.fn(),
@@ -59,6 +60,7 @@ jest.mock("@react-navigation/native", () => {
 });
 
 import HealthSummaryCard from "../src/components/dashboard/HealthSummaryCard";
+import ConfirmOwner from "../src/components/healthRecords/ConfirmOwner";
 import { useHealthSummary } from "../src/hooks/useHealthSummary";
 import { TRecordMeta, useRecordDraft } from "../src/hooks/useRecordDraft";
 import en from "../src/i18n/locales/en.json";
@@ -67,6 +69,7 @@ import { IRecordGroup } from "../src/types/healthRecords.types";
 import {
   mergeGroups,
   recordErrorKey,
+  refusedBodyKey,
   toMonthSections,
   toRecordsLang,
   withoutRecords,
@@ -191,12 +194,86 @@ describe("useRecordDraft", () => {
     expect(mockApi.updateHealthRecord).toHaveBeenCalledWith("rec1", meta);
   });
 
+  // BUG-035: the name on it is not hers. She is asked; only a yes gets it read.
+  const toNameCheck = async () => {
+    const hook = await setup();
+    await pick([photo()]);
+    await waitFor(() => expect(hook.result.current.canSubmit).toBe(true));
+    mockApi.submitHealthRecord.mockResolvedValue({ record: { id: "rec1", status: "PROCESSING" }, quota: {} });
+    mockApi.getHealthRecord.mockResolvedValueOnce({
+      id: "rec1",
+      status: "NEEDS_CONFIRMATION",
+      reasonCode: "NAME_MISMATCH",
+      files: [{ id: "f", kind: "IMAGE" }],
+    });
+    await act(() => hook.result.current.submit());
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(3100);
+    });
+    expect(hook.result.current.phase).toBe("done");
+    expect(hook.result.current.record?.status).toBe("NEEDS_CONFIRMATION");
+    return hook;
+  };
+
+  it("asks her about the name, and reads it once she says it is hers", async () => {
+    jest.useFakeTimers();
+    try {
+      const { result } = await toNameCheck();
+      mockApi.confirmHealthRecord.mockResolvedValue({ id: "rec1", status: "PROCESSING" });
+      mockApi.getHealthRecord.mockResolvedValueOnce({ id: "rec1", status: "READY", category: "lab", summary: { markdown: "ok" } });
+      await act(() => result.current.answerName(true));
+      expect(mockApi.confirmHealthRecord).toHaveBeenCalledWith("rec1", true);
+      expect(result.current.phase).toBe("processing");
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(3100);
+      });
+      expect(result.current.record?.status).toBe("READY");
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("is not saved when she says it is not hers", async () => {
+    jest.useFakeTimers();
+    try {
+      const { result } = await toNameCheck();
+      mockApi.confirmHealthRecord.mockResolvedValue({ id: "rec1", status: "REJECTED", reasonCode: "NOT_MINE" });
+      await act(() => result.current.answerName(false));
+      expect(mockApi.confirmHealthRecord).toHaveBeenCalledWith("rec1", false);
+      expect(result.current.phase).toBe("done");
+      expect(result.current.record?.reasonCode).toBe("NOT_MINE");
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it("drops an unsaved draft when she leaves", async () => {
     const { result, unmount } = await setup();
     await pick([photo()]);
     await waitFor(() => expect(result.current.canSubmit).toBe(true));
     unmount();
     expect(mockApi.deleteHealthRecord).toHaveBeenCalledWith("rec1");
+  });
+});
+
+describe("name check", () => {
+  it("shows the file and both answers", () => {
+    const onView = jest.fn();
+    const onAnswer = jest.fn();
+    const { getByText } = render(<ConfirmOwner onView={onView} onAnswer={onAnswer} />);
+    expect(getByText("Is this record yours?")).toBeTruthy();
+    fireEvent.press(getByText("View file"));
+    fireEvent.press(getByText("Yes, it's mine"));
+    fireEvent.press(getByText("No, it's not mine"));
+    expect(onView).toHaveBeenCalledTimes(1);
+    expect(onAnswer.mock.calls).toEqual([[true], [false]]);
+  });
+
+  it("says why a record was not saved", () => {
+    expect(refusedBodyKey("NOT_MINE")).toBe("healthRecords.notMineBody");
+    expect(refusedBodyKey("NOT_CONFIRMED")).toBe("healthRecords.notConfirmedBody");
+    expect(refusedBodyKey("NOT_HEALTH")).toBe("healthRecords.rejectedBody");
+    expect(refusedBodyKey(null)).toBe("healthRecords.rejectedBody");
   });
 });
 
