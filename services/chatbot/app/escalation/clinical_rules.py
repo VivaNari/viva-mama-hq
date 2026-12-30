@@ -104,7 +104,10 @@ DIZZY = _rx(r"\bdizz\w*|\blight-?headed\b|\bgiddy\b|\bgiddiness\b|\bchakk?ar\b|�
 FEVER = _rx(r"\bfever\w*|\bbukh?aa?r\b|बुखार")
 HIGH_FEVER = _rx(
     r"\bhigh (?:fever|temperature)\b|\b(?:very|bahut|bohot|tez|tej) (?:high )?(?:fever|bukh?aa?r)\b|तेज़? बुखार|"
-    r"बहुत (?:तेज़? )?बुखार|\b10[2-5](?:\.\d)?\s*(?:°\s*f?|degrees?|f\b)|\b(?:39|40|41)(?:\.\d)?\s*(?:°\s*c?|degrees? c)"
+    r"बहुत (?:तेज़? )?बुखार|\b10[2-5](?:\.\d)?\s*(?:°\s*f?|degrees?|f\b)|\b(?:39|40|41)(?:\.\d)?\s*(?:°\s*c?|degrees? c)|"
+    # A number with no unit, next to the word fever ("103 fever", "bukhar 102", "102 बुखार").
+    r"\b10[2-5](?:\.\d)?\s*(?:ka |ki )?(?:fever|temp\w*|bukh?aa?r)\b|\b(?:fever|temp\w*|bukh?aa?r)\s*(?:is |of |hai )?10[2-5]\b|"
+    r"\b10[2-5](?:\.\d)?\s*(?:डिग्री\s*)?(?:का |की )?बुखार|बुखार\s*(?:है\s*)?10[2-5]"
 )
 ABDOMINAL_PAIN = _rx(
     r"\b(?:stomach|abdomen|abdominal|belly|tummy)\s*(?:pain|ache|cramp\w*)|\bpain in (?:my |the )?(?:lower )?"
@@ -180,9 +183,33 @@ _NEG_AFTER = _rx(
 )
 
 
+# BUG-036: a fever she describes as a habit or a "what if" ("bachche ko tike ke baad
+# bukhar aa jata hai", "usually gets a fever", "agar bukhar ho") is not a fever now, so
+# it raises no banner. Fever only: any other recurring symptom is still escalated.
+_HABITUAL_AFTER = _rx(
+    r"^\s*(?:bhi\s+|भी\s+)?(?:"
+    r"(?:aa?|ho)\s*ja(?:ta|ti|te)\b|(?:aata|aati|aate|hota|hoti|hote)\s+h(?:ai|e|ain)\b|"
+    r"(?:आ|हो)\s*जा(?:ता|ती|ते)|(?:आता|आती|आते|होता|होती|होते)\s+(?:है|हैं)"
+    r")"
+)
+_HABITUAL_BEFORE = _rx(
+    r"(?:\busually\b|\balways\b|\boften\b|\bevery ?time\b|\bwhenever\b|\btends? to\b|\bif\b|\bin case\b|"
+    r"\bhamesha\b|\bhar (?:baar|bar)\b|\bjab bhi\b|\bagar\b|हमेशा|हर बार|जब भी|अगर)"
+)
+
+
+def _habitual(text: str, m: re.Match) -> bool:
+    before = text[max(0, m.start() - 40) : m.start()]
+    after = text[m.end() : m.end() + 25]
+    return bool(_HABITUAL_AFTER.search(after) or _HABITUAL_BEFORE.search(before))
+
+
 def _found(rx: re.Pattern, text: str, negatable: bool = True) -> bool:
     """The pattern matches somewhere in the text and that mention is not negated."""
+    fever = rx is FEVER or rx is HIGH_FEVER
     for m in rx.finditer(text):
+        if fever and _habitual(text, m):
+            continue
         if not negatable:
             return True
         before = text[max(0, m.start() - 25) : m.start()]
@@ -938,8 +965,37 @@ def message_about_child(text: str, children: List[Tuple[str, Optional[int]]], st
     text = text or ""
     named = any(n and re.search(rf"\b{re.escape(n)}\b", text, re.I) for n, _d in children)
     if stage == "pregnancy":
-        return named or bool(BORN_CHILD.search(text))
+        # A vaccine is given to a born child (BUG-036: "bachche ka tikakaran").
+        vaccinated = bool(BABY.search(text)) and bool(VACCINE.search(text))
+        return named or vaccinated or bool(BORN_CHILD.search(text))
     return named or bool(BABY.search(text)) or bool(BORN_CHILD.search(text)) or bool(BABY_THINGS.search(text))
+
+
+# Where one thought ends and the next begins, for telling her clauses from her child's.
+_CLAUSE_SPLIT = re.compile(
+    r"[.!?।,;\n]+|\s(?:but|and|so|then|lekin|magar|aur|toh|to)\s|\s(?:लेकिन|मगर|और|तो)\s",
+    re.IGNORECASE,
+)
+
+
+def her_clauses(text: str) -> str:
+    """
+    The parts of a message that are about her: a clause with "I / main / मैं" is hers, one
+    naming the baby (and not herself) is the child's, and one with neither belongs to the
+    clause before it (hers when it opens the message).
+    """
+    mine: List[str] = []
+    owner_is_her = True
+    for clause in _CLAUSE_SPLIT.split(text or ""):
+        if not clause.strip():
+            continue
+        if FIRST_PERSON.search(clause):
+            owner_is_her = True
+        elif BABY.search(clause) or BORN_CHILD.search(clause):
+            owner_is_her = False
+        if owner_is_her:
+            mine.append(clause.strip())
+    return ". ".join(mine)
 
 
 @dataclass(frozen=True)
@@ -962,10 +1018,17 @@ def assess_message(text: str, profile_context: str) -> Assessment:
     # except those that can only be hers.
     only_child = child_msg and not FIRST_PERSON.search(text)
     findings: List[Finding] = []
-    if stage == "pregnancy":
-        findings += assess_pregnancy(text, week, about_child=only_child)
-    elif stage == "postpartum":
-        findings += assess_postpartum(text, week, about_child=only_child)
+    own = {"pregnancy": assess_pregnancy, "postpartum": assess_postpartum}.get(stage or "")
+    if own and child_msg and not only_child:
+        # About her child AND herself (BUG-036: "bachche ko bukhar aa jata hai aur main
+        # kaam par nahi ja pati"): her rows read only her own clauses; the rows that can
+        # only be hers still read everything.
+        findings += own(her_clauses(text), week, about_child=False)
+        for f in own(text, week, about_child=True):
+            if (f.rule, f.label) not in {(g.rule, g.label) for g in findings}:
+                findings.append(f)
+    elif own:
+        findings += own(text, week, about_child=only_child)
     covered = stage in ("pregnancy", "postpartum")
     if child_msg:
         age = child_age_for_message(text, children, stage, week)

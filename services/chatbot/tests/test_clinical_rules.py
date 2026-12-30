@@ -342,6 +342,70 @@ class ChildRules(unittest.TestCase):
         self.assertIn("बच्चे को आज ही", hi)
 
 
+PREGNANT_30 = (
+    "You are assisting Asha, who is currently PREGNANT: she is in week 30 of pregnancy "
+    "(30 weeks and 0 days gestation)."
+)
+# BUG-036: the client's message. The baby usually gets a fever after vaccines and she
+# cannot go to work: a question, not a fever now, and not hers.
+VACCINE_FEVER_HI = (
+    "डॉक्टर कह रहे हैं बच्चे का टीकाकरण बहुत जरूरी है लेकिन बच्चे को तक के बाद बुखार आ "
+    "जाता है और मैं काम पर नहीं जा पाती तो मैं क्या करूं"
+)
+
+
+class FeverQuestions(unittest.TestCase):
+    """BUG-036: whose fever it is, and whether it is a fever now."""
+
+    def findings(self, text: str, profile: str):
+        from app.escalation.clinical_rules import assess_message
+
+        return {(f.rule, f.level) for f in assess_message(text, profile).findings}
+
+    def test_the_clients_question_raises_no_banner(self) -> None:
+        for profile in (PREGNANT_30, PREGNANT_WITH_KABIR, PP_RIYA):
+            for text in (
+                VACCINE_FEVER_HI,
+                "Bacche ko vaccination ke baad fever aa jata hai, and I'm not able to go to work, toh main kya karoon?",
+                "My baby usually gets a fever after vaccines and I can't go to work. What should I do?",
+            ):
+                with self.subTest(profile=profile[:40], text=text[:40]):
+                    self.assertEqual(self.findings(text, profile), set())
+
+    def test_a_vaccine_means_a_born_child_in_pregnancy(self) -> None:
+        from app.escalation.clinical_rules import message_about_child
+
+        self.assertTrue(message_about_child(VACCINE_FEVER_HI, [], "pregnancy"))
+        self.assertFalse(message_about_child("baby ko hichki aati hai", [], "pregnancy"))
+
+    def test_her_clauses_and_the_childs(self) -> None:
+        from app.escalation.clinical_rules import her_clauses
+
+        self.assertEqual(her_clauses(VACCINE_FEVER_HI), "मैं काम पर नहीं जा पाती. मैं क्या करूं")
+        # A clause with neither belongs to the one before it.
+        self.assertNotIn("fever", her_clauses("I am worried, my baby has a cough and fever"))
+        self.assertIn("fever", her_clauses("since my baby was born I have fever"))
+
+    def test_a_fever_now_still_fires(self) -> None:
+        self.assertIn(("A2.7", TODAY), self.findings("मुझे बुखार है", PREGNANT_30))
+        self.assertIn(("A2.7", NOW), self.findings("mujhe 103 fever hai", PREGNANT_30))
+        self.assertIn(("A3.2", TODAY), self.findings("since my baby was born I have fever", PP_RIYA))
+        self.assertIn(("A4.2", NOW), self.findings("बच्चे को बुखार है", PP_RIYA))
+        self.assertIn(("A14.2", TODAY), self.findings("I am worried, Kabir has a cough and fever", PREGNANT_WITH_KABIR))
+        self.assertIn(
+            ("A14.5", TODAY),
+            self.findings("Kabir got a vaccine yesterday and now has 103 fever, I am scared", PREGNANT_WITH_KABIR),
+        )
+        self.assertIn(("A14.4", TODAY), self.findings("Kabir ko 102 bukhar hai", PREGNANT_WITH_KABIR))
+
+    def test_only_fever_is_read_as_a_habit(self) -> None:
+        self.assertEqual(self.findings("mujhe bukhar aa jata hai", PREGNANT_30), set())
+        self.assertEqual(self.findings("agar mujhe bukhar ho to kya karu", PREGNANT_30), set())
+        # Any other recurring symptom is still escalated.
+        self.assertIn(("A2.5", TODAY), self.findings("mujhe ulti hoti hai aur chakkar aa jata hai", PREGNANT_30))
+        self.assertIn(("A3.2", TODAY), self.findings("mujhe bukhar hai", PP_RIYA))
+
+
 class Labels(unittest.TestCase):
     def test_each_label_has_one_severity(self) -> None:
         from app.escalation.clinical_rules import _ALL_RULES, LEVEL_TO_SEVERITY
